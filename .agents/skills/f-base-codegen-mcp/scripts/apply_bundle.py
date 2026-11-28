@@ -1271,9 +1271,54 @@ def _replace_dict_todos(text: str, dict_type: str, enum_ref: str, constant: str)
     return text
 
 
-def ensure_frontend_dict_key(vben_root: Path, module: str, dict_type: str) -> None:
-    """在 packages/constants/src/dict-enum.ts 的模块分组中补同名键；已存在则跳过。"""
-    path = vben_root / "packages/constants/src/dict-enum.ts"
+def ensure_frontend_dict_key(vben_root: Path, module: str, dict_type: str,
+                             config: ProjectConfig | None = None) -> None:
+    """在前端字典常量文件里补同名键；已存在则跳过。
+
+    vben 用 packages/constants/src/dict-enum.ts 的模块分组；
+    vue3 用 src/utils/dict.ts 的 DICT_TYPE 枚举。
+    """
+    flavor = config.frontend_dict_flavor if config else "vben"
+    if flavor == "vue3":
+        relative = (config.frontend_dict_file if config else "") or "src/utils/dict.ts"
+        path = vben_root / relative
+        if not path.exists():
+            raise ConfigError(f"找不到前端字典常量文件: {path}")
+        text = path.read_text(encoding="utf-8")
+        constant = _dict_constant_name(dict_type)
+        match = re.search(r"(export enum DICT_TYPE \{\n)([\s\S]*?)(\n\})", text)
+        if not match:
+            raise ConfigError(f"字典常量文件没有 DICT_TYPE 枚举: {path}")
+        body = match.group(2)
+        if re.search(rf"\b{re.escape(constant)}\s*=", body):
+            return
+        member_re = re.compile(
+            r"^(\s*)([A-Za-z0-9_]+)(\s*=\s*)'([^']*)'(\s*,)?(\s*//.*)?\s*$")
+        lines = body.split("\n")
+        member_indexes = [i for i, line in enumerate(lines) if member_re.match(line)]
+        content_indexes = [
+            i for i, line in enumerate(lines)
+            if line.strip() and not line.strip().startswith("//")
+        ]
+        if content_indexes and (
+                not member_indexes or content_indexes[-1] != member_indexes[-1]):
+            raise ConfigError(
+                "无法识别最后一个 DICT_TYPE 枚举成员，先手工规范该行: "
+                + lines[content_indexes[-1]].strip())
+        if member_indexes:
+            last = member_indexes[-1]
+            member = member_re.match(lines[last])
+            comment = (member.group(6) or "").strip()
+            lines[last] = (
+                f"{member.group(1)}{member.group(2)}{member.group(3)}"
+                f"'{member.group(4)}'," + (f" {comment}" if comment else ""))
+        lines.append(f"  {constant} = '{dict_type}', // 生成")
+        path.write_text(text[:match.start(2)] + "\n".join(lines) + text[match.end(2):],
+                        encoding="utf-8")
+        return
+    relative = (config.frontend_dict_file if config else "") or \
+        "packages/constants/src/dict-enum.ts"
+    path = vben_root / relative
     if not path.exists():
         raise ConfigError(f"找不到前端字典常量文件: {path}")
     text = path.read_text(encoding="utf-8")
@@ -1431,7 +1476,7 @@ def apply_dict_decision(config: ProjectConfig, module: str, decision: dict,
                         f"{dict_type.split('_')[0]}.{enum_path.stem}")
             ensure_dict_constant(config, module, dict_type)
             rewrite_java(dict_type, enum_ref)
-            ensure_frontend_dict_key(config.vben_root, module, dict_type)
+            ensure_frontend_dict_key(config.vben_root, module, dict_type, config)
 
 
 def maybe_apply_dict_decision(config: ProjectConfig, manifest: dict,

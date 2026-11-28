@@ -26,6 +26,8 @@ class ProjectConfig:
     menu_table: str
     parent_menu_path: str
     front_type: int = 40
+    frontend_dict_file: str = ""
+    frontend_dict_flavor: str = "vben"
     menu_start_id: int | None = None
     module_scaffold: dict = field(default_factory=dict)
     enums: dict[str, str] = field(default_factory=dict)
@@ -76,6 +78,12 @@ def load_project_config(workspace: Path) -> ProjectConfig:
         raise ConfigError(f"invalid basePackage: {base_package}")
     rules_value = raw.get("sqlRulesPath")
     sql_rules_path = workspace / rules_value if rules_value else None
+    front_type = raw.get("frontType", 40)
+    flavor = (raw.get("frontendDictFlavor") or "").strip()
+    if not flavor:
+        flavor = "vue3" if front_type == 20 else "vben"
+    elif flavor not in ("vben", "vue3"):
+        raise ConfigError(f"invalid frontendDictFlavor: {flavor}")
     return ProjectConfig(
         base_package=base_package,
         boot_root=boot_root,
@@ -87,7 +95,9 @@ def load_project_config(workspace: Path) -> ProjectConfig:
         sql_module_prefix=_required(raw, "sqlModulePrefix"),
         menu_table=raw.get("menuTable", "system_menu"),
         parent_menu_path=raw.get("parentMenuPath", ""),
-        front_type=raw.get("frontType", 40),
+        front_type=front_type,
+        frontend_dict_file=raw.get("frontendDictFile", ""),
+        frontend_dict_flavor=flavor,
         menu_start_id=raw.get("menuStartId"),
         module_scaffold=raw.get("moduleScaffold", {}),
         enums=raw.get("enums", {}),

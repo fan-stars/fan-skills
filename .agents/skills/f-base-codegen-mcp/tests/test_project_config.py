@@ -116,3 +116,39 @@ class TestProjectConfig(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestFrontendDictFlavor(unittest.TestCase):
+
+    def _workspace(self, tmp: str, extra: dict) -> Path:
+        workspace = Path(tmp)
+        config_dir = workspace / "scripts" / "config"
+        config_dir.mkdir(parents=True)
+        raw = {
+            "basePackage": "cn.fanstars",
+            "bootRoot": "fan-base",
+            "vbenRoot": "fan-base-vben",
+            "frontendPathPrefix": "fan-base-vben/",
+            "backendPathPrefix": "fan-module-",
+            "sqlDir": "fan-base/sql/mysql",
+            "sqlModulePrefix": "fan-module-",
+        }
+        raw.update(extra)
+        (config_dir / "f-base-codegen-mcp.json").write_text(
+            json.dumps(raw), encoding="utf-8")
+        return workspace
+
+    def test_flavor_follows_front_type_when_absent(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            workspace = self._workspace(tmp, {"frontType": 20})
+            self.assertEqual(load_project_config(workspace).frontend_dict_flavor, "vue3")
+        with tempfile.TemporaryDirectory() as tmp:
+            workspace = self._workspace(tmp, {"frontType": 40})
+            self.assertEqual(load_project_config(workspace).frontend_dict_flavor, "vben")
+
+    def test_invalid_flavor_rejected(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            workspace = self._workspace(tmp, {"frontType": 20,
+                                              "frontendDictFlavor": "vue"})
+            with self.assertRaises(ConfigError):
+                load_project_config(workspace)

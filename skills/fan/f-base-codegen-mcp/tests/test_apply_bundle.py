@@ -13,6 +13,7 @@ from scripts.apply_bundle import (
     copy_sources,
     create_enum_file,
     ensure_dict_constant,
+    ensure_frontend_dict_key,
     ensure_parent_menu,
     insert_table_ddl,
     map_backend_path,
@@ -32,7 +33,7 @@ from scripts.apply_bundle import (
     apply_column_align,
     find_menu_id,
 )
-from scripts.project_config import ProjectConfig
+from scripts.project_config import ConfigError, ProjectConfig
 
 
 def make_config() -> ProjectConfig:
@@ -1504,3 +1505,87 @@ export function useGridColumns() {
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class FrontendDictKeyVue3Test(unittest.TestCase):
+    """vue3 形态的 DICT_TYPE 枚举写入。"""
+
+    def _config(self, root: Path) -> ProjectConfig:
+        config = make_config()
+        config.vben_root = root / "yudao-ui-admin-vue3"
+        config.frontend_dict_flavor = "vue3"
+        config.frontend_dict_file = ""
+        return config
+
+    def _write(self, root: Path, body: str) -> Path:
+        path = root / "yudao-ui-admin-vue3/src/utils/dict.ts"
+        path.parent.mkdir(parents=True)
+        path.write_text("export enum DICT_TYPE {\n" + body + "\n}\n", encoding="utf-8")
+        return path
+
+    def test_member_without_trailing_comma_gets_one(self) -> None:
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            path = self._write(root, "  LAST = 'last'")
+            ensure_frontend_dict_key(root / "yudao-ui-admin-vue3", "member",
+                                     "member_status", self._config(root))
+            text = path.read_text(encoding="utf-8")
+            self.assertIn("  LAST = 'last',\n", text)
+            self.assertIn("  MEMBER_STATUS = 'member_status', // 生成\n", text)
+
+    def test_inline_comment_keeps_position(self) -> None:
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            path = self._write(root, "  LAST = 'last' // 旧注释")
+            ensure_frontend_dict_key(root / "yudao-ui-admin-vue3", "member",
+                                     "member_status", self._config(root))
+            text = path.read_text(encoding="utf-8")
+            self.assertIn("  LAST = 'last', // 旧注释\n", text)
+
+    def test_trailing_comment_line_is_not_touched(self) -> None:
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            path = self._write(root, "  LAST = 'last'\n  // TODO more")
+            ensure_frontend_dict_key(root / "yudao-ui-admin-vue3", "member",
+                                     "member_status", self._config(root))
+            text = path.read_text(encoding="utf-8")
+            self.assertIn("  LAST = 'last',\n", text)
+            self.assertIn("  // TODO more\n", text)
+            self.assertNotIn("// TODO more,", text)
+
+    def test_duplicate_key_is_skipped(self) -> None:
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            path = self._write(root, "  MEMBER_STATUS = 'member_status',")
+            before = path.read_text(encoding="utf-8")
+            ensure_frontend_dict_key(root / "yudao-ui-admin-vue3", "member",
+                                     "member_status", self._config(root))
+            self.assertEqual(before, path.read_text(encoding="utf-8"))
+
+    def test_blank_enum_body_appends_member(self) -> None:
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            path = self._write(root, "")
+            ensure_frontend_dict_key(root / "yudao-ui-admin-vue3", "member",
+                                     "member_status", self._config(root))
+            self.assertIn("  MEMBER_STATUS = 'member_status', // 生成",
+                          path.read_text(encoding="utf-8"))
+
+    def test_missing_enum_raises_config_error(self) -> None:
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            path = root / "yudao-ui-admin-vue3/src/utils/dict.ts"
+            path.parent.mkdir(parents=True)
+            path.write_text("export const OTHER = {};\n", encoding="utf-8")
+            with self.assertRaises(ConfigError):
+                ensure_frontend_dict_key(root / "yudao-ui-admin-vue3", "member",
+                                         "member_status", self._config(root))
+
+    def test_unrecognized_last_member_raises(self) -> None:
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            path = self._write(root, '  LAST = "last"')
+            with self.assertRaises(ConfigError):
+                ensure_frontend_dict_key(root / "yudao-ui-admin-vue3", "member",
+                                         "member_status", self._config(root))
+            self.assertIn('  LAST = "last"', path.read_text(encoding="utf-8"))

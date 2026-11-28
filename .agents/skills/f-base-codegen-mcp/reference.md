@@ -15,6 +15,8 @@
 | `backendPathPrefix` | 是 | 无 | 清单后端路径前缀 |
 | `frontendPathPrefix` | 是 | 无 | 清单前端路径前缀 |
 | `frontendAppRoot` | 否 | `apps/web-antd/src` | 前端子应用 src |
+| `frontendDictFlavor` | 否 | 按 `frontType` 推导（20→`vue3`，其余 `vben`） | 前端字典常量文件形态：`vben`（`packages/constants/src/dict-enum.ts` 的 `*_DICT` 分组）或 `vue3`（`src/utils/dict.ts` 的 `DICT_TYPE` 枚举） |
+| `frontendDictFile` | 否 | 按形态取默认 | 覆盖前端字典常量文件路径（相对 `vbenRoot`）；两种形态都生效 |
 | `sqlDir` | 是 | 无 | 模块 SQL 目录 |
 | `sqlModulePrefix` | 是 | 无 | 模块 SQL 文件名前缀 |
 | `sqlRulesPath` | 否 | 无 | SQL 规则文件路径（含 `sql-id-segments` JSON），配置后按模块号段取号 |
@@ -76,6 +78,15 @@
 ```
 
 示例表名使用 `demo_*`，不得用 `system_*` 作为默认库示例。
+
+vue3 默认管理端（frontType=20）时，逻辑前缀与仓库同名：
+
+```text
+{frontendPathPrefix}src/views/demo/demo/index.vue
+→ {vbenRoot}/src/views/demo/demo/index.vue
+例：yudao-ui-admin-vue3/ + src/ → <工作区>/yudao-ui-admin-vue3/src/views/demo/demo/index.vue
+```
+
 
 路径示例：
 

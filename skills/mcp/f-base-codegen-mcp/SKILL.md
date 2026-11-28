@@ -92,12 +92,14 @@ python3 ~/.agents/skills/f-base-codegen-mcp/scripts/apply_bundle.py \
 - 字典注解上的待办注释是否仍在或被盖回
 - 列宽是否被生成器默认值冲掉
 - 菜单名和图标是否仍是结论里的值
-- **Dayjs 导入（模板侧暂不改）**：上游 `vue3_vben5_ele/schema/api/api.ts.vm`（antd 经 `#parse` 共用）总会写出 `import type { Dayjs } from 'dayjs';`。落盘后对本次写入的前端 API 文件做技能后处理——若正文里没有任何类型用到 `Dayjs`（无 `| Dayjs` / `: Dayjs`），删除该 import 行；若新增或编辑列含 `date` / `LocalDate` / `LocalDateTime` 等日期类型则保留。不在模板里写死条件，统一在技能侧收尾。
+- **Dayjs 导入（模板侧暂不改）**：上游 `vue3_vben5_ele/schema/api/api.ts.vm`（antd 经 `#parse` 共用）总会写出 `import type { Dayjs } from 'dayjs';`。落盘后对本次写入的前端 API 文件做技能后处理——若正文里没有任何类型用到 `Dayjs`（无 `| Dayjs` / `: Dayjs`），删除该 import 行；若新增或编辑列含 `date` / `LocalDate` / `LocalDateTime` 等日期类型则保留。不在模板里写死条件，统一在技能侧收尾。 `frontType=20` 时模板是 `codegen/vue3/api/api.ts.vm`，同样无条件写 `Dayjs` 导入，后处理一致。
 
 12. 读本地 SQL：父菜单、字典、DDL。
 13. 基线 SQL + `sql/mysql/upgrade/` 增量 SQL 双写；无模块 SQL 时新建。增量文件名 `{date}-{moduleName}-{businessName}`，`businessName` 中 `/` 换成 `-`；重名时依次追加 `-2`、`-3`…。`parentMenuId` 不写入 `menu.plan.json`。父菜单先在本地 SQL 中按 path/name 查找；没有则新建一级菜单，同一条父菜单 INSERT 同时写入基线与增量。菜单多条 INSERT 之间不留空行。
 14. 补常量/枚举，合并错误码；常量文件已存在就合并，包括空接口；不存在且模块已登记错误码区间就新建。没有数字时首码取 ServiceErrorCodeRange 里该模块的段首。未登记则不写入编号。同名跳过并在标准输出报告名字。手工文件名保持 ErrorCodeConstants_手动操作.java。
 15. 只执行增量 SQL；菜单编号按 `sqlRulesPath` 号段取号，需要时用 `--menu-start-id` / `menuStartId` 抬高（不得越过段上界）；本机无 mysql 时使用 `--docker-container mysql8`，密码通过 `docker exec -e MYSQL_PWD=...` 传入；构建 boot/vben 并报告结果。
+
+默认管理端是 vue3 时，配置里写 `"frontType": 20`、`"frontendAppRoot": "src"`、`"frontendDictFlavor": "vue3"`、`"frontendDictFile": "src/utils/dict.ts"`；`frontendDictFlavor` 缺省时按 `frontType` 推导（20→vue3，其余 vben）。生成的 `DICT_TYPE` 键会追加到 `src/utils/dict.ts` 的枚举末尾。
 
 ## 包名与配置
 

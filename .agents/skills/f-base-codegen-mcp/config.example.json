@@ -10,7 +10,11 @@
   "frontendAppRoot": "apps/web-antd/src",
   "sqlDir": "boot/sql/mysql",
   "sqlModulePrefix": "module-",
-  "sqlPrelude": ["drop.sql", "module-system.sql", "module-infra.sql"],
+  "sqlPrelude": [
+    "drop.sql",
+    "module-system.sql",
+    "module-infra.sql"
+  ],
   "sqlRulesPath": "boot/sql/mysql/README.md",
   "menuTable": "system_menu",
   "parentMenuPath": "",
@@ -36,5 +40,7 @@
   "build": {
     "boot": "mvn -pl server -am -DskipTests compile",
     "vben": "pnpm --filter @vben/web-antd build"
-  }
+  },
+  "frontendDictFlavor": "vben",
+  "frontendDictFile": ""
 }
