@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "generatedAt": "2026-11-25T05:49:16Z",
+  "generatedAt": "2026-11-28T16:19:23Z",
   "skills": {
     "agent-browser": {
       "contentHash": "ecc7641aea05f85ca3b11e7759d32aaf52fe05946ab4b63739c7bf78a41237a2",
@@ -63,11 +63,11 @@
       "copyCount": 3
     },
     "f-git-origin-doc": {
-      "contentHash": "e82da8ac1810f326f4125296466f879430e55ebacacc9f25e48cc65e6e7f07b5",
+      "contentHash": "e3b079b349a8d343cdcd830b41d641afa8286eecf0e2453d6cb728fefb66ca09",
       "copyCount": 1
     },
     "f-git-origin-pull": {
-      "contentHash": "e804cba1a2eab4907cc97978a045c7ddd2a2c2cb22ffe041a7fd8a4cb3172ea2",
+      "contentHash": "72ceb62a6dcd9658b19cfe3d766e085c7fce6af63ca3a30f8d26cade0b94ee83",
       "copyCount": 1
     },
     "f-java-springboot": {

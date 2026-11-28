@@ -13,8 +13,8 @@ Fan 团队自行编写、非来自公开开源项目的 skills
 | `f-base-project-initializer` | `skills/fan/f-base-project-initializer/` | 从固定 fan-base / fan-base-vben 模板克隆并重命名，生成可运行的 Fan 全栈新项目。 | 暂无 | [GitHub](https://github.com/fan-stars/fan-skills/blob/master/.agents/skills/f-base-project-initializer/SKILL.md) |
 | `f-base-project-initializer-cn` | `skills/fan/f-base-project-initializer-cn/` | 中文指引：从固定 fan-base / fan-base-vben 模板初始化并重命名 Fan 全栈项目。 | 暂无 | [GitHub](https://github.com/fan-stars/fan-skills/blob/master/.agents/skills/f-base-project-initializer-cn/SKILL.md) |
 | `f-enterprise-source-reverse-engineering` | `skills/fan/f-enterprise-source-reverse-engineering/` | 面向双 PHP 遗留系统的项目强隔离、增量证据索引、可恢复运行与失败关闭质量门禁技能。 | 暂无 | [GitHub](https://github.com/fan-stars/fan-skills/blob/master/.agents/skills/f-enterprise-source-reverse-engineering/SKILL.md) |
-| `f-git-origin-doc` | `skills/fan/f-git-origin-doc/` | 盘点工作区内独立 Git 仓与软连接，覆盖生成 .git-origin/README.md。 | 暂无 | [GitHub](https://github.com/fan-stars/fan-skills/blob/master/.agents/skills/f-git-origin-doc/SKILL.md) |
-| `f-git-origin-pull` | `skills/fan/f-git-origin-pull/` | 按 .git-origin 机器块 clone/fetch 独立仓，不合并不切换分支。 | 暂无 | [GitHub](https://github.com/fan-stars/fan-skills/blob/master/.agents/skills/f-git-origin-pull/SKILL.md) |
+| `f-git-origin-doc` | `skills/fan/f-git-origin-doc/` | 读旧机器块与本机盘点合并后覆盖写回工作区 .git-origin/README.md。 | 暂无 | [GitHub](https://github.com/fan-stars/fan-skills/blob/master/.agents/skills/f-git-origin-doc/SKILL.md) |
+| `f-git-origin-pull` | `skills/fan/f-git-origin-pull/` | 按 .git-origin 机器块 clone 或 fetch 独立仓，不合并不切换分支。 | 暂无 | [GitHub](https://github.com/fan-stars/fan-skills/blob/master/.agents/skills/f-git-origin-pull/SKILL.md) |
 | `f-java-springboot` | `skills/fan/f-java-springboot/` | Fan 后端 Spring Boot 硬性约定：MyBatis-Plus、Lombok 日志与仓库外本地配置。 | 暂无 | [GitHub](https://github.com/fan-stars/fan-skills/blob/master/.agents/skills/f-java-springboot/SKILL.md) |
 | `f-openspec-profile-switch` | `skills/fan/f-openspec-profile-switch/` | 在 legacy 与 opsx 两套 OpenSpec 技能配置间切换。 | 暂无 | [GitHub](https://github.com/fan-stars/fan-skills/blob/master/.agents/skills/f-openspec-profile-switch/SKILL.md) |
 | `f-project-runtime-manager` | `skills/fan/f-project-runtime-manager/` | 按探测结果为 Java/Spring Boot 与 React/Next/Vue/Nuxt 等 Node 应用生成可移植启停脚本。 | 暂无 | [GitHub](https://github.com/fan-stars/fan-skills/blob/master/.agents/skills/f-project-runtime-manager/SKILL.md) |
@@ -132,19 +132,19 @@ Ant Design 6 项目出现间距混乱、迁移或 PR 审计时使用。也可在
 
 #### 核心能力
 
-扫描独立 Git 工作树与符号链接，解析祖先仓与 gitlink，按契约写出含 YAML 机器块与人读短文的 .git-origin/README.md，记录全部远程与分支边界。
+扫描独立 Git 工作树与符号链接（排除 vendor、node_modules 等依赖嵌套），解析祖先仓与 gitlink，把路径一律相对化到工作区根，按「读旧→合并→写回」保留跨机器条目，远程按名并集并上报冲突，输出 YAML 机器块与人读短文。
 
 #### 适用场景
 
-需要生成或刷新远程来源文档、工作区仓库边界盘点、独立子仓/远程变更后同步 .git-origin 时使用；与 f-git-origin-pull 配套。
+需要生成或刷新工作区仓库来源文档、盘点独立仓与软连接边界、独立子仓或远程变更后跨机器刷新 .git-origin 时使用；按文档拉取子仓请改用 f-git-origin-pull。
 
 #### 主要覆盖内容
 
-独立仓盘点与排除依赖嵌套 .git、软连接收集、祖先与 gitlink 说明、机器块字段与人读模板、维护约定；格式以 reference.md 为准。
+机器块解析与 version 校验、依赖嵌套排除、软连接相对 target 与 outside_ancestor、祖先相对路径与 has_gitlink、kept_absent 保留与删除闸门、remote_conflict 与 symlink_conflict 上报、人读模板与推送镜像约定；字段细节以 reference.md 为准。
 
 #### 注意事项
 
-默认不改根 .gitignore，不记录 commit hash，不自动提交。依赖树内嵌套仓库不写入 repos。覆盖写文档前应确认工作区根正确。
+无删除指令时不得因本机缺失缩小清单，默认保留并报告 kept_absent；机器块与人读部分禁止绝对路径；version≠1 或无法解析时停止写回。默认不改根 .gitignore、不记 commit hash、不自动提交；禁止以全局技能拷贝为编辑真相源。
 
 ### `f-git-origin-pull`
 
@@ -152,19 +152,19 @@ Ant Design 6 项目出现间距混乱、迁移或 PR 审计时使用。也可在
 
 #### 核心能力
 
-缺失则克隆，已有则补 remote 并 fetch；远程 URL 冲突则停等确认。
+解析机器块并按精确匹配确定目标子集，目录缺失则克隆并补齐其余远程，已有工作树则逐个补 remote 并 fetch，远程名存在但 URL 不同时停止等待确认，软连接只汇报不创建。
 
 #### 适用场景
 
-按文档恢复工作区子仓或同步远程时使用。也可在用户明确点名该技能时启用。也可在用户明确点名该技能时启用。
+在新机器上按已有文档恢复工作区子仓、或同步子仓远程时使用；用户点名时仅按 path 或 purpose 全等纳入目标，点名无精确匹配则报告未匹配而不猜测 clone。
 
 #### 主要覆盖内容
 
-覆盖解析 manifest、remote 冲突策略与软链跳过规则。细节以仓库内 SKILL.md 与引用文档为准。
+机器块解析与 version 校验、selected 与 not_in_scope 区分、clone 的远程选择与补齐、已有工作树的逐远程处理、绝对 ancestor.path 不阻断拉取、软连接与 outside_ancestor 汇报，规则见 GORI-C-011 至 C-014。
 
 #### 注意事项
 
-禁止 merge/rebase/pull/checkout；软链需人工确保。与用户显式指令冲突时以用户指令为准。
+只允许 fetch、clone、remote add 与确认后的 set-url；禁止 merge、rebase、pull 与按文档执行 checkout，也不创建或修改软连接。URL 冲突立即停止该仓等待用户确认；重新生成清单请用 f-git-origin-doc。
 
 ### `f-java-springboot`
 
