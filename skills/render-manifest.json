@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "generatedAt": "2026-11-28T16:19:23Z",
+  "generatedAt": "2026-11-29T09:19:45Z",
   "skills": {
     "agent-browser": {
       "contentHash": "ecc7641aea05f85ca3b11e7759d32aaf52fe05946ab4b63739c7bf78a41237a2",
@@ -267,7 +267,7 @@
       "copyCount": 1
     },
     "superpowers-brainstorming": {
-      "contentHash": "3f22629ed4f1cde4cf5f263a1778fc205d88fa12a5702029df2c62440f98281d",
+      "contentHash": "31aab7fd68f917c6ab5475377e14001dd6f4f72a88679bc9faef9ac2c6cc17ca",
       "copyCount": 1
     },
     "superpowers-dispatching-parallel-agents": {
@@ -319,7 +319,7 @@
       "copyCount": 1
     },
     "superpowers-writing-skills": {
-      "contentHash": "95b35c08db398d68dde370d6e32e1aa076a7cbb9fc5ac140de3676206792dc07",
+      "contentHash": "125cf2c0e5424a646210ce0a8f8b1903b4c6603a66c38147915a23e43762d674",
       "copyCount": 1
     },
     "vben": {

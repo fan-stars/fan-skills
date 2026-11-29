@@ -1,0 +1,4 @@
+# 全仓统一 LF 落盘：任何系统、任何 core.autocrlf 设置都检出相同字节。
+# 内容哈希（f-skills-sync / f-skills-catalog）按路径字符串 + LF 计算，
+# 行尾一旦随检出变化，账本与 render-manifest 就会跨机器来回翻。
+* text=auto eol=lf
