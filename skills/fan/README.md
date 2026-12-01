@@ -22,6 +22,7 @@ Fan 团队自行编写、非来自公开开源项目的 skills
 | `f-site-rewrite-init` | `skills/fan/f-site-rewrite-init/` | 站点重写项目的脚手架与索引初始化。。用于目录浏览与选型。 | 暂无 | [GitHub](https://github.com/fan-stars/fan-skills/blob/master/.agents/skills/f-site-rewrite-init/SKILL.md) |
 | `f-springboot-native` | `skills/fan/f-springboot-native/` | Spring Boot 应用 GraalVM Native Image 落地指南。 | 暂无 | [GitHub](https://github.com/fan-stars/fan-skills/blob/master/.agents/skills/f-springboot-native/SKILL.md) |
 | `f-yudao-boot-mini-graalvm` | `skills/fan/f-yudao-boot-mini-graalvm/` | 芋道 boot-mini 场景下的 GraalVM 原生构建经验。 | 暂无 | [GitHub](https://github.com/fan-stars/fan-skills/blob/master/.agents/skills/f-yudao-boot-mini-graalvm/SKILL.md) |
+| `f-yudao-upstream-upgrade` | `skills/fan/f-yudao-upstream-upgrade/` | 把 Fan master 线的 yudao-boot-mini 与 yudao-ui-admin-vue3 升到上游新版本，按白名单裁剪后过五道门并生成升级台账。 | 暂无 | [本仓库](../../.agents/skills/f-yudao-upstream-upgrade/SKILL.md) |
 | `f-zjmf-addon-plugin` | `skills/fan/f-zjmf-addon-plugin/` | 魔方云/ZJMF 插件后台开发约定与约束。。用于目录浏览与选型。 | 暂无 | [GitHub](https://github.com/fan-stars/fan-skills/blob/master/.agents/skills/f-zjmf-addon-plugin/SKILL.md) |
 
 ## 详细介绍
@@ -305,6 +306,26 @@ init 完成后逐模块迁移页面/数据时使用。也可在用户明确点�
 #### 注意事项
 
 模板版本变化时先核对依赖与提示配置是否仍适用。与用户显式指令冲突时以用户指令为准。
+
+### `f-yudao-upstream-upgrade`
+
+**路径**：`skills/fan/f-yudao-upstream-upgrade/`
+
+#### 核心能力
+
+首步四个确认定界后按九个阶段推进：preflight.sh 预检环境、preview-merge.sh 预演并给出裁剪前冲突数、prepare-merge.sh 先建 backup/<时间戳>-pre-upgrade 再合并并按 manifest 的 deletePaths 裁剪、逐条解冲突（framework 只解 hunk 不整目录 checkout）、阶段 5 用 comm -12 找双方都改过的文件再逐文件复核、五道门（check-trim.sh 13 项静态 + 编译 + 前端构建 + smoke-api.sh 9 项 + ui-smoke.py）、单提交且 --first-parent 计数为 1、record-release.sh 按模板生成 vYYYY.MM.md 台账、最后按 lease 推送；另带 tests/ 夹具回归流程。
+
+#### 适用场景
+
+用户明确要求把 master 线升级到上游 vYYYY.MM、合并上游 yudao 或同步新版本时使用；也用于排查裁剪漏删、冲突遗漏、夹具回归失败与推送 lease 不符。不适用于 MCP 线 release/mcp/*，也不适用于 fan-base 模板仓。
+
+#### 主要覆盖内容
+
+workspace manifest 与 deletePaths 唯一来源、清单外 DU 的三条处理分支、冲突优先级（裁剪 > 本仓自有 > 上游逻辑 > 文案）、14 条踩坑（staged 文件删除、ConfigApi 保留实现、自动合并双写、rename 冲突、单提交校验、Node engines、验证码、lease 推送、台账命名等）、阶段 5 双改清单、五道门与失败/BLOCKED 判定、夹具边界与 tests/fixture-checks.sh 34/34、fixture-gates.sh。
+
+#### 注意事项
+
+首步四个确认缺一不开始；默认只在本地提交，推送须用户授权并用 --force-with-lease，origin/master tip 与阶段 0 记录不一致就停。framework 冲突只解 hunk，语义取舍先拿 RED-FW-01 同意。口令只从 SMOKE_PASSWORD 读，验证码临时关闭且不入库。改 SKILL/pitfalls 后必须重跑夹具并执行 scripts/install.sh 同步两份安装副本；台账由 record-release.sh 生成，不手写。
 
 ### `f-zjmf-addon-plugin`
 
