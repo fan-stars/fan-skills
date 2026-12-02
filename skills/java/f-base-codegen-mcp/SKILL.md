@@ -83,7 +83,7 @@ python3 ~/.agents/skills/f-base-codegen-mcp/scripts/apply_bundle.py \
   --dry-run
 ```
 
-主子表每个表都给一个 `--ddl`（可重复）；脚本会合并全部 DDL。首次应用后会在 `.tmp/f-base-codegen-state.json` 记录源/目标哈希；后处理（`{@link}`、DictFormat、列对齐）完成后的新结果写入 `.tmp/f-base-codegen-base/` 作基线（不提交）。再次落盘时按基线、当前文件、新结果三方合并；同一单位两边都改则跳过该文件并报告，其它文件继续。没有基线时仍更新生成结构，并保留人对齐、已填链接和多出来的方法。确认后可加 `--force` 整文件覆盖并重记基线。
+主子表每个表都给一个 `--ddl`（可重复）；脚本会合并全部 DDL。首次应用后会在 `.tmp/f-base-codegen-state.json` 记录源/目标哈希；后处理（`{@link}`、DictFormat、列对齐）完成后的新结果写入 `.tmp/f-base-codegen-base/` 作基线（不提交）。再次落盘时按基线、当前文件、新结果三方合并；同一单位两边都改则跳过该文件并报告，其它文件继续。没有基线时仍更新生成结构，并保留人对齐、已填链接和多出来的方法。目标 `views/.../index.vue` 或 `api/.../index.ts` 已存在且 `defineOptions.name` / `export const XxxApi` 属于另一个 `className` 时整次落盘停止（退出码 3），避免同 `businessName` 互盖；确认覆盖才加 `--force`。确认后可加 `--force` 整文件覆盖并重记基线。
 
 确认目标清单后去掉 `--dry-run` 执行。
 

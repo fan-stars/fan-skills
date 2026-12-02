@@ -10,11 +10,13 @@ from scripts.apply_bundle import (
     FileConflict,
     apply_error_codes,
     apply_sql,
+    check_frontend_index_owners,
     copy_sources,
     create_enum_file,
     ensure_dict_constant,
     ensure_frontend_dict_key,
     ensure_parent_menu,
+    frontend_owner_class,
     insert_table_ddl,
     map_backend_path,
     map_frontend_path,
@@ -483,6 +485,112 @@ class TestApplyBundle(unittest.TestCase):
                 manifest, workdir, config, dry_run=False, workspace=root)
             self.assertEqual(copied, [])
             self.assertEqual(target.read_text(encoding="utf-8"), "align: 'left'")
+
+    def test_frontend_owner_class_from_vue_and_api(self) -> None:
+        self.assertEqual(
+            frontend_owner_class("defineOptions({ name: 'SmokeOrder' })\n"),
+            "SmokeOrder")
+        self.assertEqual(
+            frontend_owner_class("export const SmokeSingleApi = {\n"),
+            "SmokeSingle")
+        self.assertIsNone(frontend_owner_class("const x = 1\n"))
+
+    def test_check_frontend_index_owners_blocks_other_class(self) -> None:
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            config = make_config()
+            config.vben_root = root / "fan-base-vben"
+            logical = "fan-base-vben/src/views/demo/smoke/index.vue"
+            target = map_frontend_path(logical, 40, config)
+            target.parent.mkdir(parents=True)
+            target.write_text("defineOptions({ name: 'SmokeOrder' })\n", encoding="utf-8")
+            workdir = root / "bundle"
+            source = workdir / logical
+            source.parent.mkdir(parents=True)
+            source.write_text(
+                "defineOptions({ name: 'SmokeSingle' })\n", encoding="utf-8")
+            manifest = {
+                "moduleName": "demo",
+                "className": "SmokeSingle",
+                "frontType": 40,
+                "files": [{"kind": "frontend", "path": logical}],
+            }
+            with self.assertRaises(FileConflict):
+                check_frontend_index_owners(manifest, workdir, config)
+
+    def test_check_frontend_index_owners_same_class_ok(self) -> None:
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            config = make_config()
+            config.vben_root = root / "fan-base-vben"
+            logical = "fan-base-vben/src/api/demo/smoke/index.ts"
+            target = map_frontend_path(logical, 40, config)
+            target.parent.mkdir(parents=True)
+            target.write_text("export const SmokeSingleApi = {\n", encoding="utf-8")
+            workdir = root / "bundle"
+            source = workdir / logical
+            source.parent.mkdir(parents=True)
+            source.write_text("export const SmokeSingleApi = {\n", encoding="utf-8")
+            manifest = {
+                "moduleName": "demo",
+                "className": "SmokeSingle",
+                "frontType": 40,
+                "files": [{"kind": "frontend", "path": logical}],
+            }
+            check_frontend_index_owners(manifest, workdir, config)
+
+    def test_copy_sources_aborts_on_frontend_index_class_conflict(self) -> None:
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            config = make_config()
+            config.boot_root = root / "repo"
+            config.vben_root = root / "fan-base-vben"
+            logical = "fan-base-vben/src/views/demo/smoke/index.vue"
+            target = map_frontend_path(logical, 40, config)
+            target.parent.mkdir(parents=True)
+            target.write_text("defineOptions({ name: 'SmokeOrder' })\n", encoding="utf-8")
+            workdir = root / "bundle"
+            source = workdir / logical
+            source.parent.mkdir(parents=True)
+            source.write_text(
+                "defineOptions({ name: 'SmokeSingle' })\n", encoding="utf-8")
+            manifest = {
+                "moduleName": "demo",
+                "className": "SmokeSingle",
+                "frontType": 40,
+                "files": [{"kind": "frontend", "path": logical}],
+            }
+            with self.assertRaises(FileConflict):
+                copy_sources(manifest, workdir, config, dry_run=False, workspace=root)
+            self.assertEqual(
+                target.read_text(encoding="utf-8"),
+                "defineOptions({ name: 'SmokeOrder' })\n")
+
+    def test_copy_sources_force_allows_frontend_index_class_conflict(self) -> None:
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            config = make_config()
+            config.boot_root = root / "repo"
+            config.vben_root = root / "fan-base-vben"
+            logical = "fan-base-vben/src/views/demo/smoke/index.vue"
+            target = map_frontend_path(logical, 40, config)
+            target.parent.mkdir(parents=True)
+            target.write_text("defineOptions({ name: 'SmokeOrder' })\n", encoding="utf-8")
+            workdir = root / "bundle"
+            source = workdir / logical
+            source.parent.mkdir(parents=True)
+            new_text = "defineOptions({ name: 'SmokeSingle' })\n"
+            source.write_text(new_text, encoding="utf-8")
+            manifest = {
+                "moduleName": "demo",
+                "className": "SmokeSingle",
+                "frontType": 40,
+                "files": [{"kind": "frontend", "path": logical}],
+            }
+            copied = copy_sources(
+                manifest, workdir, config, dry_run=False, force=True, workspace=root)
+            self.assertEqual(len(copied), 1)
+            self.assertEqual(target.read_text(encoding="utf-8"), new_text)
 
     def test_apply_error_codes_reads_json_bundle(self) -> None:
         with TemporaryDirectory() as tmp:

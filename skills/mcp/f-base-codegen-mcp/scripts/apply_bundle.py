@@ -317,6 +317,53 @@ class FileConflict(RuntimeError):
 
 BASELINE_DIR = Path(".tmp") / "f-base-codegen-base"
 
+_DEFINE_OPTIONS_NAME = re.compile(r"defineOptions\(\s*\{\s*name:\s*'(\w+)'")
+_EXPORT_API = re.compile(r"export const (\w+)Api\s*=")
+_FRONTEND_CRUD_INDEX = re.compile(r"/(?:views|api)/.+/index\.(?:vue|ts)$")
+
+
+def frontend_owner_class(text: str) -> str | None:
+    """从生成的 index.vue / index.ts 取出归属 className。"""
+    match = _DEFINE_OPTIONS_NAME.search(text)
+    if match:
+        return match.group(1)
+    match = _EXPORT_API.search(text)
+    if match:
+        return match.group(1)
+    return None
+
+
+def is_frontend_crud_index(logical: str) -> bool:
+    """列表页或 API 入口：views|api 下的 index.vue / index.ts。"""
+    return bool(_FRONTEND_CRUD_INDEX.search(logical.replace("\\", "/")))
+
+
+def check_frontend_index_owners(manifest: dict, workdir: Path,
+                                config: ProjectConfig) -> None:
+    """目标 index 已属于另一个 className 时停写，避免同 businessName 互盖。"""
+    class_name = manifest.get("className")
+    if not class_name:
+        return
+    front_type = manifest.get("frontType", config.front_type)
+    for item in manifest["files"]:
+        if item.get("kind") != "frontend":
+            continue
+        logical = item["path"]
+        if not is_frontend_crud_index(logical):
+            continue
+        target = map_frontend_path(logical, front_type, config)
+        if not target.exists():
+            continue
+        owner = frontend_owner_class(target.read_text(encoding="utf-8"))
+        if not owner:
+            continue
+        new_owner = frontend_owner_class(
+            (workdir / logical).read_text(encoding="utf-8")) or class_name
+        if owner != new_owner:
+            raise FileConflict(
+                f"frontend index owned by {owner}, refusing overwrite with "
+                f"{new_owner}: {target}")
+
 _COLUMN_FIELD = re.compile(r"field:\s*'(\w+)',([\s\S]*?)(?=\n\s*\},)")
 _COLUMN_PROP = re.compile(r"(align|headerAlign):\s*'([^']*)'")
 _METHOD_BLOCK = re.compile(
@@ -496,6 +543,8 @@ def copy_sources(manifest: dict, workdir: Path, config: ProjectConfig,
                  dry_run: bool, force: bool = False, state: dict | None = None,
                  workspace: Path | None = None) -> list[tuple[Path, Path]]:
     """复制源码；有目标时按基线三方合并，冲突则跳过该文件。"""
+    if not force:
+        check_frontend_index_owners(manifest, workdir, config)
     copied = []
     state = state or {}
     workspace = workspace or Path.cwd()
@@ -1768,8 +1817,14 @@ def main() -> int:
     if not args.dry_run:
         # 枚举/TODO 只认 --dict-decision；缺省跳过，不按 ZIP dicts 猜测
         maybe_apply_dict_decision(config, manifest, workdir, args.dict_decision)
-    copied = copy_sources(
-        manifest, workdir, config, args.dry_run, args.force, state, workspace=workspace)
+    try:
+        copied = copy_sources(
+            manifest, workdir, config, args.dry_run, args.force, state,
+            workspace=workspace)
+    except FileConflict as error:
+        print(f"落盘冲突：{error}")
+        print("同 businessName 下 index 已属于另一个 className；改业务名或加 --force。")
+        return 3
     upgrade = apply_sql(config, manifest, workdir, args.ddl, args.dry_run,
                         args.menu_start_id, args.db_host, args.db_user,
                         args.db_name, args.docker_container,
