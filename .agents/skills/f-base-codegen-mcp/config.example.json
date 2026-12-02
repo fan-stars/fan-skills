@@ -34,8 +34,7 @@
     "excelStarter": "example-starter-excel"
   },
   "enums": {
-    "common_status": "{basePackage}.framework.common.enums.CommonStatusEnum",
-    "system_user_sex": "{basePackage}.module.system.enums.common.SexEnum"
+    "common_status": "{basePackage}.framework.common.enums.CommonStatusEnum"
   },
   "dictBindWhitelist": {
     "system_user_sex": { "referenceOnly": true },

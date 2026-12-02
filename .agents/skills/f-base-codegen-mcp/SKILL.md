@@ -203,7 +203,7 @@ public enum ExampleStatusEnum implements ArrayValuable<Integer> {
 - 绑定的类型不在本地已有字典里
 - 绑定的类型在配置 `enums` 对照表里没有类名，但白名单类型（`dictBindWhitelist` 且 `referenceOnly: true`）除外
 - `select` 或 `radio` 但该列没有 `dictType`
-- 新建的 `dictType` 不以 `{moduleName}_` 开头，或绑定的 `dictType` 既不以 `common_` 开头也不以 `{moduleName}_` 开头，但白名单类型（`dictBindWhitelist` 且 `referenceOnly: true`）除外
+- 新建的 `dictType` 不以 `{moduleName}_` 开头；或绑定的 `dictType` 既不以 `common_` 开头也不以 `{moduleName}_` 开头（白名单类型除外）
 - prompt 写了关联表，正文没有那张表的 CREATE TABLE
 - 用户没有点名，三字段却偏离 SQL README 的切段结果
 - 用户没有说树表或主子表，`templateType` 却不是 `1`

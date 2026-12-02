@@ -197,7 +197,7 @@ docker exec -i -e MYSQL_PWD="$MYSQL_PWD" mysql8 \
 - `enums` 是「已有字典类型 → 已有枚举全名」对照表，不是列名规则；`{basePackage}` 替换为配置包名。绑定且对照表有类名时：`{@link TODO}` 换成该类名，`@DictFormat` 改成 `DictTypeConstants` 常量并补模块 import；对照表没有类名则停止，不编类名。绑定还要求类型名以 `common_` 或当前模块名加下划线开头，或属于 `dictBindWhitelist` 只读白名单；`{@link}` 不写另一个业务模块的枚举类。
 - 跨模块字典只读绑定：`dictBindWhitelist` 的键是字典类型，每项必须 `referenceOnly: true`。白名单只放行 bind，不放行 create；绑定时只写本模块 `DictTypeConstants` 常量，不写对方模块的 `{@link}`，也不要求 `enums` 对照表。白名单类型一律走只读路径，`enums` 里的链接只对非白名单 bind 生效。
 - `creates[].values[].value` 允许空串（表示空选项），`label` 与 `constant` 仍必填。取值不全是数字时枚举字段是 `String`，不实现 `ArrayValuable`。
-- 配置示例把 `common_status` 接到 `CommonStatusEnum`，把 `system_user_sex` 接到 `SexEnum`；类型链接只写完整类名，不向业务模块 import 另一个业务模块的枚举。
+- 配置示例把 `common_status` 接到 `CommonStatusEnum`；白名单类型（如 `system_user_sex`）不写 `enums` 链接，走只读路径。类型链接只写完整类名，不向业务模块 import 另一个业务模块的枚举。
 - `create`：按结论常量名在 `{basePackage}.module.{module}.enums.{首段}` 新建枚举（数字 → `ArrayValuable<Integer>`；非数字 → `String` 且无该接口）；常量名用结论中的大写标识符，不因值 `1` 命名为 `DISABLE`；并在前端 `packages/constants/src/dict-enum.ts` 的 `{MODULE}_DICT` 分组补同名键（已存在则跳过）。
 - Javadoc 链接写完整类名，例如 `{@link cn.fanstars.framework.common.enums.CommonStatusEnum}`。
 - 字典类型与字典数据 INSERT 编号分别按各自表段内最大值加 1。
