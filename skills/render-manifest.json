@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "generatedAt": "2026-12-02T15:26:35Z",
+  "generatedAt": "2026-12-02T16:28:55Z",
   "skills": {
     "agent-browser": {
       "contentHash": "ecc7641aea05f85ca3b11e7759d32aaf52fe05946ab4b63739c7bf78a41237a2",
@@ -97,6 +97,10 @@
     "f-yudao-boot-mini-graalvm": {
       "contentHash": "eae3953697ec2296b938cd38f54f5b663947c552a91a6635c99d963c3ff82200",
       "copyCount": 2
+    },
+    "f-yudao-mcp-upgrade": {
+      "contentHash": "56269c243efa9a1ebb9cd0ae72ce14c00e1f2144ab8fb70aed407251ed1f5181",
+      "copyCount": 1
     },
     "f-yudao-upstream-upgrade": {
       "contentHash": "7f483731c99e4edbe42bf7ba7b736ee384d3a1aeb9c5bb98bc1ecdeb2cae25ff",

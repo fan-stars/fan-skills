@@ -226,6 +226,13 @@
       ],
       "githubUrl": "https://github.com/fan-stars/fan-skills/blob/master/.agents/skills/f-yudao-boot-mini-graalvm/SKILL.md"
     },
+    "f-yudao-mcp-upgrade": {
+      "categories": [
+        "fan"
+      ],
+      "skillsShUrl": null,
+      "githubUrl": null
+    },
     "f-yudao-upstream-upgrade": {
       "categories": [
         "fan"

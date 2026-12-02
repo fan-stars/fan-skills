@@ -22,6 +22,7 @@ Fan 团队自行编写、非来自公开开源项目的 skills
 | `f-site-rewrite-init` | `skills/fan/f-site-rewrite-init/` | 站点重写项目的脚手架与索引初始化。。用于目录浏览与选型。 | 暂无 | [GitHub](https://github.com/fan-stars/fan-skills/blob/master/.agents/skills/f-site-rewrite-init/SKILL.md) |
 | `f-springboot-native` | `skills/fan/f-springboot-native/` | Spring Boot 应用 GraalVM Native Image 落地指南。 | 暂无 | [GitHub](https://github.com/fan-stars/fan-skills/blob/master/.agents/skills/f-springboot-native/SKILL.md) |
 | `f-yudao-boot-mini-graalvm` | `skills/fan/f-yudao-boot-mini-graalvm/` | 芋道 boot-mini 场景下的 GraalVM 原生构建经验。 | 暂无 | [GitHub](https://github.com/fan-stars/fan-skills/blob/master/.agents/skills/f-yudao-boot-mini-graalvm/SKILL.md) |
+| `f-yudao-mcp-upgrade` | `skills/fan/f-yudao-mcp-upgrade/` | 把已升好的 origin/master 合入 Fan MCP 线 release/mcp/master，按阶段解冲突、过门禁并回填升级台账。 | 暂无 | [本仓库](../../.agents/skills/f-yudao-mcp-upgrade/SKILL.md) |
 | `f-yudao-upstream-upgrade` | `skills/fan/f-yudao-upstream-upgrade/` | 把 Fan master 线的 yudao-boot-mini 与 yudao-ui-admin-vue3 升到上游新版本，按白名单裁剪后过五道门并生成升级台账。 | 暂无 | [本仓库](../../.agents/skills/f-yudao-upstream-upgrade/SKILL.md) |
 | `f-zjmf-addon-plugin` | `skills/fan/f-zjmf-addon-plugin/` | 魔方云/ZJMF 插件后台开发约定与约束。。用于目录浏览与选型。 | 暂无 | [GitHub](https://github.com/fan-stars/fan-skills/blob/master/.agents/skills/f-zjmf-addon-plugin/SKILL.md) |
 
@@ -306,6 +307,26 @@ init 完成后逐模块迁移页面/数据时使用。也可在用户明确点�
 #### 注意事项
 
 模板版本变化时先核对依赖与提示配置是否仍适用。与用户显式指令冲突时以用户指令为准。
+
+### `f-yudao-mcp-upgrade`
+
+**路径**：`skills/fan/f-yudao-mcp-upgrade/`
+
+#### 核心能力
+
+首步四项确认与硬前置后按阶段推进：preflight.sh 预检 tip/version、preview-merge.sh 预演、backup 后 merge --no-commit 合入并按 MCP 保留优先解冲突、双改复核、中间门通过后提交 1（merge(mcp)）再可选提交 2 做 codegen 白名单合成、总门禁与 record-release.sh 回填台账，授权后才按 lease 推送；附带 keep/codegen/gates/pitfalls 参考与夹具回归。
+
+#### 适用场景
+
+用户明确要求升级 MCP 线、把 master 合入 release/mcp/master，或对 yudao-boot-mini / yudao-ui-admin-vue3 的 MCP 分支跟版时使用。不用于 master 线升级（用 f-yudao-upstream-upgrade），也不用于 fan-base。
+
+#### 主要覆盖内容
+
+四项确认与 preflight 硬前置、九个阶段停止条件、冲突判定优先级（MCP 保留 > master 逻辑依赖 > 文案可弃）、双提交形态与 first-parent 计数、codegen 白名单合成可跳过记台账、总门禁与回滚摘要、pitfalls 自更新与 install.sh 双副本同步、fixture-checks/fixture-gates。
+
+#### 注意事项
+
+缺确认或硬前置不符绝不开始；默认只本地提交，推送须授权且 lease 与 left-right 计数为 0 0。framework 语义取舍先拿 RED-FW-01。技能只装在 ~/.cursor/skills 与 ~/.agents/skills，不放工作区 docs/skills/；改 SKILL/pitfalls 后重跑夹具并 install.sh。台账由 record-release.sh 生成，不手写主流程。
 
 ### `f-yudao-upstream-upgrade`
 
