@@ -546,7 +546,7 @@ def format_unpacked_frontend(config: ProjectConfig, workdir: Path, manifest: dic
     for item in manifest.get("files") or []:
         if item.get("kind") != "frontend":
             continue
-        path = workdir / item["path"]
+        path = (workdir / item["path"]).resolve()
         if path.suffix.lower() in {".vue", ".ts", ".tsx", ".js", ".css", ".scss"} and path.is_file():
             files.append(path)
     if not files:

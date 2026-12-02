@@ -1,4 +1,5 @@
 import io
+import os
 import sys
 import unittest
 from contextlib import redirect_stdout
@@ -1855,6 +1856,31 @@ export function useGridColumns() {
                 apply_bundle.format_unpacked_frontend(config, workdir, manifest)
             self.assertEqual(formatted, target.read_text(encoding="utf-8"))
             self.assertIn("command failed", output.getvalue())
+
+    def test_format_unpacked_frontend_passes_absolute_paths(self) -> None:
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            vben = root / "ui"
+            (vben / "node_modules").mkdir(parents=True)
+            workdir = root / "unzip"
+            target = workdir / "src/views/demo/index.vue"
+            target.parent.mkdir(parents=True)
+            target.write_text("<template><div/></template>\n", encoding="utf-8")
+            record = root / "args.txt"
+            script = root / "fmt.sh"
+            script.write_text(
+                f'#!/bin/sh\nprintf \'%s\\n\' "$@" > "{record}"\n', encoding="utf-8")
+            script.chmod(0o755)
+            config = make_config()
+            config.vben_root = vben
+            config.frontend_format_command = str(script)
+            manifest = {"files": [{"kind": "frontend", "path": "src/views/demo/index.vue"}]}
+            relative = Path(os.path.relpath(workdir, Path.cwd()))
+            apply_bundle.format_unpacked_frontend(config, relative, manifest)
+            lines = record.read_text(encoding="utf-8").splitlines()
+            self.assertTrue(lines)
+            self.assertTrue(all(Path(line).is_absolute() for line in lines))
+            self.assertIn(str(target.resolve()), lines)
 
 
 if __name__ == "__main__":
