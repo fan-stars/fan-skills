@@ -1389,6 +1389,16 @@ export function useGridColumns() {
         self.assertNotIn("{@link", updated)
         self.assertIn("@DictFormat(DictTypeConstants.SYSTEM_USER_SEX)", updated)
 
+    def test_whitelist_bind_without_enum_mapping_succeeds(self) -> None:
+        config = make_config()
+        assert "terminal" not in config.enums
+        config.dict_bind_whitelist = {"terminal": {"referenceOnly": True}}
+        columns, _ = apply_bundle._validate_dict_decision(config, {
+            "columns": [{"column": "register_terminal", "action": "bind", "dictType": "terminal"}],
+            "creates": [],
+        }, module="demo")
+        self.assertEqual("terminal", columns[0]["dictType"])
+
     def test_whitelist_does_not_allow_create(self) -> None:
         from scripts.project_config import ConfigError
         config = make_config()
