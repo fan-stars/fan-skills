@@ -1310,9 +1310,16 @@ def ensure_dict_type_constants_import(source: str, base_package: str, module: st
     return source[:match.end()] + "\n" + line + source[match.end():]
 
 
-def _replace_dict_todos(text: str, dict_type: str, enum_ref: str, constant: str) -> str:
+def _replace_dict_todos(text: str, dict_type: str, enum_ref: str, constant: str,
+                        reference_only: bool = False) -> str:
     """把字典 TODO 换成枚举全名与 DictTypeConstants 常量。"""
-    text = text.replace(f"TODO {dict_type} 对应的类", enum_ref)
+    if reference_only:
+        text = text.replace(
+            "{@link TODO %s 对应的类}" % dict_type,
+            "DictTypeConstants.%s" % constant,
+        )
+    else:
+        text = text.replace(f"TODO {dict_type} 对应的类", enum_ref)
     text = text.replace(
         f'@DictFormat("{dict_type}") // TODO 代码优化：建议设置到对应的 DictTypeConstants 枚举类中',
         f"@DictFormat(DictTypeConstants.{constant})",
@@ -1409,12 +1416,18 @@ def ensure_frontend_dict_key(vben_root: Path, module: str, dict_type: str,
     path.write_text(text, encoding="utf-8")
 
 
-def _dict_prefix_ok(module: str, dict_type: str, action: str) -> bool:
+def _dict_prefix_ok(module: str, dict_type: str, action: str,
+                    config: ProjectConfig | None = None) -> bool:
     own = dict_type.startswith(module + "_")
     if action == "create":
         return own
     if action == "bind":
-        return own or dict_type.startswith("common_")
+        if own or dict_type.startswith("common_"):
+            return True
+        item = {}
+        if config is not None:
+            item = config.dict_bind_whitelist.get(dict_type) or {}
+        return item.get("referenceOnly") is True
     return False
 
 
@@ -1441,7 +1454,7 @@ def _validate_dict_decision(config: ProjectConfig, decision: dict,
         dict_type = item.get("dictType")
         if not dict_type:
             raise ConfigError("dict-decision creates 需要 dictType")
-        if not _dict_prefix_ok(module, dict_type, "create"):
+        if not _dict_prefix_ok(module, dict_type, "create", config):
             raise ConfigError(f"字典类型不属于模块 {module}: {dict_type}")
         if dict_type in creates_by_type:
             raise ConfigError(f"creates 重复 dictType: {dict_type}")
@@ -1476,10 +1489,11 @@ def _validate_dict_decision(config: ProjectConfig, decision: dict,
         dict_type = item.get("dictType")
         if not dict_type:
             raise ConfigError(f"dict-decision {action} 缺少 dictType: {item.get('column')}")
-        if not _dict_prefix_ok(module, dict_type, action):
+        if not _dict_prefix_ok(module, dict_type, action, config):
             raise ConfigError(f"字典类型不属于模块 {module}: {dict_type}")
         if action == "bind":
-            if not enum_reference(config, dict_type):
+            item = (config.dict_bind_whitelist or {}).get(dict_type) or {}
+            if item.get("referenceOnly") is not True and not enum_reference(config, dict_type):
                 raise ConfigError(f"enums 对照表缺少字典类型类名: {dict_type}")
         elif action == "create":
             if dict_type not in creates_by_type:
@@ -1493,7 +1507,8 @@ def apply_dict_decision(config: ProjectConfig, module: str, decision: dict,
     columns, creates_by_type = _validate_dict_decision(config, decision, module)
     module_dir = config.backend_path_prefix + module
 
-    def rewrite_java(dict_type: str, enum_ref: str) -> None:
+    def rewrite_java(dict_type: str, enum_ref: str,
+                     reference_only: bool = False) -> None:
         constant = _dict_constant_name(dict_type)
         for file in manifest_files:
             if file.get("kind") != "backend" or not str(file.get("path", "")).endswith(".java"):
@@ -1502,7 +1517,8 @@ def apply_dict_decision(config: ProjectConfig, module: str, decision: dict,
             if not target.exists():
                 continue
             text = target.read_text(encoding="utf-8")
-            updated = _replace_dict_todos(text, dict_type, enum_ref, constant)
+            updated = _replace_dict_todos(
+                text, dict_type, enum_ref, constant, reference_only)
             if updated == text:
                 continue
             if f"DictTypeConstants.{constant}" in updated:
@@ -1510,15 +1526,21 @@ def apply_dict_decision(config: ProjectConfig, module: str, decision: dict,
                     updated, config.base_package, module)
             target.write_text(updated, encoding="utf-8")
 
+    def rewrite_java_reference_only(dict_type: str) -> None:
+        rewrite_java(dict_type, "", reference_only=True)
+
     for item in columns:
         action = item["action"]
         if action == "none":
             continue
         dict_type = item["dictType"]
         if action == "bind":
-            reference = enum_reference(config, dict_type) or ""
+            item = (config.dict_bind_whitelist or {}).get(dict_type) or {}
             ensure_dict_constant(config, module, dict_type)
-            rewrite_java(dict_type, reference)
+            if item.get("referenceOnly") is True:
+                rewrite_java_reference_only(dict_type)
+            else:
+                rewrite_java(dict_type, enum_reference(config, dict_type) or "")
         else:
             create_item = creates_by_type[dict_type]
             values = [(entry["value"], entry["label"]) for entry in create_item["values"]]

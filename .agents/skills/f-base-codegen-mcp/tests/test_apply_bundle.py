@@ -1372,6 +1372,74 @@ export function useGridColumns() {
         self.assertEqual("common_status", columns[0]["dictType"])
         self.assertIn("demo_flag", creates)
 
+    def test_whitelist_bind_skips_foreign_link(self) -> None:
+        config = make_config()
+        config.dict_bind_whitelist = {"system_user_sex": {"referenceOnly": True}}
+        config.enums = {
+            "system_user_sex": "{basePackage}.module.system.enums.common.SexEnum",
+        }
+        apply_bundle._validate_dict_decision(config, {
+            "columns": [{"column": "sex", "action": "bind", "dictType": "system_user_sex"}],
+            "creates": [],
+        }, module="demo")
+        text = "/** 枚举 {@link TODO system_user_sex 对应的类} */\n@DictFormat(\"system_user_sex\") // TODO 代码优化：建议设置到对应的 DictTypeConstants 枚举类中\n"
+        updated = apply_bundle._replace_dict_todos(
+            text, "system_user_sex", "", "SYSTEM_USER_SEX", reference_only=True)
+        self.assertIn("DictTypeConstants.SYSTEM_USER_SEX", updated)
+        self.assertNotIn("SexEnum", updated)
+        self.assertNotIn("{@link", updated)
+        self.assertIn("@DictFormat(DictTypeConstants.SYSTEM_USER_SEX)", updated)
+
+    def test_without_whitelist_system_user_sex_still_rejected(self) -> None:
+        from scripts.project_config import ConfigError
+        with self.assertRaises(ConfigError):
+            apply_bundle._validate_dict_decision(make_config(), {
+                "columns": [{"column": "sex", "action": "bind", "dictType": "system_user_sex"}],
+                "creates": [],
+            }, module="demo")
+
+    def test_whitelist_bind_writes_only_local_constant(self) -> None:
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            java = (root / "fan-module-demo/src/main/java/cn/fanstars/module/demo"
+                    "/dal/dataobject/demo/DemoDO.java")
+            java.parent.mkdir(parents=True)
+            java.write_text(
+                "package cn.fanstars.module.demo.dal.dataobject.demo;\n\n"
+                "/** 枚举 {@link TODO system_user_sex 对应的类} */\n"
+                "public class DemoDO {\n"
+                '    @DictFormat("system_user_sex") // TODO 代码优化：建议设置到对应的 DictTypeConstants 枚举类中\n'
+                "    private Integer sex;\n"
+                "}\n",
+                encoding="utf-8",
+            )
+            config = make_config()
+            config.boot_root = root
+            config.base_package = "cn.fanstars"
+            config.dict_bind_whitelist = {"system_user_sex": {"referenceOnly": True}}
+            config.enums = {
+                "system_user_sex": "{basePackage}.module.system.enums.common.SexEnum",
+            }
+            apply_bundle.apply_dict_decision(
+                config, module="demo",
+                decision={
+                    "columns": [{"column": "sex", "action": "bind",
+                                 "dictType": "system_user_sex"}],
+                    "creates": [],
+                },
+                replace_root=root,
+                manifest_files=[{
+                    "kind": "backend",
+                    "path": str(java.relative_to(root)),
+                }],
+            )
+            text = java.read_text(encoding="utf-8")
+            self.assertNotIn("SexEnum", text)
+            self.assertNotIn("{@link", text)
+            self.assertIn("@DictFormat(DictTypeConstants.SYSTEM_USER_SEX)", text)
+            self.assertIn(
+                "import cn.fanstars.module.demo.enums.DictTypeConstants;", text)
+
     def test_bind_without_enum_mapping_stops(self) -> None:
         from scripts.project_config import ConfigError
         with TemporaryDirectory() as tmp:
