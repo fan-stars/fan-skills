@@ -26,6 +26,8 @@
 | `menuStartId` | 否 | 无 | 菜单起始编号下限；配置 `sqlRulesPath` 时不得越过模块段上界 |
 | `parentMenuPath` | 否 | 无 | 父菜单路径；缺省使用 bundle/模块路径，不写死 `/system` |
 | `enums` | 否 | `{}` | 已有字典类型 → 已有枚举全名对照表（不是列名规则），支持 `{basePackage}`；只写进 Javadoc `{@link}` |
+| `dictBindWhitelist` | 否 | `{}` | 跨模块字典只读绑定白名单：键为字典类型，每项必须 `referenceOnly: true`；只放行 bind，不放行 create，且不写对方模块枚举的 `{@link}` |
+| `frontendFormatCommand` | 否 | `pnpm exec prettier --write` | 落盘前格式化本次解压出的前端文件；`vbenRoot` 无 `node_modules` 或命令失败时警告并跳过 |
 | `build.boot` | 否 | 无 | 后端构建命令 |
 | `build.vben` | 否 | 无 | 前端构建命令 |
 
@@ -126,6 +128,7 @@ Cursor 一次只能配置一把 key。需要比较多把 key 时，用工作区 
 - 默认就是单表。存在 `parent_id`、`*_id` 或看起来像子表时仍然是单表，除非用户这次明确说了树表或主子表。
 - `columnComment` 是列表标题、搜索标签、表单标签和 Java 注释，只写短句。
 - `colWidth` 写入 schema 列表的 `minWidth`。展示列写整数。不展示的列在 `codegen_update` 里显式传 null。省略时模板使用 120。
+- vue3 列表按 `.tmp/column-categories.json` 的列宽类别写对齐：编号 / 状态 / 时间 `align="center"`，短名称 / 中等文本 / 长文本 `align="left"`，表头统一 `header-align="center"`；无 `prop` 的选择列、操作列不动。
 
 ### 树表
 
@@ -191,8 +194,10 @@ docker exec -i -e MYSQL_PWD="$MYSQL_PWD" mysql8 \
 
 - `dict-decision.json`（`--dict-decision`）是建枚举、消字典 TODO、补前端 `dict-enum.ts` 键的**唯一**输入；不以 ZIP `dicts` 猜常量名，也不写字符串形式的 `@DictFormat("…")`。
 - 未传 `--dict-decision` 时：跳过枚举与 TODO 处理（不猜测、不落盘常量/枚举）；技能流程在 `apply_bundle` 前必须写好 `.tmp/dict-decision.json` 并传入该参数。SQL 字典 INSERT 同样只认该文件的 `creates`。
-- `enums` 是「已有字典类型 → 已有枚举全名」对照表，不是列名规则；`{basePackage}` 替换为配置包名。绑定且对照表有类名时：`{@link TODO}` 换成该类名，`@DictFormat` 改成 `DictTypeConstants` 常量并补模块 import；对照表没有类名则停止，不编类名。绑定还要求类型名以 `common_` 或当前模块名加下划线开头；`{@link}` 不写另一个业务模块的枚举类。
-- 配置示例把 `common_status` 接到 `CommonStatusEnum`，把 `system_user_sex` 接到 `SexEnum`；类型链接只写完整类名，不向业务模块 import 另一个业务模块的枚举。
+- `enums` 是「已有字典类型 → 已有枚举全名」对照表，不是列名规则；`{basePackage}` 替换为配置包名。绑定且对照表有类名时：`{@link TODO}` 换成该类名，`@DictFormat` 改成 `DictTypeConstants` 常量并补模块 import；非白名单绑定在 `enums` 对照表没有类名时停止，不编类名。绑定还要求类型名以 `common_` 或当前模块名加下划线开头，或属于 `dictBindWhitelist` 只读白名单；`{@link}` 不写另一个业务模块的枚举类。
+- 跨模块字典只读绑定：`dictBindWhitelist` 的键是字典类型，每项必须 `referenceOnly: true`。白名单只放行 bind，不放行 create；绑定时只写本模块 `DictTypeConstants` 常量，不写对方模块的 `{@link}`，也不要求 `enums` 对照表。白名单类型一律走只读路径，`enums` 里的链接只对非白名单 bind 生效。
+- `creates[].values[].value` 允许空串（表示空选项），`label` 与 `constant` 仍必填。取值不全是数字时枚举字段是 `String`，不实现 `ArrayValuable`。
+- 配置示例把 `common_status` 接到 `CommonStatusEnum`；白名单类型（如 `system_user_sex`）不写 `enums` 链接，走只读路径。类型链接只写完整类名，不向业务模块 import 另一个业务模块的枚举。
 - `create`：按结论常量名在 `{basePackage}.module.{module}.enums.{首段}` 新建枚举（数字 → `ArrayValuable<Integer>`；非数字 → `String` 且无该接口）；常量名用结论中的大写标识符，不因值 `1` 命名为 `DISABLE`；并在前端 `packages/constants/src/dict-enum.ts` 的 `{MODULE}_DICT` 分组补同名键（已存在则跳过）。
 - Javadoc 链接写完整类名，例如 `{@link cn.fanstars.framework.common.enums.CommonStatusEnum}`。
 - 字典类型与字典数据 INSERT 编号分别按各自表段内最大值加 1。

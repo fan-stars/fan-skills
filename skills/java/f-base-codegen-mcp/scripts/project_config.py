@@ -34,6 +34,8 @@ class ProjectConfig:
     build: dict[str, str] = field(default_factory=dict)
     sql_rules_path: Path | None = None
     sql_prelude: list[str] = field(default_factory=list)
+    dict_bind_whitelist: dict = field(default_factory=dict)
+    frontend_format_command: str = "pnpm exec prettier --write"
 
 
 def _read_json(path: Path) -> dict:
@@ -84,6 +86,13 @@ def load_project_config(workspace: Path) -> ProjectConfig:
         flavor = "vue3" if front_type == 20 else "vben"
     elif flavor not in ("vben", "vue3"):
         raise ConfigError(f"invalid frontendDictFlavor: {flavor}")
+    whitelist = raw.get("dictBindWhitelist", {})
+    if not isinstance(whitelist, dict):
+        raise ConfigError("dictBindWhitelist 必须是对象")
+    for key, item in whitelist.items():
+        if not isinstance(item, dict) or item.get("referenceOnly") is not True:
+            raise ConfigError(f"dictBindWhitelist.{key} 需要 referenceOnly=true")
+    format_command = raw.get("frontendFormatCommand") or "pnpm exec prettier --write"
     return ProjectConfig(
         base_package=base_package,
         boot_root=boot_root,
@@ -104,6 +113,8 @@ def load_project_config(workspace: Path) -> ProjectConfig:
         build=raw.get("build", {}),
         sql_rules_path=sql_rules_path,
         sql_prelude=list(raw.get("sqlPrelude") or []),
+        dict_bind_whitelist=whitelist,
+        frontend_format_command=format_command,
     )
 
 

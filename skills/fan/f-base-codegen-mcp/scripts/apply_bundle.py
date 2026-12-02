@@ -9,6 +9,7 @@ import hashlib
 import json
 import os
 import re
+import shlex
 import subprocess
 import zipfile
 from pathlib import Path
@@ -539,6 +540,30 @@ def merge_generated(baseline: str | None, current: str, new: str) -> str:
     return _merge_three_way(baseline, current, new)
 
 
+def format_unpacked_frontend(config: ProjectConfig, workdir: Path, manifest: dict) -> None:
+    """格式化本次解压出的前端文件。失败只警告。"""
+    files = []
+    for item in manifest.get("files") or []:
+        if item.get("kind") != "frontend":
+            continue
+        path = (workdir / item["path"]).resolve()
+        if path.suffix.lower() in {".vue", ".ts", ".tsx", ".js", ".css", ".scss"} and path.is_file():
+            files.append(path)
+    if not files:
+        return
+    if not (config.vben_root / "node_modules").is_dir():
+        print("warning: skip prettier, node_modules missing")
+        return
+    command = shlex.split(config.frontend_format_command) + [str(path) for path in files]
+    try:
+        result = subprocess.run(command, cwd=config.vben_root, text=True)
+    except OSError:
+        print("warning: skip prettier, command failed")
+        return
+    if result.returncode != 0:
+        print("warning: skip prettier, command failed")
+
+
 def copy_sources(manifest: dict, workdir: Path, config: ProjectConfig,
                  dry_run: bool, force: bool = False, state: dict | None = None,
                  workspace: Path | None = None) -> list[tuple[Path, Path]]:
@@ -658,6 +683,33 @@ def apply_column_align(text: str, categories: dict) -> str:
         return f"field: '{field}',{body}"
 
     return re.sub(r"field: '(\w+)',([\s\S]*?)(?=\n    \},)", replace, text)
+
+
+_VUE3_COLUMN = re.compile(r"<el-table-column\b([^>]*?\sprop=\"(\w+)\")([^>]*)>", re.S)
+
+
+def apply_vue3_column_align(text: str, categories: dict) -> str:
+    """给生成后的 el-table-column 写对齐。无 prop 的列不动。"""
+
+    def replace(match: re.Match) -> str:
+        field = match.group(2)
+        category = categories.get(field)
+        if category is None:
+            return match.group(0)
+        align = ALIGN_BY_CATEGORY.get(category)
+        if align is None:
+            raise ValueError(f"未知列宽类别: {field}={category}")
+        head = re.sub(r'\s(?:header-)?align="[^"]*"', "", match.group(1))
+        tail = re.sub(r'\s(?:header-)?align="[^"]*"', "", match.group(3))
+        stripped = tail.rstrip()
+        if stripped.endswith("/"):
+            tail, close = stripped[:-1].rstrip(), " />"
+        else:
+            close = ">"
+        return (f'<el-table-column{head} header-align="center" '
+                f'align="{align}"{tail}{close}')
+
+    return _VUE3_COLUMN.sub(replace, text)
 
 
 def find_menu_id(sql: str, path: str, name: str, table: str = "system_menu") -> int | None:
@@ -1310,9 +1362,16 @@ def ensure_dict_type_constants_import(source: str, base_package: str, module: st
     return source[:match.end()] + "\n" + line + source[match.end():]
 
 
-def _replace_dict_todos(text: str, dict_type: str, enum_ref: str, constant: str) -> str:
+def _replace_dict_todos(text: str, dict_type: str, enum_ref: str, constant: str,
+                        reference_only: bool = False) -> str:
     """把字典 TODO 换成枚举全名与 DictTypeConstants 常量。"""
-    text = text.replace(f"TODO {dict_type} 对应的类", enum_ref)
+    if reference_only:
+        text = text.replace(
+            "{@link TODO %s 对应的类}" % dict_type,
+            "DictTypeConstants.%s" % constant,
+        )
+    else:
+        text = text.replace(f"TODO {dict_type} 对应的类", enum_ref)
     text = text.replace(
         f'@DictFormat("{dict_type}") // TODO 代码优化：建议设置到对应的 DictTypeConstants 枚举类中',
         f"@DictFormat(DictTypeConstants.{constant})",
@@ -1409,12 +1468,19 @@ def ensure_frontend_dict_key(vben_root: Path, module: str, dict_type: str,
     path.write_text(text, encoding="utf-8")
 
 
-def _dict_prefix_ok(module: str, dict_type: str, action: str) -> bool:
+def _is_reference_only_bind(config: ProjectConfig, dict_type: str) -> bool:
+    return ((config.dict_bind_whitelist or {}).get(dict_type) or {}).get("referenceOnly") is True
+
+
+def _dict_prefix_ok(module: str, dict_type: str, action: str,
+                    config: ProjectConfig | None = None) -> bool:
     own = dict_type.startswith(module + "_")
     if action == "create":
         return own
     if action == "bind":
-        return own or dict_type.startswith("common_")
+        if own or dict_type.startswith("common_"):
+            return True
+        return config is not None and _is_reference_only_bind(config, dict_type)
     return False
 
 
@@ -1441,7 +1507,7 @@ def _validate_dict_decision(config: ProjectConfig, decision: dict,
         dict_type = item.get("dictType")
         if not dict_type:
             raise ConfigError("dict-decision creates 需要 dictType")
-        if not _dict_prefix_ok(module, dict_type, "create"):
+        if not _dict_prefix_ok(module, dict_type, "create", config):
             raise ConfigError(f"字典类型不属于模块 {module}: {dict_type}")
         if dict_type in creates_by_type:
             raise ConfigError(f"creates 重复 dictType: {dict_type}")
@@ -1452,7 +1518,12 @@ def _validate_dict_decision(config: ProjectConfig, decision: dict,
         for index, entry in enumerate(values):
             if not isinstance(entry, dict):
                 raise ConfigError(f"creates[{dict_type}] values[{index}] 必须是对象")
-            missing = [key for key in ("value", "label", "constant") if not entry.get(key)]
+            missing = []
+            if "value" not in entry or entry["value"] is None:
+                missing.append("value")
+            for key in ("label", "constant"):
+                if not entry.get(key):
+                    missing.append(key)
             if missing:
                 raise ConfigError(
                     f"creates[{dict_type}] values[{index}] 缺少字段: {', '.join(missing)}")
@@ -1471,10 +1542,14 @@ def _validate_dict_decision(config: ProjectConfig, decision: dict,
         dict_type = item.get("dictType")
         if not dict_type:
             raise ConfigError(f"dict-decision {action} 缺少 dictType: {item.get('column')}")
-        if not _dict_prefix_ok(module, dict_type, action):
+        if not _dict_prefix_ok(module, dict_type, action, config):
+            if action == "bind":
+                raise ConfigError(
+                    f"字典类型不属于模块 {module} 且未加入 dictBindWhitelist: {dict_type}")
             raise ConfigError(f"字典类型不属于模块 {module}: {dict_type}")
         if action == "bind":
-            if not enum_reference(config, dict_type):
+            if (not _is_reference_only_bind(config, dict_type)
+                    and not enum_reference(config, dict_type)):
                 raise ConfigError(f"enums 对照表缺少字典类型类名: {dict_type}")
         elif action == "create":
             if dict_type not in creates_by_type:
@@ -1488,7 +1563,8 @@ def apply_dict_decision(config: ProjectConfig, module: str, decision: dict,
     columns, creates_by_type = _validate_dict_decision(config, decision, module)
     module_dir = config.backend_path_prefix + module
 
-    def rewrite_java(dict_type: str, enum_ref: str) -> None:
+    def rewrite_java(dict_type: str, enum_ref: str,
+                     reference_only: bool = False) -> None:
         constant = _dict_constant_name(dict_type)
         for file in manifest_files:
             if file.get("kind") != "backend" or not str(file.get("path", "")).endswith(".java"):
@@ -1497,7 +1573,8 @@ def apply_dict_decision(config: ProjectConfig, module: str, decision: dict,
             if not target.exists():
                 continue
             text = target.read_text(encoding="utf-8")
-            updated = _replace_dict_todos(text, dict_type, enum_ref, constant)
+            updated = _replace_dict_todos(
+                text, dict_type, enum_ref, constant, reference_only)
             if updated == text:
                 continue
             if f"DictTypeConstants.{constant}" in updated:
@@ -1511,9 +1588,11 @@ def apply_dict_decision(config: ProjectConfig, module: str, decision: dict,
             continue
         dict_type = item["dictType"]
         if action == "bind":
-            reference = enum_reference(config, dict_type) or ""
             ensure_dict_constant(config, module, dict_type)
-            rewrite_java(dict_type, reference)
+            if _is_reference_only_bind(config, dict_type):
+                rewrite_java(dict_type, "", reference_only=True)
+            else:
+                rewrite_java(dict_type, enum_reference(config, dict_type) or "")
         else:
             create_item = creates_by_type[dict_type]
             values = [(entry["value"], entry["label"]) for entry in create_item["values"]]
@@ -1541,19 +1620,25 @@ def maybe_apply_dict_decision(config: ProjectConfig, manifest: dict,
 
 
 def apply_column_align_sources(root: Path, manifest: dict, categories: dict) -> None:
-    """给包内 views/*/data.ts 写入对齐（合并前处理新结果）。"""
+    """给包内 views 下的 data.ts 与 index.vue 写入对齐（合并前处理新结果）。"""
     for item in manifest["files"]:
         if item["kind"] != "frontend":
             continue
         logical = item["path"]
         path = Path(logical)
-        if path.name != "data.ts" or "views" not in path.parts:
+        if "views" not in path.parts:
+            continue
+        if path.name == "data.ts":
+            rewrite = apply_column_align
+        elif path.name == "index.vue":
+            rewrite = apply_vue3_column_align
+        else:
             continue
         target = root / logical
         if not target.exists():
             continue
         target.write_text(
-            apply_column_align(target.read_text(encoding="utf-8"), categories),
+            rewrite(target.read_text(encoding="utf-8"), categories),
             encoding="utf-8")
 
 
@@ -1817,6 +1902,7 @@ def main() -> int:
     if not args.dry_run:
         # 枚举/TODO 只认 --dict-decision；缺省跳过，不按 ZIP dicts 猜测
         maybe_apply_dict_decision(config, manifest, workdir, args.dict_decision)
+    format_unpacked_frontend(config, workdir, manifest)
     try:
         copied = copy_sources(
             manifest, workdir, config, args.dry_run, args.force, state,

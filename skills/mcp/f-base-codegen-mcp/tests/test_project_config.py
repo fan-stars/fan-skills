@@ -113,6 +113,58 @@ class TestProjectConfig(unittest.TestCase):
             config = load_project_config(workspace)
             self.assertIsNone(config.sql_rules_path)
 
+    def test_dict_bind_whitelist_and_format_command_loaded(self) -> None:
+        with TemporaryDirectory() as tmp:
+            workspace = Path(tmp)
+            (workspace / "scripts/config").mkdir(parents=True)
+            (workspace / "scripts/config/f-base-codegen-mcp.json").write_text(
+                json.dumps({
+                    "basePackage": "cn.iocoder.yudao",
+                    "bootRoot": "boot",
+                    "vbenRoot": "vben",
+                    "frontendPathPrefix": "vben/",
+                    "backendPathPrefix": "module-",
+                    "sqlDir": "sql",
+                    "sqlModulePrefix": "module-",
+                    "dictBindWhitelist": {
+                        "system_user_sex": {"referenceOnly": True},
+                    },
+                    "frontendFormatCommand": "pnpm prettier --write",
+                }),
+                encoding="utf-8",
+            )
+            config = load_project_config(workspace)
+            self.assertEqual(
+                config.dict_bind_whitelist,
+                {"system_user_sex": {"referenceOnly": True}},
+            )
+            self.assertEqual(config.frontend_format_command, "pnpm prettier --write")
+
+    def test_invalid_dict_bind_whitelist_rejected(self) -> None:
+        for whitelist in (
+                {"system_user_sex": {}},
+                {"system_user_sex": {"referenceOnly": False}},
+                ["system_user_sex"], [], ""):
+            with self.subTest(whitelist=whitelist):
+                with TemporaryDirectory() as tmp:
+                    workspace = Path(tmp)
+                    (workspace / "scripts/config").mkdir(parents=True)
+                    (workspace / "scripts/config/f-base-codegen-mcp.json").write_text(
+                        json.dumps({
+                            "basePackage": "cn.iocoder.yudao",
+                            "bootRoot": "boot",
+                            "vbenRoot": "vben",
+                            "frontendPathPrefix": "vben/",
+                            "backendPathPrefix": "module-",
+                            "sqlDir": "sql",
+                            "sqlModulePrefix": "module-",
+                            "dictBindWhitelist": whitelist,
+                        }),
+                        encoding="utf-8",
+                    )
+                    with self.assertRaises(ConfigError):
+                        load_project_config(workspace)
+
 
 if __name__ == "__main__":
     unittest.main()

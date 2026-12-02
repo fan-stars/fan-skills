@@ -34,9 +34,13 @@
     "excelStarter": "example-starter-excel"
   },
   "enums": {
-    "common_status": "{basePackage}.framework.common.enums.CommonStatusEnum",
-    "system_user_sex": "{basePackage}.module.system.enums.common.SexEnum"
+    "common_status": "{basePackage}.framework.common.enums.CommonStatusEnum"
   },
+  "dictBindWhitelist": {
+    "system_user_sex": { "referenceOnly": true },
+    "terminal": { "referenceOnly": true }
+  },
+  "frontendFormatCommand": "pnpm exec prettier --write",
   "build": {
     "boot": "mvn -pl server -am -DskipTests compile",
     "vben": "pnpm --filter @vben/web-antd build"

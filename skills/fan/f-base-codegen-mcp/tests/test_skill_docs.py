@@ -1,3 +1,4 @@
+import json
 import unittest
 from pathlib import Path
 
@@ -17,4 +18,22 @@ class SkillDocTest(unittest.TestCase):
         self.assertIn("Integer", prompts)
         self.assertIn("parentMenuId", reference)
         self.assertIn("只用来通过远端校验", reference)
+        self.assertIn("`table` 与 `columns` 不要放在顶层", skill)
+        self.assertIn("不要求 `enums` 对照表", reference)
+        self.assertIn("只放行 bind", reference)
+        self.assertIn("1 开启", prompts)
+        self.assertIn("1 开启 / 0 关闭", prompts)
+        self.assertIn("referenceOnly", reference)
+        self.assertIn("reqVO", skill)
+        self.assertNotIn('"value": "0", "label": "开启"', prompts)
+        self.assertNotIn('语义是「是否」的列绑定 `common_status`', prompts)
         self.assertNotIn("infra_boolean_string", prompts)
+
+    def test_codegen_config_and_gaps_docs(self) -> None:
+        config = json.loads((ROOT / "config.example.json").read_text(encoding="utf-8"))
+        self.assertIn("dictBindWhitelist", config)
+        self.assertIn("frontendFormatCommand", config)
+        self.assertNotIn("system_user_sex", config["enums"])
+        gaps = (ROOT / "GAPS.md").read_text(encoding="utf-8")
+        self.assertIn("本轮已修（技能侧", gaps)
+        self.assertIn("模板侧待落地", gaps)

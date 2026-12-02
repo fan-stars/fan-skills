@@ -1,5 +1,8 @@
+import io
+import os
 import sys
 import unittest
+from contextlib import redirect_stdout
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -1196,6 +1199,66 @@ export function useGridColumns() {
         self.assertNotRegex(updated, r"title: '操作'[\s\S]*align:")
         self.assertNotRegex(updated, r"title: '操作'[\s\S]*headerAlign:")
 
+    def test_vue3_column_align_uses_category(self) -> None:
+        source = """
+<el-table-column type="selection" width="55" />
+<el-table-column label="名称" align="center" prop="name" width="120px" />
+<el-table-column label="状态" align="center" prop="status">
+  <template #default="scope"></template>
+</el-table-column>
+<el-table-column label="操作" align="center" />
+"""
+        text = apply_bundle.apply_vue3_column_align(source, {
+            "name": "短名称",
+            "status": "状态",
+        })
+        self.assertIn('prop="name" header-align="center" align="left"', text)
+        self.assertIn('prop="status" header-align="center" align="center"', text)
+        self.assertIn('type="selection" width="55"', text)
+        self.assertIn('label="操作" align="center"', text)
+        self.assertNotIn('prop="name" align="center"', text)
+
+    def test_apply_column_align_sources_routes_vue3_and_vben(self) -> None:
+        vue3 = (
+            '<el-table-column label="名称" prop="name" width="120px" />\n'
+            '<el-table-column label="操作" align="center" />\n'
+        )
+        data_ts = """export function useGridColumns() {
+  return [
+    {
+      field: 'name',
+      title: '名称',
+      minWidth: '120',
+    },
+  ];
+}
+// <el-table-column prop="name" />
+"""
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            for logical, text in (
+                ("src/views/demo/index.vue", vue3),
+                ("src/views/demo/data.ts", data_ts),
+                ("src/views/demo/form.vue", vue3),
+            ):
+                target = root / logical
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_text(text, encoding="utf-8")
+            manifest = {"files": [
+                {"kind": "frontend", "path": "src/views/demo/index.vue"},
+                {"kind": "frontend", "path": "src/views/demo/data.ts"},
+                {"kind": "frontend", "path": "src/views/demo/form.vue"},
+            ]}
+            apply_bundle.apply_column_align_sources(root, manifest, {"name": "短名称"})
+            updated_vue3 = (root / "src/views/demo/index.vue").read_text(encoding="utf-8")
+            updated_ts = (root / "src/views/demo/data.ts").read_text(encoding="utf-8")
+            untouched = (root / "src/views/demo/form.vue").read_text(encoding="utf-8")
+        self.assertIn('prop="name" header-align="center" align="left"', updated_vue3)
+        self.assertIn('label="操作" align="center"', updated_vue3)
+        self.assertIn("headerAlign: 'center'", updated_ts)
+        self.assertNotIn("header-align", updated_ts)
+        self.assertEqual(untouched, vue3)
+
     def test_find_menu_id_relative_path_requires_name(self):
         sql = (
             "INSERT INTO `system_menu` (`id`, `name`, `permission`, `type`, `sort`, `parent_id`, "
@@ -1371,6 +1434,98 @@ export function useGridColumns() {
         }, module="demo")
         self.assertEqual("common_status", columns[0]["dictType"])
         self.assertIn("demo_flag", creates)
+
+    def test_whitelist_bind_skips_foreign_link(self) -> None:
+        config = make_config()
+        config.dict_bind_whitelist = {"system_user_sex": {"referenceOnly": True}}
+        config.enums = {
+            "system_user_sex": "{basePackage}.module.system.enums.common.SexEnum",
+        }
+        apply_bundle._validate_dict_decision(config, {
+            "columns": [{"column": "sex", "action": "bind", "dictType": "system_user_sex"}],
+            "creates": [],
+        }, module="demo")
+        text = "/** 枚举 {@link TODO system_user_sex 对应的类} */\n@DictFormat(\"system_user_sex\") // TODO 代码优化：建议设置到对应的 DictTypeConstants 枚举类中\n"
+        updated = apply_bundle._replace_dict_todos(
+            text, "system_user_sex", "", "SYSTEM_USER_SEX", reference_only=True)
+        self.assertIn("DictTypeConstants.SYSTEM_USER_SEX", updated)
+        self.assertNotIn("{@link", updated)
+        self.assertIn("@DictFormat(DictTypeConstants.SYSTEM_USER_SEX)", updated)
+
+    def test_whitelist_bind_without_enum_mapping_succeeds(self) -> None:
+        config = make_config()
+        assert "terminal" not in config.enums
+        config.dict_bind_whitelist = {"terminal": {"referenceOnly": True}}
+        columns, _ = apply_bundle._validate_dict_decision(config, {
+            "columns": [{"column": "register_terminal", "action": "bind", "dictType": "terminal"}],
+            "creates": [],
+        }, module="demo")
+        self.assertEqual("terminal", columns[0]["dictType"])
+
+    def test_whitelist_does_not_allow_create(self) -> None:
+        from scripts.project_config import ConfigError
+        config = make_config()
+        config.dict_bind_whitelist = {"system_user_sex": {"referenceOnly": True}}
+        with self.assertRaises(ConfigError) as caught:
+            apply_bundle._validate_dict_decision(config, {
+                "columns": [{"column": "sex", "action": "create",
+                             "dictType": "system_user_sex"}],
+                "creates": [{
+                    "dictType": "system_user_sex",
+                    "values": [{"value": "0", "label": "男", "constant": "MALE"}],
+                }],
+            }, module="demo")
+        self.assertIn("system_user_sex", str(caught.exception))
+
+    def test_without_whitelist_system_user_sex_still_rejected(self) -> None:
+        from scripts.project_config import ConfigError
+        with self.assertRaises(ConfigError):
+            apply_bundle._validate_dict_decision(make_config(), {
+                "columns": [{"column": "sex", "action": "bind", "dictType": "system_user_sex"}],
+                "creates": [],
+            }, module="demo")
+
+    def test_whitelist_bind_writes_only_local_constant(self) -> None:
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            java = (root / "fan-module-demo/src/main/java/cn/fanstars/module/demo"
+                    "/dal/dataobject/demo/DemoDO.java")
+            java.parent.mkdir(parents=True)
+            java.write_text(
+                "package cn.fanstars.module.demo.dal.dataobject.demo;\n\n"
+                "/** 枚举 {@link TODO system_user_sex 对应的类} */\n"
+                "public class DemoDO {\n"
+                '    @DictFormat("system_user_sex") // TODO 代码优化：建议设置到对应的 DictTypeConstants 枚举类中\n'
+                "    private Integer sex;\n"
+                "}\n",
+                encoding="utf-8",
+            )
+            config = make_config()
+            config.boot_root = root
+            config.base_package = "cn.fanstars"
+            config.dict_bind_whitelist = {"system_user_sex": {"referenceOnly": True}}
+            config.enums = {
+                "system_user_sex": "{basePackage}.module.system.enums.common.SexEnum",
+            }
+            apply_bundle.apply_dict_decision(
+                config, module="demo",
+                decision={
+                    "columns": [{"column": "sex", "action": "bind",
+                                 "dictType": "system_user_sex"}],
+                    "creates": [],
+                },
+                replace_root=root,
+                manifest_files=[{
+                    "kind": "backend",
+                    "path": str(java.relative_to(root)),
+                }],
+            )
+            text = java.read_text(encoding="utf-8")
+            self.assertNotIn("SexEnum", text)
+            self.assertNotIn("{@link", text)
+            self.assertIn("@DictFormat(DictTypeConstants.SYSTEM_USER_SEX)", text)
+            self.assertIn(
+                "import cn.fanstars.module.demo.enums.DictTypeConstants;", text)
 
     def test_bind_without_enum_mapping_stops(self) -> None:
         from scripts.project_config import ConfigError
@@ -1609,6 +1764,154 @@ export function useGridColumns() {
                 )
             finally:
                 os.chmod(sql_dir, 0o755)
+
+    def test_dict_create_allows_empty_value(self) -> None:
+        config = make_config()
+        columns, creates = apply_bundle._validate_dict_decision(config, {
+            "columns": [{"column": "kind", "action": "create", "dictType": "demo_kind"}],
+            "creates": [{
+                "dictType": "demo_kind",
+                "values": [
+                    {"value": "", "label": "空", "constant": "EMPTY"},
+                    {"value": "1", "label": "甲", "constant": "ONE"},
+                ],
+            }],
+        }, module="demo")
+        self.assertEqual("", creates["demo_kind"]["values"][0]["value"])
+        self.assertEqual("kind", columns[0]["column"])
+
+    def test_dict_create_still_rejects_blank_label(self) -> None:
+        from scripts.project_config import ConfigError
+        with self.assertRaises(ConfigError):
+            apply_bundle._validate_dict_decision(make_config(), {
+                "columns": [{"column": "kind", "action": "create", "dictType": "demo_kind"}],
+                "creates": [{
+                    "dictType": "demo_kind",
+                    "values": [{"value": "", "label": "", "constant": "EMPTY"}],
+                }],
+            }, module="demo")
+
+    def test_empty_dict_value_renders_string_enum(self) -> None:
+        with TemporaryDirectory() as directory:
+            boot = Path(directory)
+            path = create_enum_file(
+                boot, "cn.fanstars", "demo", "demo_kind",
+                [("", "空"), ("1", "甲")], "fan-module-demo",
+                constants=["EMPTY", "ONE"])
+            text = path.read_text(encoding="utf-8")
+            self.assertIn('EMPTY("", "空")', text)
+            self.assertNotIn("ArrayValuable", text)
+
+    def test_format_unpacked_frontend_rewrites_copy_only(self) -> None:
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            vben = root / "ui"
+            (vben / "node_modules").mkdir(parents=True)
+            workdir = root / "unzip"
+            target = workdir / "src/views/demo/index.vue"
+            target.parent.mkdir(parents=True)
+            target.write_text("<template><div/></template>\n", encoding="utf-8")
+            script = root / "fmt.sh"
+            script.write_text("#!/bin/sh\nprintf '\\n' >> \"$1\"\n", encoding="utf-8")
+            script.chmod(0o755)
+            config = make_config()
+            config.vben_root = vben
+            config.frontend_format_command = str(script)
+            manifest = {"files": [{"kind": "frontend", "path": "src/views/demo/index.vue"}]}
+            apply_bundle.format_unpacked_frontend(config, workdir, manifest)
+            self.assertTrue(target.read_text(encoding="utf-8").endswith("\n\n"))
+
+    def test_format_unpacked_frontend_skips_missing_deps_and_failure(self) -> None:
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            vben = root / "ui"
+            (vben / "node_modules").mkdir(parents=True)
+            workdir = root / "unzip"
+            target = workdir / "src/views/demo/index.vue"
+            target.parent.mkdir(parents=True)
+            target.write_text("<template><div/></template>\n", encoding="utf-8")
+            script = root / "fmt.sh"
+            script.write_text("#!/bin/sh\nprintf '\\n' >> \"$1\"\n", encoding="utf-8")
+            script.chmod(0o755)
+            config = make_config()
+            config.vben_root = vben
+            config.frontend_format_command = str(script)
+            manifest = {"files": [{"kind": "frontend", "path": "src/views/demo/index.vue"}]}
+            apply_bundle.format_unpacked_frontend(config, workdir, manifest)
+            formatted = target.read_text(encoding="utf-8")
+            self.assertTrue(formatted.endswith("\n\n"))
+            (vben / "node_modules").rmdir()
+            output = io.StringIO()
+            with redirect_stdout(output):
+                apply_bundle.format_unpacked_frontend(config, workdir, manifest)
+            self.assertEqual(formatted, target.read_text(encoding="utf-8"))
+            self.assertIn("node_modules missing", output.getvalue())
+            (vben / "node_modules").mkdir()
+            failing = root / "fail.sh"
+            failing.write_text("#!/bin/sh\nexit 1\n", encoding="utf-8")
+            failing.chmod(0o755)
+            config.frontend_format_command = str(failing)
+            output = io.StringIO()
+            with redirect_stdout(output):
+                apply_bundle.format_unpacked_frontend(config, workdir, manifest)
+            self.assertEqual(formatted, target.read_text(encoding="utf-8"))
+            self.assertIn("command failed", output.getvalue())
+
+    def test_format_unpacked_frontend_passes_absolute_paths(self) -> None:
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            vben = root / "ui"
+            (vben / "node_modules").mkdir(parents=True)
+            workdir = root / "unzip"
+            target = workdir / "src/views/demo/index.vue"
+            target.parent.mkdir(parents=True)
+            target.write_text("<template><div/></template>\n", encoding="utf-8")
+            record = root / "args.txt"
+            script = root / "fmt.sh"
+            script.write_text(
+                f'#!/bin/sh\nprintf \'%s\\n\' "$@" > "{record}"\n', encoding="utf-8")
+            script.chmod(0o755)
+            config = make_config()
+            config.vben_root = vben
+            config.frontend_format_command = str(script)
+            manifest = {"files": [{"kind": "frontend", "path": "src/views/demo/index.vue"}]}
+            relative = Path(os.path.relpath(workdir, Path.cwd()))
+            apply_bundle.format_unpacked_frontend(config, relative, manifest)
+            lines = record.read_text(encoding="utf-8").splitlines()
+            self.assertTrue(lines)
+            self.assertTrue(all(Path(line).is_absolute() for line in lines))
+            self.assertIn(str(target.resolve()), lines)
+
+    def test_format_then_copy_sources_baseline_is_formatted(self) -> None:
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            vben = root / "ui"
+            (vben / "node_modules").mkdir(parents=True)
+            workdir = root / "unzip"
+            logical = "fan-base-vben/src/views/demo/index.vue"
+            unpacked = workdir / logical
+            unpacked.parent.mkdir(parents=True)
+            unpacked.write_text("<template><div/></template>\n", encoding="utf-8")
+            script = root / "fmt.sh"
+            script.write_text("#!/bin/sh\nprintf '\\n' >> \"$1\"\n", encoding="utf-8")
+            script.chmod(0o755)
+            config = make_config()
+            config.vben_root = vben
+            config.frontend_format_command = str(script)
+            manifest = {"files": [{"kind": "frontend", "path": logical}]}
+            workspace = root / "ws"
+            workspace.mkdir()
+            apply_bundle.format_unpacked_frontend(config, workdir, manifest)
+            copied = copy_sources(manifest, workdir, config, dry_run=False,
+                                  state={}, workspace=workspace)
+            formatted = unpacked.read_text(encoding="utf-8")
+            self.assertTrue(formatted.endswith("\n\n"))
+            target = copied[0][1]
+            self.assertEqual(target, vben / "apps/web-antd/src/views/demo/index.vue")
+            self.assertTrue(target.read_text(encoding="utf-8").endswith("\n\n"))
+            baseline = workspace / ".tmp/f-base-codegen-base" / logical
+            self.assertTrue(baseline.read_text(encoding="utf-8").endswith("\n\n"))
+            self.assertEqual(formatted, baseline.read_text(encoding="utf-8"))
 
 
 if __name__ == "__main__":

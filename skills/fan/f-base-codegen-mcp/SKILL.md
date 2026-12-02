@@ -69,7 +69,7 @@ codegen_capabilities
 5. 按 [prompts.md](prompts.md) 写十二份结论，顺序固定：注释、字典、查询、查询方式、显示类型、允许空、列表、插入、编辑、列宽、菜单、排序。除菜单外按详情列顺序一列一行。缺一份、漏一列、或出现「其余不要」，不调用 `codegen_update`。
 6. 表类型默认 `templateType=1`。用户这次明确说了树表才用 `2`，明确说了主子表才用 `12`/`15`。有 `parent_id` 或 `*_id` 时仍然是单表。树表和主子表的列规则见 [reference.md](reference.md)。
 7. 名字按 `sqlRulesPath` 指向的 SQL README 切段结果核对 `moduleName`、`businessName`、`className`。人点名要改的字段才覆盖。三字段由这次更新显式写入。核对后必须在对话里写出三个字段的当前值（即使与切段结果相同、即使未覆盖）。
-8. 十二份都写全之后，调用一次 `codegen_update`。载荷包含详情里的每一列，以及表类型和三个名字。每一列带上排序步的 `ordinalPosition`。每列 `dictType` 只取自 `.tmp/dict-decision.json`（`bind`/`create` 写类型名，`none` 为空），不按列名或语义指定该绑哪个字典。`frontType` 仍用配置值。列表不展示的列把 `colWidth` 显式传 `null`。工具会丢掉 `null` 时停止。主键 `id` 的 `updateOperation` 保持 `true`。菜单结论写入 `.tmp/menu-decision.json`，列宽类别写入 `.tmp/column-categories.json`（键用 Java 属性名如 `createTime`，值是「编号 / 状态 / 时间 / 短名称 / 中等文本 / 长文本」）。字典结论写入 `.tmp/dict-decision.json`（不提交），形状见下。`table.parentMenuId` 固定传 `0`。它只用来通过远端 `CodegenTableSaveReqVO` 的非空校验。`menu.plan.json` 和 bundle 都不读它。不把本地菜单 id 写进这次 update。`codegen_preview` 里的 `parent_id=0` 是模板自己的根菜单，不作为落盘依据。
+8. 十二份都写全之后，调用一次 `codegen_update`。参数是 `{"reqVO":{"table":{...},"columns":[...]}}`，`table` 与 `columns` 不要放在顶层。载荷包含详情里的每一列，以及表类型和三个名字。每一列带上排序步的 `ordinalPosition`。每列 `dictType` 只取自 `.tmp/dict-decision.json`（`bind`/`create` 写类型名，`none` 为空），不按列名或语义指定该绑哪个字典。`frontType` 仍用配置值。列表不展示的列把 `colWidth` 显式传 `null`。工具会丢掉 `null` 时停止。主键 `id` 的 `updateOperation` 保持 `true`。菜单结论写入 `.tmp/menu-decision.json`，列宽类别写入 `.tmp/column-categories.json`（键用 Java 属性名如 `createTime`，值是「编号 / 状态 / 时间 / 短名称 / 中等文本 / 长文本」）。字典结论写入 `.tmp/dict-decision.json`（不提交），形状见下。`table.parentMenuId` 固定传 `0`。它只用来通过远端 `CodegenTableSaveReqVO` 的非空校验。`menu.plan.json` 和 bundle 都不读它。不把本地菜单 id 写进这次 update。`codegen_preview` 里的 `parent_id=0` 是模板自己的根菜单，不作为落盘依据。
 9. 需要改表时使用 `codegen_alter_table(tableId, sql)`；只允许 `ADD`、`MODIFY`、`CHANGE` 和单独的表 `RENAME TO`，禁止 `DROP` 子句和多语句。表重命名只更新物理表名和 `codegen.tableName`，不改类名、业务名、菜单和路由。
 10. `codegen_bundle(tableId, basePackage)` 获取 ZIP。
 11. 本地运行：
@@ -92,6 +92,7 @@ python3 ~/.agents/skills/f-base-codegen-mcp/scripts/apply_bundle.py \
 - 字典注解上的待办注释是否仍在或被盖回
 - 列宽是否被生成器默认值冲掉
 - 菜单名和图标是否仍是结论里的值
+- **格式化**：`apply_bundle` 在落盘前对解压副本跑 Prettier，命令取配置 `frontendFormatCommand`（默认 `pnpm exec prettier --write`），需要 `vbenRoot/node_modules`；缺失或命令失败只警告并跳过。`--dry-run` 也会执行，只改解压副本，不写仓库；真正落盘时基线保存的就是格式化后的文本。
 - **Dayjs 导入（模板侧暂不改）**：上游 `vue3_vben5_ele/schema/api/api.ts.vm`（antd 经 `#parse` 共用）总会写出 `import type { Dayjs } from 'dayjs';`。落盘后对本次写入的前端 API 文件做技能后处理——若正文里没有任何类型用到 `Dayjs`（无 `| Dayjs` / `: Dayjs`），删除该 import 行；若新增或编辑列含 `date` / `LocalDate` / `LocalDateTime` 等日期类型则保留。不在模板里写死条件，统一在技能侧收尾。 `frontType=20` 时模板是 `codegen/vue3/api/api.ts.vm`，同样无条件写 `Dayjs` 导入，后处理一致。
 
 12. 读本地 SQL：父菜单、字典、DDL。
@@ -157,15 +158,15 @@ python3 ~/.agents/skills/f-base-codegen-mcp/scripts/apply_bundle.py \
     {
       "dictType": "demo_flag",
       "values": [
-        {"value": "0", "label": "开启", "constant": "ENABLE"},
-        {"value": "1", "label": "关闭", "constant": "DISABLE"}
+        {"value": "1", "label": "开启", "constant": "OPEN"},
+        {"value": "0", "label": "关闭", "constant": "CLOSE"}
       ]
     }
   ]
 }
 ```
 
-示例里的 `common_status` / `demo_flag` 只演示 JSON 字段，不是「某列必须绑谁」的规则。只绑定已有字典时 `creates` 为空数组。落盘写字典 INSERT 时，`system_dict_type` 与 `system_dict_data` 的编号各自按模块 SQL 段内最大值加 1，不共用一个最大值。配置 `enums` 对照表把已有字典类型映射到枚举全名（例如 `common_status` → `{basePackage}.framework.common.enums.CommonStatusEnum`）；只写进 Javadoc `{@link}`，不向业务模块 import。
+示例里的 `common_status` / `demo_flag` 只演示 JSON 字段，不是「某列必须绑谁」的规则。只绑定已有字典时 `creates` 为空数组。只读白名单（配置 `dictBindWhitelist` 且 `referenceOnly` 为 true）绑定时只写本模块 `DictTypeConstants` 常量，不写对方模块的枚举 `{@link}`。落盘写字典 INSERT 时，`system_dict_type` 与 `system_dict_data` 的编号各自按模块 SQL 段内最大值加 1，不共用一个最大值。配置 `enums` 对照表把已有字典类型映射到枚举全名（例如 `common_status` → `{basePackage}.framework.common.enums.CommonStatusEnum`）；只写进 Javadoc `{@link}`，不向业务模块 import。
 
 ## 枚举格式示例
 
@@ -176,8 +177,8 @@ python3 ~/.agents/skills/f-base-codegen-mcp/scripts/apply_bundle.py \
 @AllArgsConstructor
 public enum ExampleStatusEnum implements ArrayValuable<Integer> {
 
-    ENABLE(0, "开启"),
-    DISABLE(1, "关闭");
+    ENABLE(1, "开启"),
+    DISABLE(0, "关闭");
 
     public static final Integer[] ARRAYS = Arrays.stream(values())
             .map(ExampleStatusEnum::getValue).toArray(Integer[]::new);
@@ -200,9 +201,9 @@ public enum ExampleStatusEnum implements ArrayValuable<Integer> {
 - 同一列字典结论又绑定又新建
 - 常量名不是大写标识符，或同一字典内重复
 - 绑定的类型不在本地已有字典里
-- 绑定的类型在配置 `enums` 对照表里没有类名
+- 绑定的类型在配置 `enums` 对照表里没有类名，但白名单类型（`dictBindWhitelist` 且 `referenceOnly: true`）除外
 - `select` 或 `radio` 但该列没有 `dictType`
-- 新建的 `dictType` 不以 `{moduleName}_` 开头，或绑定的 `dictType` 既不以 `common_` 开头也不以 `{moduleName}_` 开头
+- 新建的 `dictType` 不以 `{moduleName}_` 开头；或绑定的 `dictType` 既不以 `common_` 开头也不以 `{moduleName}_` 开头（白名单类型除外）
 - prompt 写了关联表，正文没有那张表的 CREATE TABLE
 - 用户没有点名，三字段却偏离 SQL README 的切段结果
 - 用户没有说树表或主子表，`templateType` 却不是 `1`

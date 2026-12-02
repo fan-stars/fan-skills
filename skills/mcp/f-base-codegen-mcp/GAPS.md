@@ -1,6 +1,32 @@
 # f-base-codegen-mcp 缺口
 
-记录日期 2026-11-15。这里只记问题，不改 `SKILL.md`、`reference.md` 和 `scripts/apply_bundle.py` 的行为。远程模板的对应条目在 MCP 工作区 `docs/standards/codegen-gaps.md`。
+记录日期 2026-11-15。这里记未修缺口、已修状态和待落地的模板侧修复，不改 `SKILL.md`、`reference.md` 和 `scripts/apply_bundle.py` 的行为。远程模板的对应条目在 MCP 工作区 `docs/standards/codegen-gaps.md`。
+
+## 本轮已修（技能侧，2026-12-03）
+
+1. 空串：字典 `creates[].values[].value` 允许空串，`label` 与 `constant` 仍必填。
+2. 白名单只读绑定：`dictBindWhitelist` 支持 bind-only，只写本模块 `DictTypeConstants`，不写对方模块 `{@link}`。
+3. vue3 对齐：列表按列宽类别写 `header-align` / `align`。
+4. 落盘前格式化：对解压副本跑 Prettier，`--dry-run` 也执行。
+
+## 模板侧待落地（Task 7–10，合入后改为已修）
+
+1. API 可选性与只读列表列：vue3 接口按 `nullable` 标记可选，`create=false` / `update=false` 但 `listOperationResult=true` 的只读列表列进入 interface。
+2. datetime 表单：`htmlType=datetime` 的四处表单控件改用 `type="datetime"`。
+3. DO import 重复：`do.vm` / `do_sub.vm` 去重 `BigDecimal` 与 `LocalDateTime` 导入。
+4. 普通列自闭合空格：`index.vue.vm` 普通列补自闭合空格。
+
+本轮计划 Task 7–10 落地，落盘前不得当作已修。
+
+## 仍未修（2026-12-03）
+
+1. `importExcelVO.vm` / `importRespVO.vm` 的 package 行仍是既有值，本轮不改。
+2. 字典类型 `system_dict_type.name` 目前等于 `type`；本轮不改 schema，只记录。
+3. `codegen_create_table` 的预览仍使用默认 `frontType`；本轮只补文档说明，不改 MCP 默认行为。
+
+## 历史记录（2026-11-15）
+
+以下条目记录于 2026-11-15，未在本轮关闭，保留原文。
 
 1. `reference.md` 把 `codegen_import` 的 `dataSourceConfigId` 写成可选。服务端可能拒绝缺少该字段的请求。技能说明和服务端本次都不改。
 2. 菜单和按钮 id 以本地 SQL 规范为准，由人对照本地 SQL 补全。父级 INSERT 已存在就用那条 id；不存在则按号段取号。按钮同样对照已有 INSERT。远程 MCP 看不到本地 SQL，不要把「脚本自动发号」写成已经可靠。
