@@ -1610,6 +1610,43 @@ export function useGridColumns() {
             finally:
                 os.chmod(sql_dir, 0o755)
 
+    def test_dict_create_allows_empty_value(self) -> None:
+        config = make_config()
+        columns, creates = apply_bundle._validate_dict_decision(config, {
+            "columns": [{"column": "kind", "action": "create", "dictType": "demo_kind"}],
+            "creates": [{
+                "dictType": "demo_kind",
+                "values": [
+                    {"value": "", "label": "空", "constant": "EMPTY"},
+                    {"value": "1", "label": "甲", "constant": "ONE"},
+                ],
+            }],
+        }, module="demo")
+        self.assertEqual("", creates["demo_kind"]["values"][0]["value"])
+        self.assertEqual("kind", columns[0]["column"])
+
+    def test_dict_create_still_rejects_blank_label(self) -> None:
+        from scripts.project_config import ConfigError
+        with self.assertRaises(ConfigError):
+            apply_bundle._validate_dict_decision(make_config(), {
+                "columns": [{"column": "kind", "action": "create", "dictType": "demo_kind"}],
+                "creates": [{
+                    "dictType": "demo_kind",
+                    "values": [{"value": "", "label": "", "constant": "EMPTY"}],
+                }],
+            }, module="demo")
+
+    def test_empty_dict_value_renders_string_enum(self) -> None:
+        with TemporaryDirectory() as directory:
+            boot = Path(directory)
+            path = create_enum_file(
+                boot, "cn.fanstars", "demo", "demo_kind",
+                [("", "空"), ("1", "甲")], "fan-module-demo",
+                constants=["EMPTY", "ONE"])
+            text = path.read_text(encoding="utf-8")
+            self.assertIn('EMPTY("", "空")', text)
+            self.assertNotIn("ArrayValuable", text)
+
 
 if __name__ == "__main__":
     unittest.main()

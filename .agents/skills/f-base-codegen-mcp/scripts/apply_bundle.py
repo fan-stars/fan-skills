@@ -1452,7 +1452,12 @@ def _validate_dict_decision(config: ProjectConfig, decision: dict,
         for index, entry in enumerate(values):
             if not isinstance(entry, dict):
                 raise ConfigError(f"creates[{dict_type}] values[{index}] 必须是对象")
-            missing = [key for key in ("value", "label", "constant") if not entry.get(key)]
+            missing = []
+            if "value" not in entry or entry["value"] is None:
+                missing.append("value")
+            for key in ("label", "constant"):
+                if not entry.get(key):
+                    missing.append(key)
             if missing:
                 raise ConfigError(
                     f"creates[{dict_type}] values[{index}] 缺少字段: {', '.join(missing)}")
