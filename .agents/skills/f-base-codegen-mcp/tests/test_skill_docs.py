@@ -17,4 +17,8 @@ class SkillDocTest(unittest.TestCase):
         self.assertIn("Integer", prompts)
         self.assertIn("parentMenuId", reference)
         self.assertIn("只用来通过远端校验", reference)
+        self.assertIn("1 开启 / 0 关闭", prompts)
+        self.assertIn("referenceOnly", reference)
+        self.assertIn("reqVO", skill)
+        self.assertNotIn('语义是「是否」的列绑定 `common_status`', prompts)
         self.assertNotIn("infra_boolean_string", prompts)
