@@ -1,2 +1,5 @@
 .idea
 /spec
+
+# macOS 文件系统元数据
+.DS_Store
