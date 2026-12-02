@@ -9,6 +9,7 @@ import hashlib
 import json
 import os
 import re
+import shlex
 import subprocess
 import zipfile
 from pathlib import Path
@@ -537,6 +538,30 @@ def merge_generated(baseline: str | None, current: str, new: str) -> str:
     if baseline is None:
         return _merge_without_baseline(current, new)
     return _merge_three_way(baseline, current, new)
+
+
+def format_unpacked_frontend(config: ProjectConfig, workdir: Path, manifest: dict) -> None:
+    """格式化本次解压出的前端文件。失败只警告。"""
+    files = []
+    for item in manifest.get("files") or []:
+        if item.get("kind") != "frontend":
+            continue
+        path = workdir / item["path"]
+        if path.suffix.lower() in {".vue", ".ts", ".tsx", ".js", ".css", ".scss"} and path.is_file():
+            files.append(path)
+    if not files:
+        return
+    if not (config.vben_root / "node_modules").is_dir():
+        print("warning: skip prettier, node_modules missing")
+        return
+    command = shlex.split(config.frontend_format_command) + [str(path) for path in files]
+    try:
+        result = subprocess.run(command, cwd=config.vben_root, text=True)
+    except OSError:
+        print("warning: skip prettier, command failed")
+        return
+    if result.returncode != 0:
+        print("warning: skip prettier, command failed")
 
 
 def copy_sources(manifest: dict, workdir: Path, config: ProjectConfig,
@@ -1877,6 +1902,7 @@ def main() -> int:
     if not args.dry_run:
         # 枚举/TODO 只认 --dict-decision；缺省跳过，不按 ZIP dicts 猜测
         maybe_apply_dict_decision(config, manifest, workdir, args.dict_decision)
+    format_unpacked_frontend(config, workdir, manifest)
     try:
         copied = copy_sources(
             manifest, workdir, config, args.dry_run, args.force, state,

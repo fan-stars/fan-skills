@@ -1,5 +1,7 @@
+import io
 import sys
 import unittest
+from contextlib import redirect_stdout
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -1798,6 +1800,61 @@ export function useGridColumns() {
             text = path.read_text(encoding="utf-8")
             self.assertIn('EMPTY("", "空")', text)
             self.assertNotIn("ArrayValuable", text)
+
+    def test_format_unpacked_frontend_rewrites_copy_only(self) -> None:
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            vben = root / "ui"
+            (vben / "node_modules").mkdir(parents=True)
+            workdir = root / "unzip"
+            target = workdir / "src/views/demo/index.vue"
+            target.parent.mkdir(parents=True)
+            target.write_text("<template><div/></template>\n", encoding="utf-8")
+            script = root / "fmt.sh"
+            script.write_text("#!/bin/sh\nprintf '\\n' >> \"$1\"\n", encoding="utf-8")
+            script.chmod(0o755)
+            config = make_config()
+            config.vben_root = vben
+            config.frontend_format_command = str(script)
+            manifest = {"files": [{"kind": "frontend", "path": "src/views/demo/index.vue"}]}
+            apply_bundle.format_unpacked_frontend(config, workdir, manifest)
+            self.assertTrue(target.read_text(encoding="utf-8").endswith("\n\n"))
+
+    def test_format_unpacked_frontend_skips_missing_deps_and_failure(self) -> None:
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            vben = root / "ui"
+            (vben / "node_modules").mkdir(parents=True)
+            workdir = root / "unzip"
+            target = workdir / "src/views/demo/index.vue"
+            target.parent.mkdir(parents=True)
+            target.write_text("<template><div/></template>\n", encoding="utf-8")
+            script = root / "fmt.sh"
+            script.write_text("#!/bin/sh\nprintf '\\n' >> \"$1\"\n", encoding="utf-8")
+            script.chmod(0o755)
+            config = make_config()
+            config.vben_root = vben
+            config.frontend_format_command = str(script)
+            manifest = {"files": [{"kind": "frontend", "path": "src/views/demo/index.vue"}]}
+            apply_bundle.format_unpacked_frontend(config, workdir, manifest)
+            formatted = target.read_text(encoding="utf-8")
+            self.assertTrue(formatted.endswith("\n\n"))
+            (vben / "node_modules").rmdir()
+            output = io.StringIO()
+            with redirect_stdout(output):
+                apply_bundle.format_unpacked_frontend(config, workdir, manifest)
+            self.assertEqual(formatted, target.read_text(encoding="utf-8"))
+            self.assertIn("node_modules missing", output.getvalue())
+            (vben / "node_modules").mkdir()
+            failing = root / "fail.sh"
+            failing.write_text("#!/bin/sh\nexit 1\n", encoding="utf-8")
+            failing.chmod(0o755)
+            config.frontend_format_command = str(failing)
+            output = io.StringIO()
+            with redirect_stdout(output):
+                apply_bundle.format_unpacked_frontend(config, workdir, manifest)
+            self.assertEqual(formatted, target.read_text(encoding="utf-8"))
+            self.assertIn("command failed", output.getvalue())
 
 
 if __name__ == "__main__":
