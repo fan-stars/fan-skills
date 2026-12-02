@@ -158,8 +158,8 @@ python3 ~/.agents/skills/f-base-codegen-mcp/scripts/apply_bundle.py \
     {
       "dictType": "demo_flag",
       "values": [
-        {"value": "0", "label": "开启", "constant": "ENABLE"},
-        {"value": "1", "label": "关闭", "constant": "DISABLE"}
+        {"value": "1", "label": "开启", "constant": "OPEN"},
+        {"value": "0", "label": "关闭", "constant": "CLOSE"}
       ]
     }
   ]
@@ -177,8 +177,8 @@ python3 ~/.agents/skills/f-base-codegen-mcp/scripts/apply_bundle.py \
 @AllArgsConstructor
 public enum ExampleStatusEnum implements ArrayValuable<Integer> {
 
-    ENABLE(0, "开启"),
-    DISABLE(1, "关闭");
+    ENABLE(1, "开启"),
+    DISABLE(0, "关闭");
 
     public static final Integer[] ARRAYS = Arrays.stream(values())
             .map(ExampleStatusEnum::getValue).toArray(Integer[]::new);

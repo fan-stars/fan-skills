@@ -194,7 +194,7 @@ docker exec -i -e MYSQL_PWD="$MYSQL_PWD" mysql8 \
 
 - `dict-decision.json`（`--dict-decision`）是建枚举、消字典 TODO、补前端 `dict-enum.ts` 键的**唯一**输入；不以 ZIP `dicts` 猜常量名，也不写字符串形式的 `@DictFormat("…")`。
 - 未传 `--dict-decision` 时：跳过枚举与 TODO 处理（不猜测、不落盘常量/枚举）；技能流程在 `apply_bundle` 前必须写好 `.tmp/dict-decision.json` 并传入该参数。SQL 字典 INSERT 同样只认该文件的 `creates`。
-- `enums` 是「已有字典类型 → 已有枚举全名」对照表，不是列名规则；`{basePackage}` 替换为配置包名。绑定且对照表有类名时：`{@link TODO}` 换成该类名，`@DictFormat` 改成 `DictTypeConstants` 常量并补模块 import；对照表没有类名则停止，不编类名。绑定还要求类型名以 `common_` 或当前模块名加下划线开头，或属于 `dictBindWhitelist` 只读白名单；`{@link}` 不写另一个业务模块的枚举类。
+- `enums` 是「已有字典类型 → 已有枚举全名」对照表，不是列名规则；`{basePackage}` 替换为配置包名。绑定且对照表有类名时：`{@link TODO}` 换成该类名，`@DictFormat` 改成 `DictTypeConstants` 常量并补模块 import；非白名单绑定在 `enums` 对照表没有类名时停止，不编类名。绑定还要求类型名以 `common_` 或当前模块名加下划线开头，或属于 `dictBindWhitelist` 只读白名单；`{@link}` 不写另一个业务模块的枚举类。
 - 跨模块字典只读绑定：`dictBindWhitelist` 的键是字典类型，每项必须 `referenceOnly: true`。白名单只放行 bind，不放行 create；绑定时只写本模块 `DictTypeConstants` 常量，不写对方模块的 `{@link}`，也不要求 `enums` 对照表。白名单类型一律走只读路径，`enums` 里的链接只对非白名单 bind 生效。
 - `creates[].values[].value` 允许空串（表示空选项），`label` 与 `constant` 仍必填。取值不全是数字时枚举字段是 `String`，不实现 `ArrayValuable`。
 - 配置示例把 `common_status` 接到 `CommonStatusEnum`；白名单类型（如 `system_user_sex`）不写 `enums` 链接，走只读路径。类型链接只写完整类名，不向业务模块 import 另一个业务模块的枚举。

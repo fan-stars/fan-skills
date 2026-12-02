@@ -1,13 +1,22 @@
 # f-base-codegen-mcp 缺口
 
-记录日期 2026-11-15。这里只记问题，不改 `SKILL.md`、`reference.md` 和 `scripts/apply_bundle.py` 的行为。远程模板的对应条目在 MCP 工作区 `docs/standards/codegen-gaps.md`。
+记录日期 2026-11-15。这里记未修缺口、已修状态和待落地的模板侧修复，不改 `SKILL.md`、`reference.md` 和 `scripts/apply_bundle.py` 的行为。远程模板的对应条目在 MCP 工作区 `docs/standards/codegen-gaps.md`。
 
-## 本轮已修（2026-12-03）
+## 本轮已修（技能侧，2026-12-03）
+
+1. 空串：字典 `creates[].values[].value` 允许空串，`label` 与 `constant` 仍必填。
+2. 白名单只读绑定：`dictBindWhitelist` 支持 bind-only，只写本模块 `DictTypeConstants`，不写对方模块 `{@link}`。
+3. vue3 对齐：列表按列宽类别写 `header-align` / `align`。
+4. 落盘前格式化：对解压副本跑 Prettier，`--dry-run` 也执行。
+
+## 模板侧待落地（Task 7–10，合入后改为已修）
 
 1. API 可选性与只读列表列：vue3 接口按 `nullable` 标记可选，`create=false` / `update=false` 但 `listOperationResult=true` 的只读列表列进入 interface。
-2. datetime 表单：`htmlType=datetime` 的表单控件改用 `type="datetime"`，不再只生成日期。
-3. DO import 重复：`do.vm` / `do_sub.vm` 按列类型去重 `BigDecimal` 与 `LocalDateTime` 导入。
-4. 空串 / 白名单 / vue3 对齐 / 格式化：字典 `value` 允许空串；`dictBindWhitelist` 支持只读 bind 且不写对方模块 `{@link}`；vue3 列表按列宽类别写 `header-align` / `align`；落盘前对解压副本跑 Prettier。
+2. datetime 表单：`htmlType=datetime` 的四处表单控件改用 `type="datetime"`。
+3. DO import 重复：`do.vm` / `do_sub.vm` 去重 `BigDecimal` 与 `LocalDateTime` 导入。
+4. 普通列自闭合空格：`index.vue.vm` 普通列补自闭合空格。
+
+本轮计划 Task 7–10 落地，落盘前不得当作已修。
 
 ## 仍未修（2026-12-03）
 

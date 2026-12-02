@@ -16,13 +16,13 @@
 
 输入与「注释」相同，再附本地已有 `system_dict_type` / `system_dict_data`（类型、值、文案），以及技能说明里的枚举格式示例。
 
-每一列只能是 **绑定** / **新建** / **不绑定**。绑定：取值和文案与某个已有字典全部一致。除白名单外，还能绑定的已有字典，类型名只允许 `common_` 或当前模块名加下划线。不绑定其他模块前缀的字典，除非该类型在配置 `dictBindWhitelist` 里且 `referenceOnly` 为 true。判断由模型做，不在脚本里按列名猜测。
+每一列只能是 **绑定** / **新建** / **不绑定**。绑定：取值和文案与某个已有字典全部一致。除白名单类型外，允许绑定的已有字典类型名只能是 `common_` 或当前模块名加下划线。不绑定其他模块前缀的字典，除非该类型在配置 `dictBindWhitelist` 里且 `referenceOnly` 为 true。判断由模型做，不在脚本里按列名猜测。
 
 - `common_status` 只用于取值和文案完全是 `0 开启 / 1 关闭` 的公共状态。
-- 语义是「是否」的列新建 `{moduleName}_<column>` 字典，取值 `1 开启 / 0 关闭`，`codegen_update` 把该列 `javaType` 写成 `Integer`、`htmlType` 写成 `radio`。成对文案不必写在注释里。
+- 语义是「是否」的列新建 `{moduleName}_<数据库列名>` 字典，取值 `1 开启 / 0 关闭`，`codegen_update` 把该列 `javaType` 写成 `Integer`、`htmlType` 写成 `radio`。成对文案不必写在注释里。
 - 带成对中文文案、且不是「是否」的枚举，仍新建 `{moduleName}_xxx`；没有完全相同的已有字典才新建。
 - 没有成对文案、也不是「是否」的列不建字典。
-- 白名单类型（配置 `dictBindWhitelist`，且 `referenceOnly` 为 true）可以 bind，即使注释没有成对文案。
+- 白名单类型（配置 `dictBindWhitelist`，且 `referenceOnly` 为 true）可以绑定，即使注释没有成对文案。
 - 新建的类型名以 `{moduleName}_` 开头，不新建 `common_`；每个取值给 `value` / 中文 `label` / 大写 `constant`。不绑定：其余情况 `dictType` 为空。
 
 不要按列名指定该绑哪个字典。一列一行，列名都要出现。
@@ -40,8 +40,8 @@
     {
       "dictType": "demo_flag",
       "values": [
-        {"value": "0", "label": "开启", "constant": "ENABLE"},
-        {"value": "1", "label": "关闭", "constant": "DISABLE"}
+        {"value": "1", "label": "开启", "constant": "OPEN"},
+        {"value": "0", "label": "关闭", "constant": "CLOSE"}
       ]
     }
   ]
