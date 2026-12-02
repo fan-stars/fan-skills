@@ -1882,6 +1882,37 @@ export function useGridColumns() {
             self.assertTrue(all(Path(line).is_absolute() for line in lines))
             self.assertIn(str(target.resolve()), lines)
 
+    def test_format_then_copy_sources_baseline_is_formatted(self) -> None:
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            vben = root / "ui"
+            (vben / "node_modules").mkdir(parents=True)
+            workdir = root / "unzip"
+            logical = "fan-base-vben/src/views/demo/index.vue"
+            unpacked = workdir / logical
+            unpacked.parent.mkdir(parents=True)
+            unpacked.write_text("<template><div/></template>\n", encoding="utf-8")
+            script = root / "fmt.sh"
+            script.write_text("#!/bin/sh\nprintf '\\n' >> \"$1\"\n", encoding="utf-8")
+            script.chmod(0o755)
+            config = make_config()
+            config.vben_root = vben
+            config.frontend_format_command = str(script)
+            manifest = {"files": [{"kind": "frontend", "path": logical}]}
+            workspace = root / "ws"
+            workspace.mkdir()
+            apply_bundle.format_unpacked_frontend(config, workdir, manifest)
+            copied = copy_sources(manifest, workdir, config, dry_run=False,
+                                  state={}, workspace=workspace)
+            formatted = unpacked.read_text(encoding="utf-8")
+            self.assertTrue(formatted.endswith("\n\n"))
+            target = copied[0][1]
+            self.assertEqual(target, vben / "apps/web-antd/src/views/demo/index.vue")
+            self.assertTrue(target.read_text(encoding="utf-8").endswith("\n\n"))
+            baseline = workspace / ".tmp/f-base-codegen-base" / logical
+            self.assertTrue(baseline.read_text(encoding="utf-8").endswith("\n\n"))
+            self.assertEqual(formatted, baseline.read_text(encoding="utf-8"))
+
 
 if __name__ == "__main__":
     unittest.main()
