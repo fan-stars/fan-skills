@@ -86,7 +86,7 @@ def load_project_config(workspace: Path) -> ProjectConfig:
         flavor = "vue3" if front_type == 20 else "vben"
     elif flavor not in ("vben", "vue3"):
         raise ConfigError(f"invalid frontendDictFlavor: {flavor}")
-    whitelist = raw.get("dictBindWhitelist") or {}
+    whitelist = raw.get("dictBindWhitelist", {})
     if not isinstance(whitelist, dict):
         raise ConfigError("dictBindWhitelist 必须是对象")
     for key, item in whitelist.items():

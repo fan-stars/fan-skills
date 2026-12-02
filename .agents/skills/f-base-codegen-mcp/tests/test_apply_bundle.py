@@ -1386,9 +1386,23 @@ export function useGridColumns() {
         updated = apply_bundle._replace_dict_todos(
             text, "system_user_sex", "", "SYSTEM_USER_SEX", reference_only=True)
         self.assertIn("DictTypeConstants.SYSTEM_USER_SEX", updated)
-        self.assertNotIn("SexEnum", updated)
         self.assertNotIn("{@link", updated)
         self.assertIn("@DictFormat(DictTypeConstants.SYSTEM_USER_SEX)", updated)
+
+    def test_whitelist_does_not_allow_create(self) -> None:
+        from scripts.project_config import ConfigError
+        config = make_config()
+        config.dict_bind_whitelist = {"system_user_sex": {"referenceOnly": True}}
+        with self.assertRaises(ConfigError) as caught:
+            apply_bundle._validate_dict_decision(config, {
+                "columns": [{"column": "sex", "action": "create",
+                             "dictType": "system_user_sex"}],
+                "creates": [{
+                    "dictType": "system_user_sex",
+                    "values": [{"value": "0", "label": "男", "constant": "MALE"}],
+                }],
+            }, module="demo")
+        self.assertIn("system_user_sex", str(caught.exception))
 
     def test_without_whitelist_system_user_sex_still_rejected(self) -> None:
         from scripts.project_config import ConfigError

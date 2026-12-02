@@ -1416,6 +1416,10 @@ def ensure_frontend_dict_key(vben_root: Path, module: str, dict_type: str,
     path.write_text(text, encoding="utf-8")
 
 
+def _is_reference_only_bind(config: ProjectConfig, dict_type: str) -> bool:
+    return ((config.dict_bind_whitelist or {}).get(dict_type) or {}).get("referenceOnly") is True
+
+
 def _dict_prefix_ok(module: str, dict_type: str, action: str,
                     config: ProjectConfig | None = None) -> bool:
     own = dict_type.startswith(module + "_")
@@ -1424,10 +1428,7 @@ def _dict_prefix_ok(module: str, dict_type: str, action: str,
     if action == "bind":
         if own or dict_type.startswith("common_"):
             return True
-        item = {}
-        if config is not None:
-            item = config.dict_bind_whitelist.get(dict_type) or {}
-        return item.get("referenceOnly") is True
+        return config is not None and _is_reference_only_bind(config, dict_type)
     return False
 
 
@@ -1490,10 +1491,13 @@ def _validate_dict_decision(config: ProjectConfig, decision: dict,
         if not dict_type:
             raise ConfigError(f"dict-decision {action} 缺少 dictType: {item.get('column')}")
         if not _dict_prefix_ok(module, dict_type, action, config):
+            if action == "bind":
+                raise ConfigError(
+                    f"字典类型不属于模块 {module} 且未加入 dictBindWhitelist: {dict_type}")
             raise ConfigError(f"字典类型不属于模块 {module}: {dict_type}")
         if action == "bind":
-            item = (config.dict_bind_whitelist or {}).get(dict_type) or {}
-            if item.get("referenceOnly") is not True and not enum_reference(config, dict_type):
+            if (not _is_reference_only_bind(config, dict_type)
+                    and not enum_reference(config, dict_type)):
                 raise ConfigError(f"enums 对照表缺少字典类型类名: {dict_type}")
         elif action == "create":
             if dict_type not in creates_by_type:
@@ -1526,19 +1530,15 @@ def apply_dict_decision(config: ProjectConfig, module: str, decision: dict,
                     updated, config.base_package, module)
             target.write_text(updated, encoding="utf-8")
 
-    def rewrite_java_reference_only(dict_type: str) -> None:
-        rewrite_java(dict_type, "", reference_only=True)
-
     for item in columns:
         action = item["action"]
         if action == "none":
             continue
         dict_type = item["dictType"]
         if action == "bind":
-            item = (config.dict_bind_whitelist or {}).get(dict_type) or {}
             ensure_dict_constant(config, module, dict_type)
-            if item.get("referenceOnly") is True:
-                rewrite_java_reference_only(dict_type)
+            if _is_reference_only_bind(config, dict_type):
+                rewrite_java(dict_type, "", reference_only=True)
             else:
                 rewrite_java(dict_type, enum_reference(config, dict_type) or "")
         else:

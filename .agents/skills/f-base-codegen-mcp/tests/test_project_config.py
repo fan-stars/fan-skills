@@ -141,7 +141,10 @@ class TestProjectConfig(unittest.TestCase):
             self.assertEqual(config.frontend_format_command, "pnpm prettier --write")
 
     def test_invalid_dict_bind_whitelist_rejected(self) -> None:
-        for whitelist in ({"system_user_sex": {}}, ["system_user_sex"]):
+        for whitelist in (
+                {"system_user_sex": {}},
+                {"system_user_sex": {"referenceOnly": False}},
+                ["system_user_sex"], [], ""):
             with self.subTest(whitelist=whitelist):
                 with TemporaryDirectory() as tmp:
                     workspace = Path(tmp)
