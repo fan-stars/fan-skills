@@ -1196,6 +1196,66 @@ export function useGridColumns() {
         self.assertNotRegex(updated, r"title: '操作'[\s\S]*align:")
         self.assertNotRegex(updated, r"title: '操作'[\s\S]*headerAlign:")
 
+    def test_vue3_column_align_uses_category(self) -> None:
+        source = """
+<el-table-column type="selection" width="55" />
+<el-table-column label="名称" align="center" prop="name" width="120px" />
+<el-table-column label="状态" align="center" prop="status">
+  <template #default="scope"></template>
+</el-table-column>
+<el-table-column label="操作" align="center" />
+"""
+        text = apply_bundle.apply_vue3_column_align(source, {
+            "name": "短名称",
+            "status": "状态",
+        })
+        self.assertIn('prop="name" header-align="center" align="left"', text)
+        self.assertIn('prop="status" header-align="center" align="center"', text)
+        self.assertIn('type="selection" width="55"', text)
+        self.assertIn('label="操作" align="center"', text)
+        self.assertNotIn('prop="name" align="center"', text)
+
+    def test_apply_column_align_sources_routes_vue3_and_vben(self) -> None:
+        vue3 = (
+            '<el-table-column label="名称" prop="name" width="120px" />\n'
+            '<el-table-column label="操作" align="center" />\n'
+        )
+        data_ts = """export function useGridColumns() {
+  return [
+    {
+      field: 'name',
+      title: '名称',
+      minWidth: '120',
+    },
+  ];
+}
+// <el-table-column prop="name" />
+"""
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            for logical, text in (
+                ("src/views/demo/index.vue", vue3),
+                ("src/views/demo/data.ts", data_ts),
+                ("src/views/demo/form.vue", vue3),
+            ):
+                target = root / logical
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_text(text, encoding="utf-8")
+            manifest = {"files": [
+                {"kind": "frontend", "path": "src/views/demo/index.vue"},
+                {"kind": "frontend", "path": "src/views/demo/data.ts"},
+                {"kind": "frontend", "path": "src/views/demo/form.vue"},
+            ]}
+            apply_bundle.apply_column_align_sources(root, manifest, {"name": "短名称"})
+            updated_vue3 = (root / "src/views/demo/index.vue").read_text(encoding="utf-8")
+            updated_ts = (root / "src/views/demo/data.ts").read_text(encoding="utf-8")
+            untouched = (root / "src/views/demo/form.vue").read_text(encoding="utf-8")
+        self.assertIn('prop="name" header-align="center" align="left"', updated_vue3)
+        self.assertIn('label="操作" align="center"', updated_vue3)
+        self.assertIn("headerAlign: 'center'", updated_ts)
+        self.assertNotIn("header-align", updated_ts)
+        self.assertEqual(untouched, vue3)
+
     def test_find_menu_id_relative_path_requires_name(self):
         sql = (
             "INSERT INTO `system_menu` (`id`, `name`, `permission`, `type`, `sort`, `parent_id`, "

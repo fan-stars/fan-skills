@@ -660,6 +660,33 @@ def apply_column_align(text: str, categories: dict) -> str:
     return re.sub(r"field: '(\w+)',([\s\S]*?)(?=\n    \},)", replace, text)
 
 
+_VUE3_COLUMN = re.compile(r"<el-table-column\b([^>]*?\sprop=\"(\w+)\")([^>]*)>", re.S)
+
+
+def apply_vue3_column_align(text: str, categories: dict) -> str:
+    """给生成后的 el-table-column 写对齐。无 prop 的列不动。"""
+
+    def replace(match: re.Match) -> str:
+        field = match.group(2)
+        category = categories.get(field)
+        if category is None:
+            return match.group(0)
+        align = ALIGN_BY_CATEGORY.get(category)
+        if align is None:
+            raise ValueError(f"未知列宽类别: {field}={category}")
+        head = re.sub(r'\s(?:header-)?align="[^"]*"', "", match.group(1))
+        tail = re.sub(r'\s(?:header-)?align="[^"]*"', "", match.group(3))
+        stripped = tail.rstrip()
+        if stripped.endswith("/"):
+            tail, close = stripped[:-1].rstrip(), " />"
+        else:
+            close = ">"
+        return (f'<el-table-column{head} header-align="center" '
+                f'align="{align}"{tail}{close}')
+
+    return _VUE3_COLUMN.sub(replace, text)
+
+
 def find_menu_id(sql: str, path: str, name: str, table: str = "system_menu") -> int | None:
     """查找菜单编号。绝对 path（以 / 开头）只比 path；相对 path 必须 path 与 name 同时相同。"""
     pattern = re.compile(
@@ -1568,19 +1595,25 @@ def maybe_apply_dict_decision(config: ProjectConfig, manifest: dict,
 
 
 def apply_column_align_sources(root: Path, manifest: dict, categories: dict) -> None:
-    """给包内 views/*/data.ts 写入对齐（合并前处理新结果）。"""
+    """给包内 views 下的 data.ts 与 index.vue 写入对齐（合并前处理新结果）。"""
     for item in manifest["files"]:
         if item["kind"] != "frontend":
             continue
         logical = item["path"]
         path = Path(logical)
-        if path.name != "data.ts" or "views" not in path.parts:
+        if "views" not in path.parts:
+            continue
+        if path.name == "data.ts":
+            rewrite = apply_column_align
+        elif path.name == "index.vue":
+            rewrite = apply_vue3_column_align
+        else:
             continue
         target = root / logical
         if not target.exists():
             continue
         target.write_text(
-            apply_column_align(target.read_text(encoding="utf-8"), categories),
+            rewrite(target.read_text(encoding="utf-8"), categories),
             encoding="utf-8")
 
 
