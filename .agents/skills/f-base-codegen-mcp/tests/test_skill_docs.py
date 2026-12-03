@@ -36,4 +36,4 @@ class SkillDocTest(unittest.TestCase):
         self.assertNotIn("system_user_sex", config["enums"])
         gaps = (ROOT / "GAPS.md").read_text(encoding="utf-8")
         self.assertIn("本轮已修（技能侧", gaps)
-        self.assertIn("模板侧待落地", gaps)
+        self.assertIn("模板侧已修", gaps)

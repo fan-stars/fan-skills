@@ -25,7 +25,7 @@ class ProjectConfig:
     sql_module_prefix: str
     menu_table: str
     parent_menu_path: str
-    front_type: int = 40
+    front_type: int = 20
     frontend_dict_file: str = ""
     frontend_dict_flavor: str = "vben"
     menu_start_id: int | None = None
@@ -81,7 +81,7 @@ def load_project_config(workspace: Path) -> ProjectConfig:
         raise ConfigError(f"invalid basePackage: {base_package}")
     rules_value = raw.get("sqlRulesPath")
     sql_rules_path = workspace / rules_value if rules_value else None
-    front_type = raw.get("frontType", 40)
+    front_type = raw.get("frontType", 20)
     flavor = (raw.get("frontendDictFlavor") or "").strip()
     if not flavor:
         raise ConfigError("frontendDictFlavor 缺失，必须配置为 vue3")
@@ -102,7 +102,7 @@ def load_project_config(workspace: Path) -> ProjectConfig:
         boot_root=boot_root,
         vben_root=vben_root,
         frontend_path_prefix=_required(raw, "frontendPathPrefix"),
-        frontend_app_root=raw.get("frontendAppRoot", "apps/web-antd/src"),
+        frontend_app_root=raw.get("frontendAppRoot", "src"),
         backend_path_prefix=_required(raw, "backendPathPrefix"),
         sql_dir=workspace / _required(raw, "sqlDir"),
         sql_module_prefix=_required(raw, "sqlModulePrefix"),

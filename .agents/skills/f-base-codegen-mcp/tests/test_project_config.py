@@ -221,3 +221,10 @@ class TestFrontendDictFlavor(unittest.TestCase):
                 tmp, {"frontType": 20, "frontendDictFlavor": "vue3"})
             self.assertEqual(
                 load_project_config(workspace).frontend_dict_flavor, "vue3")
+
+    def test_vue3_defaults_when_omitted(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            workspace = self._workspace(tmp, {"frontendDictFlavor": "vue3"})
+            config = load_project_config(workspace)
+            self.assertEqual(config.front_type, 20)
+            self.assertEqual(config.frontend_app_root, "src")

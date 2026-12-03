@@ -1,6 +1,6 @@
 # f-base-codegen-mcp 缺口
 
-记录日期 2026-11-15。这里记未修缺口、已修状态和待落地的模板侧修复，不改 `SKILL.md`、`reference.md` 和 `scripts/apply_bundle.py` 的行为。远程模板的对应条目在 MCP 工作区 `docs/standards/codegen-gaps.md`。
+记录日期 2026-11-15。这里记未修缺口与已修状态（含模板侧），不改 `SKILL.md`、`reference.md` 和 `scripts/apply_bundle.py` 的行为。远程模板的对应条目在 MCP 工作区 `docs/standards/codegen-gaps.md`。
 
 vben 已停止维护：vben Velocity 模板保留，但技能后处理不再调用 vben 写入分支；`vbenRoot` 仍是 vue3 工程根的字段名。
 
@@ -13,19 +13,20 @@ vben 已停止维护：vben Velocity 模板保留，但技能后处理不再调�
 5. 字典中文名：`creates[].name` 必填（2–8 个汉字，不能等于 `dictType`），写入 `system_dict_type.name` 与 vue3 `dict.ts` 注释，不再等于 `type`。
 6. `codegen_create_table` 默认 `frontType` 为 `20`（MCP 线 `front-type: 20`），预览不再按 vben 缺省；manifest 不是 `20` 时不写 ZIP 前端，`dict.ts` 仍更新。
 7. vben 后处理停止维护：vben Velocity 模板保留，技能后处理不再调用 vben 写入分支；`frontendDictFlavor` 必填且只能是 `vue3`。
+8. `importExcelVO.vm` / `importRespVO.vm` 的 package 改用 `businessNamePackage`；模板侧已修，见工作区 `docs/standards/codegen-gaps.md` 第 7 条。
 
-## 模板侧待落地（Task 7–10，合入后改为已修）
+## 模板侧已修（2026-12-03）
 
-1. API 可选性与只读列表列：vue3 接口按 `nullable` 标记可选，`create=false` / `update=false` 但 `listOperationResult=true` 的只读列表列进入 interface。
-2. datetime 表单：`htmlType=datetime` 的四处表单控件改用 `type="datetime"`。
-3. DO import 重复：`do.vm` / `do_sub.vm` 去重 `BigDecimal` 与 `LocalDateTime` 导入。
-4. 普通列自闭合空格：`index.vue.vm` 普通列补自闭合空格。
+以下 4 条模板侧已修，技能不改模板；依据工作区 `docs/standards/codegen-gaps.md` 的「codegen 通用修复（已修，2026-12-03）」。
 
-本轮计划 Task 7–10 落地，落盘前不得当作已修。
+1. API 可选性与只读列表列（模板侧已修）：vue3 接口按 `nullable` 标记可选，`create=false` / `update=false` 但 `listOperationResult=true` 的只读列表列进入 interface。
+2. datetime 表单（模板侧已修）：`htmlType=datetime` 的四处表单控件改用 `type="datetime"`。
+3. DO import 重复（模板侧已修）：`do.vm` / `do_sub.vm` 去重 `BigDecimal` 与 `LocalDateTime` 导入。
+4. 普通列自闭合空格（模板侧已修）：`index.vue.vm` 普通列补自闭合空格。
 
 ## 仍未修（2026-12-03）
 
-1. `importExcelVO.vm` / `importRespVO.vm` 的 package 行仍是既有值，本轮不改。
+无。
 
 ## 历史记录（2026-11-15）
 
