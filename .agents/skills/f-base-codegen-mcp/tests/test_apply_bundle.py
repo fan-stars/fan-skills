@@ -312,6 +312,57 @@ class TestApplyBundle(unittest.TestCase):
                 workdir, [ddl], False, dict_decision=decision)
             self.assertIsNone(upgrade2)
 
+    def test_dict_sections_precede_menu_and_upgrade_wraps_each_table(self) -> None:
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            rules = root / "README.md"
+            rules.write_text(
+                "<!-- sql-id-segments:start -->\n```json\n"
+                '{"modules":{"demo":4001},"nextModuleBase":5001,'
+                '"autoIncrement":{"default":10001,"shared":{"system_menu":100001}}}\n'
+                "```\n<!-- sql-id-segments:end -->\n"
+                "| demo | [4001, 5001) | 4001 | 4001 | 4001 | 4001 |\n",
+                encoding="utf-8")
+            config = make_config()
+            config.frontend_dict_flavor = "vue3"
+            config.sql_rules_path = rules
+            config.boot_root = root / "repo"
+            config.sql_dir = root / "sql"
+            config.sql_dir.mkdir()
+            config.vben_root = root / "ui"
+            (config.vben_root / "src/utils").mkdir(parents=True)
+            (config.vben_root / "src/utils/dict.ts").write_text(
+                "export enum DICT_TYPE {\n  COMMON_STATUS = 'common_status'\n}\n",
+                encoding="utf-8")
+            workdir = root / "bundle"
+            workdir.mkdir()
+            (workdir / "menu.plan.json").write_text(
+                '{"parent":{"name":"演示中心","path":"/demo","icon":"ep:menu"},'
+                '"menu":{"name":"SQL探针","path":"sql-probe","component":"demo/sql/index",'
+                '"componentName":"SqlProbe","type":2,"sort":0,"icon":"ep:document"},'
+                '"buttons":[]}',
+                encoding="utf-8")
+            decision = root / "dict-decision.json"
+            decision.write_text(
+                '{"columns":[],"creates":[{"dictType":"demo_status","name":"演示状态",'
+                '"values":[{"value":"0","label":"开启","constant":"ENABLE"}]}]}',
+                encoding="utf-8")
+            ddl = root / "demo.sql"
+            ddl.write_text("CREATE TABLE `demo_sql_probe` (`id` bigint NOT NULL AUTO_INCREMENT);",
+                           encoding="utf-8")
+            upgrade = apply_sql(
+                config, {"moduleName": "demo", "businessName": "sql", "className": "SqlProbe"},
+                workdir, [ddl], False, dict_decision=decision)
+            base = (config.sql_dir / "fan-module-demo.sql").read_text(encoding="utf-8")
+            up = upgrade.read_text(encoding="utf-8")
+        self.assertLess(base.find("Records of system_dict_type"), base.find("Records of system_dict_data"))
+        self.assertLess(base.find("Records of system_dict_data"), base.find("Records of system_menu"))
+        self.assertLess(up.find("CREATE TABLE"), up.find("BEGIN;"))
+        self.assertEqual(up.count("BEGIN;"), 3)
+        self.assertEqual(up.count("COMMIT;"), 3)
+        self.assertLess(up.find("system_dict_type"), up.find("system_dict_data"))
+        self.assertLess(up.find("INSERT INTO `system_dict_data`"), up.find("INSERT INTO `system_menu`"))
+
     def test_insert_table_ddl_adds_semicolon(self) -> None:
         sql = "-- Table structure for system_menu\nCREATE TABLE `system_menu` (id bigint);\n"
         updated = insert_table_ddl(sql, "system_demo", "CREATE TABLE `system_demo` (id bigint)")

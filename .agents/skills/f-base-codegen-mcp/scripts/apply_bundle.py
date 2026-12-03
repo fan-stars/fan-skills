@@ -132,6 +132,24 @@ def _menu_row_id(row: str) -> int:
     return int(match.group(1))
 
 
+_RECORD_SECTION_ORDER = {"system_dict_type": 0, "system_dict_data": 1, "system_menu": 2}
+
+
+def _record_section_anchor(sql: str, table: str) -> int:
+    """返回新记录段的插入点：排在第一个表名更大的记录段之前，否则在恢复外键前。"""
+    rank = _RECORD_SECTION_ORDER.get(table)
+    if rank is not None:
+        for match in re.finditer(r"^-- Records of (\w+)", sql, re.M):
+            other = _RECORD_SECTION_ORDER.get(match.group(1))
+            if other is not None and other > rank:
+                return _section_start(sql, match.start())
+    for anchor in ("-- 恢复外键检查", "SET FOREIGN_KEY_CHECKS = 1"):
+        found = sql.find(anchor)
+        if found >= 0:
+            return found
+    return len(sql)
+
+
 def _insert_one_menu_row(sql: str, row: str, table: str) -> str:
     row_re = re.compile(r"^INSERT INTO `" + re.escape(table) + r"` .*?VALUES \((\d+),", re.S | re.M)
     existing = [(int(match.group(1)), match.start()) for match in row_re.finditer(sql)]
@@ -143,11 +161,7 @@ def _insert_one_menu_row(sql: str, row: str, table: str) -> str:
             line_end = sql.find("\n", semicolon) if semicolon >= 0 else -1
             position = line_end + 1 if line_end >= 0 else len(sql)
         return sql[:position] + row + "\n" + sql[position:]
-    anchor = sql.find("-- 恢复外键检查")
-    if anchor < 0:
-        anchor = sql.find("SET FOREIGN_KEY_CHECKS = 1")
-    if anchor < 0:
-        anchor = len(sql)
+    anchor = _record_section_anchor(sql, table)
     block = ("-- ----------------------------\n"
              f"-- Records of {table}\n"
              "-- ----------------------------\n"
@@ -808,6 +822,17 @@ def upgrade_ddl(ddl: str) -> str:
     return ensure_auto_increment(idempotent)
 
 
+def _upgrade_record_block(table: str, rows: list[str]) -> str:
+    """把同一表的增量行包进一个事务块。"""
+    body = "\n".join(rows)
+    return (
+        "-- ----------------------------\n"
+        f"-- Records of {table}\n"
+        "-- ----------------------------\n"
+        "BEGIN;\n" + body + "\nCOMMIT;"
+    )
+
+
 def parse_dict_values(sql: str, dict_type: str) -> list[tuple[str, str]]:
     """从模块 SQL 中读取一个字典类型的值/标签。"""
     pattern = re.compile(
@@ -1276,10 +1301,10 @@ def apply_sql(config: ProjectConfig, manifest: dict, workdir: Path,
     if not (new_ddl or menu_sql or dict_sql):
         print("already applied")
         return None
-    if menu_sql:
-        sql = insert_menu_rows(sql, menu_sql, config.menu_table)
     if dict_sql:
         sql = insert_dict_rows(sql, dict_sql)
+    if menu_sql:
+        sql = insert_menu_rows(sql, menu_sql, config.menu_table)
     readme_old = None
     readme_new = None
     if (menu_sql or dict_sql) and config.sql_rules_path:
@@ -1322,11 +1347,16 @@ def apply_sql(config: ProjectConfig, manifest: dict, workdir: Path,
         index += 1
     upgrade.parent.mkdir(parents=True, exist_ok=True)
     menu_statements = ([parent_row] if parent_row else []) + menu_sql
+    dict_type_rows = [row for row in dict_sql if row.startswith("INSERT INTO `system_dict_type`")]
+    dict_data_rows = [row for row in dict_sql if row.startswith("INSERT INTO `system_dict_data`")]
     parts = [upgrade_ddl(block) for block in ddl_blocks] if new_ddl else []
-    if menu_statements:
-        parts.append("\n".join(menu_statements))
-    if dict_sql:
-        parts.append("\n".join(dict_sql))
+    for table, rows in (
+        ("system_dict_type", dict_type_rows),
+        ("system_dict_data", dict_data_rows),
+        (config.menu_table, menu_statements),
+    ):
+        if rows:
+            parts.append(_upgrade_record_block(table, rows))
     upgrade.write_text("\n\n".join(parts).strip(), encoding="utf-8")
     return upgrade
 
