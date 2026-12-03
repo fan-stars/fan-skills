@@ -54,7 +54,7 @@ Ant Design 6 项目出现间距混乱、迁移或 PR 审计时使用。也可在
 
 #### 核心能力
 
-用 14 个 Streamable HTTP 工具串行完成列表、详情、导入、更新、建表、改表与 bundle；十二份列结论先写 .tmp，再一次性 codegen_update。字典 creates[].name 必填 2–8 个汉字且不能等于 dictType，写入 system_dict_type.name，并同步 vue3 dict.ts 的 DICT_TYPE 中文注释，新成员不加尾逗号。菜单与字典 INSERT 的 creator/updater 固定 '1'，增量按表包 BEGIN/COMMIT 事务，记录段顺序为字典类型→字典数据→菜单；新父菜单 sort 取号段起点除以 100。本页菜单名 2–6 个汉字且不带「管理」，按钮名保持模板原文；同父级同 path 跳过整组菜单，同父级同名但 path 不同则停止。默认 frontType=20；manifest 非 20 时只跳过 ZIP 前端，后端、SQL 与 dict.ts 仍写。frontendDictFlavor 必填且必须是 vue3。vben 已停止维护，写入分支保留但不再调用。
+用 14 个 Streamable HTTP 工具串行完成列表、详情、导入、更新、建表、改表与 bundle；十二份列结论先写 .tmp，再一次性 codegen_update。字典 creates[].name 必填 2–8 个汉字且不能等于 dictType，写入 system_dict_type.name，并同步 vue3 dict.ts 的 DICT_TYPE 中文注释，新成员不加尾逗号。菜单与字典 INSERT 的 creator/updater 固定 '1'，增量按表包 BEGIN/COMMIT 事务，记录段顺序为字典类型→字典数据→菜单；新父菜单 sort 取号段起点除以 100。本页菜单名 2–6 个汉字且不带「管理」，按钮名保持模板原文；同父级同 path 跳过整组菜单，同父级同名但 path 不同则停止。默认 frontType=20；manifest 非 20 时只跳过 ZIP 前端，后端、SQL 与 dict.ts 仍写。frontendDictFlavor 必填且必须是 vue3。vben 已停止维护，写入分支保留但不再调用。MCP 侧已落地：application.yaml 默认 front-type: 20 → CodegenProperties → 导入/建表预览；CodegenMenuPlanBuilder 本页名不再加「管理」，按钮仍是类注释加操作。
 
 #### 适用场景
 
@@ -66,7 +66,7 @@ Ant Design 6 项目出现间距混乱、迁移或 PR 审计时使用。也可在
 
 #### 注意事项
 
-每列都要给出字典结论：绑定、新建或不绑，不按列名猜。仅用 Streamable HTTP /mcp。未登记的模块先跑 register_module。用户没点名时三字段不偏离 SQL README 切段；不说树表或主子表就用 templateType=1。缺一份结论、漏列或出现「其余不要」立即停止。不展示的列 colWidth 传 null。.tmp 结论与基线不提交；不删表、不写密钥。frontendDictFlavor 必填 vue3；vbenRoot 仍是 vue3 工程根的字段名；vben 模板保留但不维护。
+每列都要给出字典结论：绑定、新建或不绑，不按列名猜。仅用 Streamable HTTP /mcp。未登记的模块先跑 register_module。用户没点名时三字段不偏离 SQL README 切段；不说树表或主子表就用 templateType=1。缺一份结论、漏列或出现「其余不要」立即停止。不展示的列 colWidth 传 null。.tmp 结论与基线不提交；不删表、不写密钥。frontendDictFlavor 必填 vue3；vbenRoot 仍是 vue3 工程根的字段名；vben 模板保留但不维护。codegen/sql/sql.vm 的参考 SQL 本页菜单仍拼「管理」（5 处），技能只读 menu.plan.json，以菜单计划为准；该缺口已记入 GAPS，本轮不改模板。
 
 ### `f-base-project-initializer`
 

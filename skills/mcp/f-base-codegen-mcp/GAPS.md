@@ -11,7 +11,7 @@ vben 已停止维护：vben Velocity 模板保留，但技能后处理不再调�
 3. vue3 对齐：列表按列宽类别写 `header-align` / `align`。
 4. 落盘前格式化：对解压副本跑 Prettier，`--dry-run` 也执行。
 5. 字典中文名：`creates[].name` 必填（2–8 个汉字，不能等于 `dictType`），写入 `system_dict_type.name` 与 vue3 `dict.ts` 注释，不再等于 `type`。
-6. 技能侧已修：`manifest.frontType` 不是 `20` 时不写 ZIP 前端，`dict.ts` 仍更新。MCP 侧：`front-type: 20` 待同批后端改动落地；落地前 `codegen_create_table` 预览仍按 40。
+6. 技能侧已修：`manifest.frontType` 不是 `20` 时不写 ZIP 前端，`dict.ts` 仍更新。MCP 侧已落地：application.yaml `front-type: 20` → `CodegenProperties` → 导入/建表预览；`CodegenMenuPlanBuilder` 本页名不再加「管理」。
 7. vben 后处理停止维护：vben Velocity 模板保留，技能后处理不再调用 vben 写入分支；`frontendDictFlavor` 必填且只能是 `vue3`。
 8. `importExcelVO.vm` / `importRespVO.vm` 的 package 改用 `businessNamePackage`；模板侧已修，见工作区 `docs/standards/codegen-gaps.md` 第 7 条。
 
@@ -26,7 +26,7 @@ vben 已停止维护：vben Velocity 模板保留，但技能后处理不再调�
 
 ## 仍未修（2026-12-03）
 
-无。
+1. `codegen/sql/sql.vm` 的参考 SQL 本页菜单仍拼 `${table.classComment}管理`（5 处）；技能落盘只读 `menu.plan.json`，不读该 reference SQL，本轮不改模板，以菜单计划为准。按设计 §5，这里记为发现但本轮不改的缺口，不算已修。
 
 ## 历史记录（2026-11-15）
 
