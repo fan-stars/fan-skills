@@ -71,6 +71,71 @@ class TestApplyBundle(unittest.TestCase):
             Path("/repo/fan-base-vben/apps/web-antd/src/views/system/demo/index.vue"),
         )
 
+    def test_front_type_absent_or_40_skips_zip_frontend_but_writes_backend(self) -> None:
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            config = make_config()
+            config.front_type = 20
+            config.frontend_dict_flavor = "vue3"
+            config.boot_root = root / "boot"
+            config.vben_root = root / "ui"
+            config.backend_path_prefix = ""
+            config.frontend_path_prefix = "yudao-ui-admin-vben/"
+            config.frontend_app_root = "src"
+            workdir = root / "bundle"
+            java = workdir / "yudao-module-demo/Demo.java"
+            vue = workdir / "yudao-ui-admin-vben/src/views/demo/index.vue"
+            java.parent.mkdir(parents=True)
+            vue.parent.mkdir(parents=True)
+            java.write_text("class Demo {}", encoding="utf-8")
+            vue.write_text("<template></template>\n", encoding="utf-8")
+            manifest = {
+                "className": "Demo",
+                "files": [
+                    {"kind": "backend", "path": "yudao-module-demo/Demo.java"},
+                    {"kind": "frontend", "path": "yudao-ui-admin-vben/src/views/demo/index.vue"},
+                ],
+            }
+            copy_sources(manifest, workdir, config, dry_run=False, workspace=root)
+            self.assertTrue((config.boot_root / "yudao-module-demo/Demo.java").is_file())
+            self.assertFalse(any(config.vben_root.rglob("index.vue")))
+            manifest["frontType"] = 40
+            copy_sources(manifest, workdir, config, dry_run=False, workspace=root)
+            self.assertFalse(any(config.vben_root.rglob("index.vue")))
+            manifest["frontType"] = "20"
+            copy_sources(manifest, workdir, config, dry_run=False, workspace=root)
+            self.assertFalse(any(config.vben_root.rglob("index.vue")))
+            manifest["frontType"] = 20
+            copy_sources(manifest, workdir, config, dry_run=False, workspace=root)
+            self.assertTrue(any(config.vben_root.rglob("index.vue")))
+
+    def test_check_frontend_index_owners_skips_non_vue3_frontend(self) -> None:
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            config = make_config()
+            config.vben_root = root / "fan-base-vben"
+            logical = "fan-base-vben/src/views/demo/smoke/index.vue"
+            target = map_frontend_path(logical, 20, config)
+            target.parent.mkdir(parents=True)
+            target.write_text("defineOptions({ name: 'SmokeOrder' })\n", encoding="utf-8")
+            workdir = root / "bundle"
+            source = workdir / logical
+            source.parent.mkdir(parents=True)
+            source.write_text(
+                "defineOptions({ name: 'SmokeSingle' })\n", encoding="utf-8")
+            output = io.StringIO()
+            with redirect_stdout(output):
+                for front_type in (None, 40, "20"):
+                    manifest = {
+                        "className": "SmokeSingle",
+                        "files": [{"kind": "frontend", "path": logical}],
+                    }
+                    if front_type is not None:
+                        manifest["frontType"] = front_type
+                    check_frontend_index_owners(manifest, workdir, config)
+            self.assertEqual(
+                output.getvalue().count("skip non-vue3 frontend"), 3)
+
     def test_backend_path_keeps_module_under_boot_root(self) -> None:
         target = map_backend_path(
             "fan-module-system/src/main/java/Demo.java", make_config())
@@ -559,7 +624,7 @@ class TestApplyBundle(unittest.TestCase):
             config = make_config()
             config.vben_root = root / "fan-base-vben"
             logical = "fan-base-vben/src/views/demo/smoke/index.vue"
-            target = map_frontend_path(logical, 40, config)
+            target = map_frontend_path(logical, 20, config)
             target.parent.mkdir(parents=True)
             target.write_text("defineOptions({ name: 'SmokeOrder' })\n", encoding="utf-8")
             workdir = root / "bundle"
@@ -570,7 +635,7 @@ class TestApplyBundle(unittest.TestCase):
             manifest = {
                 "moduleName": "demo",
                 "className": "SmokeSingle",
-                "frontType": 40,
+                "frontType": 20,
                 "files": [{"kind": "frontend", "path": logical}],
             }
             with self.assertRaises(FileConflict):
@@ -582,7 +647,7 @@ class TestApplyBundle(unittest.TestCase):
             config = make_config()
             config.vben_root = root / "fan-base-vben"
             logical = "fan-base-vben/src/api/demo/smoke/index.ts"
-            target = map_frontend_path(logical, 40, config)
+            target = map_frontend_path(logical, 20, config)
             target.parent.mkdir(parents=True)
             target.write_text("export const SmokeSingleApi = {\n", encoding="utf-8")
             workdir = root / "bundle"
@@ -592,7 +657,7 @@ class TestApplyBundle(unittest.TestCase):
             manifest = {
                 "moduleName": "demo",
                 "className": "SmokeSingle",
-                "frontType": 40,
+                "frontType": 20,
                 "files": [{"kind": "frontend", "path": logical}],
             }
             check_frontend_index_owners(manifest, workdir, config)
@@ -604,7 +669,7 @@ class TestApplyBundle(unittest.TestCase):
             config.boot_root = root / "repo"
             config.vben_root = root / "fan-base-vben"
             logical = "fan-base-vben/src/views/demo/smoke/index.vue"
-            target = map_frontend_path(logical, 40, config)
+            target = map_frontend_path(logical, 20, config)
             target.parent.mkdir(parents=True)
             target.write_text("defineOptions({ name: 'SmokeOrder' })\n", encoding="utf-8")
             workdir = root / "bundle"
@@ -615,7 +680,7 @@ class TestApplyBundle(unittest.TestCase):
             manifest = {
                 "moduleName": "demo",
                 "className": "SmokeSingle",
-                "frontType": 40,
+                "frontType": 20,
                 "files": [{"kind": "frontend", "path": logical}],
             }
             with self.assertRaises(FileConflict):
@@ -631,7 +696,7 @@ class TestApplyBundle(unittest.TestCase):
             config.boot_root = root / "repo"
             config.vben_root = root / "fan-base-vben"
             logical = "fan-base-vben/src/views/demo/smoke/index.vue"
-            target = map_frontend_path(logical, 40, config)
+            target = map_frontend_path(logical, 20, config)
             target.parent.mkdir(parents=True)
             target.write_text("defineOptions({ name: 'SmokeOrder' })\n", encoding="utf-8")
             workdir = root / "bundle"
@@ -642,7 +707,7 @@ class TestApplyBundle(unittest.TestCase):
             manifest = {
                 "moduleName": "demo",
                 "className": "SmokeSingle",
-                "frontType": 40,
+                "frontType": 20,
                 "files": [{"kind": "frontend", "path": logical}],
             }
             copied = copy_sources(
@@ -2060,7 +2125,8 @@ export function useGridColumns() {
             config = make_config()
             config.vben_root = vben
             config.frontend_format_command = str(script)
-            manifest = {"files": [{"kind": "frontend", "path": logical}]}
+            manifest = {"frontType": 20,
+                        "files": [{"kind": "frontend", "path": logical}]}
             workspace = root / "ws"
             workspace.mkdir()
             apply_bundle.format_unpacked_frontend(config, workdir, manifest)

@@ -353,17 +353,25 @@ def is_frontend_crud_index(logical: str) -> bool:
     return bool(_FRONTEND_CRUD_INDEX.search(logical.replace("\\", "/")))
 
 
+def zip_front_type(manifest: dict) -> int | None:
+    value = manifest.get("frontType")
+    return value if isinstance(value, int) else None
+
+
 def check_frontend_index_owners(manifest: dict, workdir: Path,
                                 config: ProjectConfig) -> None:
     """目标 index 已属于另一个 className 时停写，避免同 businessName 互盖。"""
     class_name = manifest.get("className")
     if not class_name:
         return
-    front_type = manifest.get("frontType", config.front_type)
+    front_type = zip_front_type(manifest)
     for item in manifest["files"]:
         if item.get("kind") != "frontend":
             continue
         logical = item["path"]
+        if front_type != 20:
+            print(f"skip non-vue3 frontend: {logical}")
+            continue
         if not is_frontend_crud_index(logical):
             continue
         target = map_frontend_path(logical, front_type, config)
@@ -602,7 +610,10 @@ def copy_sources(manifest: dict, workdir: Path, config: ProjectConfig,
         if kind == "backend":
             target = map_backend_path(logical, config)
         elif kind == "frontend":
-            target = map_frontend_path(logical, manifest.get("frontType", config.front_type), config)
+            if zip_front_type(manifest) != 20:
+                print(f"skip non-vue3 frontend: {logical}")
+                continue
+            target = map_frontend_path(logical, 20, config)
         else:
             continue
         source_path = workdir / logical
