@@ -54,7 +54,7 @@ Ant Design 6 项目出现间距混乱、迁移或 PR 审计时使用。也可在
 
 #### 核心能力
 
-先按 prompts.md 写注释、字典、查询、查询方式、显示类型、允许空、列表、插入、编辑、列宽、菜单、排序十二份结论，把菜单、字典与列宽类别写入 .tmp 结论文件后只调用一次 codegen_update；串行使用 codegen_list/detail/import/update/sync/preview/create_table/bundle 等 14 个工具；本地 apply_bundle 按基线、当前文件、新结果三方合并，写字典与枚举、菜单名与按钮名，并按 frontendDictFlavor 把字典常量写进 vben 的 packages/constants/src/dict-enum.ts 模块分组或 vue3 的 src/utils/dict.ts 的 DICT_TYPE 枚举，再做 {@link}、DictFormat 与列对齐后处理（vue3 列表按列宽类别写 header-align="center" 与 align，编号/状态/时间居中、文本左对齐，无 prop 列不动）；字典 creates[].values[].value 允许空串，label 与 constant 仍必填，含空串的字典走 String 枚举；跨模块只读白名单 dictBindWhitelist（每项必须 referenceOnly: true）只放行 bind，不要求 enums 对照表，只写本模块 DictTypeConstants、不写对方 {@link}；落盘前对解压副本跑 frontendFormatCommand（默认 pnpm exec prettier --write）；若命令尚无 --config/-c 且 frontendPrettierConfig（默认 prettier.config.js）在 vbenRoot 存在则追加其绝对路径，空串表示不追加；需要 vbenRoot/node_modules，缺失或失败只告警并带上命令与退出码，--dry-run 也执行，基线保存格式化后文本；目标 views/.../index.vue 或 api/.../index.ts 已属另一个 className 时整次落盘停止（退出码 3），确认覆盖才加 --force；新模块用 register_module.py 把号段登记进 SQL README 与 ServiceErrorCodeRange。
+先按 prompts.md 写注释、字典、查询、查询方式、显示类型、允许空、列表、插入、编辑、列宽、菜单、排序十二份结论，把菜单、字典与列宽类别写入 .tmp 结论文件后只调用一次 codegen_update；串行使用 codegen_list/detail/import/update/sync/preview/create_table/bundle 等 14 个工具；本地 apply_bundle 按基线、当前文件、新结果三方合并，写字典与枚举、菜单名与按钮名，并按 frontendDictFlavor 把字典常量写进 vben 的 packages/constants/src/dict-enum.ts 模块分组或 vue3 的 src/utils/dict.ts 的 DICT_TYPE 枚举，再做 {@link}、DictFormat 与列对齐后处理（vue3 列表按列宽类别写 header-align="center" 与 align，编号/状态/时间居中、文本左对齐，无 prop 列不动）；字典 creates[].values[].value 允许空串，label 与 constant 仍必填，含空串的字典走 String 枚举；跨模块只读白名单 dictBindWhitelist（每项必须 referenceOnly: true）只放行 bind，不要求 enums 对照表，只写本模块 DictTypeConstants、不写对方 {@link}；落盘前对解压副本跑 frontendFormatCommand（默认 pnpm exec prettier --write），需要 vbenRoot/node_modules，缺失或失败只告警跳过，--dry-run 也执行，基线保存格式化后文本；目标 views/.../index.vue 或 api/.../index.ts 已属另一个 className 时整次落盘停止（退出码 3），确认覆盖才加 --force；新模块用 register_module.py 把号段登记进 SQL README 与 ServiceErrorCodeRange。落盘前格式化命令若未自带 --config/-c，且 vbenRoot 下 frontendPrettierConfig（默认 prettier.config.js）存在，则追加其绝对路径；缺失仅告警、命令失败时 warning 带命令与退出码；写 vben dict-enum 分组条目不再加尾逗号。
 
 #### 适用场景
 
@@ -62,7 +62,7 @@ Ant Design 6 项目出现间距混乱、迁移或 PR 审计时使用。也可在
 
 #### 主要覆盖内容
 
-十二份结论与 prompts.md 列宽定稿、字典 bind/create/none 决策与 .tmp 结论文件、单表与树表/主子表判定、三字段切段核对、register_module 的号段与错误码登记（默认 dry-run、输出 diff）、字段判断停止与常见失败、14 个远程工具、apply_bundle 三方合并与基线状态、前端 index 归属 className 冲突检测、字典与枚举 SQL 及 enums 映射、菜单图标与按钮名、错误码合并与构建报告、两种前端字典形态（vben dict-enum.ts 分组与 vue3 DICT_TYPE 枚举，含末位成员补逗号、保留行内注释、重复键跳过、缺枚举报错）、空串字典值与 String 枚举、dictBindWhitelist 只读绑定与 enums 豁免、vue3 列宽类别对齐、落盘前 frontendFormatCommand 格式化、frontendPrettierConfig 自动补 --config 及其跳过条件。
+十二份结论与 prompts.md 列宽定稿、字典 bind/create/none 决策与 .tmp 结论文件、单表与树表/主子表判定、三字段切段核对、register_module 的号段与错误码登记（默认 dry-run、输出 diff）、字段判断停止与常见失败、14 个远程工具、apply_bundle 三方合并与基线状态、前端 index 归属 className 冲突检测、字典与枚举 SQL 及 enums 映射、菜单图标与按钮名、错误码合并与构建报告、两种前端字典形态（vben dict-enum.ts 分组与 vue3 DICT_TYPE 枚举，含末位成员补逗号、保留行内注释、重复键跳过、缺枚举报错）、空串字典值与 String 枚举、dictBindWhitelist 只读绑定与 enums 豁免、vue3 列宽类别对齐、落盘前 frontendFormatCommand 格式化及其跳过条件。frontendFormatCommand/frontendPrettierConfig 的追加、缺失与失败分支单测，vue3 字典枚举键尾逗号回归。
 
 #### 注意事项
 
@@ -314,7 +314,7 @@ init 完成后逐模块迁移页面/数据时使用。也可在用户明确点�
 
 #### 核心能力
 
-首步四项确认与硬前置后按阶段推进：preflight.sh 预检 tip/version、preview-merge.sh 预演、backup 后 merge --no-commit 合入并按 MCP 保留优先解冲突、双改复核、中间门通过后提交 1（merge(mcp)）再可选提交 2 做 codegen 白名单合成、总门禁与 record-release.sh 回填台账，授权后才按 lease 推送；附带 keep/codegen/gates/pitfalls 参考与夹具回归。
+首步四项确认与硬前置后按阶段推进：preflight.sh 预检 tip/version、preview-merge.sh 预演、backup 后 merge --no-commit 合入并按 MCP 保留优先解冲突、双改复核、中间门通过后提交 1（merge(mcp)）再可选提交 2 做 codegen 白名单合成、总门禁与 record-release.sh 回填台账，授权后才按 lease 推送；附带 keep/codegen/gates/pitfalls 参考与夹具回归。codegen 不变量扩到 I-11…I-14（DO 导入去重标志、api list 过滤与空值后缀、表单 datetime），门禁新增 1c golden-preview GR1 与 9 golden-e2e GG1，并要求 git、rg、jq 在 PATH 上。
 
 #### 适用场景
 
@@ -322,11 +322,11 @@ init 完成后逐模块迁移页面/数据时使用。也可在用户明确点�
 
 #### 主要覆盖内容
 
-四项确认与 preflight 硬前置、九个阶段停止条件、冲突判定优先级（MCP 保留 > master 逻辑依赖 > 文案可弃）、双提交形态与 first-parent 计数、codegen 白名单合成可跳过记台账、总门禁与回滚摘要、pitfalls 自更新与 install.sh 双副本同步、fixture-checks/fixture-gates。
+四项确认与 preflight 硬前置、九个阶段停止条件、冲突判定优先级（MCP 保留 > master 逻辑依赖 > 文案可弃）、双提交形态与 first-parent 计数、codegen 白名单合成可跳过记台账、总门禁与回滚摘要、pitfalls 自更新与 install.sh 双副本同步、fixture-checks/fixture-gates。I-11/I-11b/I-12/I-13/I-14 五项文件计数与阈值、门禁 1b/1c/9 的判读口径、负例夹具断言失败点必须是 I-01 而不是缺键或缺工具。
 
 #### 注意事项
 
-缺确认或硬前置不符绝不开始；默认只本地提交，推送须授权且 lease 与 left-right 计数为 0 0。framework 语义取舍先拿 RED-FW-01。技能只装在 ~/.cursor/skills 与 ~/.agents/skills，不放工作区 docs/skills/；改 SKILL/pitfalls 后重跑夹具并 install.sh。台账由 record-release.sh 生成，不手写主流程。
+缺确认或硬前置不符绝不开始；默认只本地提交，推送须授权且 lease 与 left-right 计数为 0 0。framework 语义取舍先拿 RED-FW-01。技能只装在 ~/.cursor/skills 与 ~/.agents/skills，不放工作区 docs/skills/；改 SKILL/pitfalls 后重跑夹具并 install.sh。台账由 record-release.sh 生成，不手写主流程。缺确认或硬前置不符绝不开始；本机默认无 rg，先装 ripgrep 或加进 PATH，否则不变量与夹具直接 FAIL；升级技能不进 git，~/.agents/skills 为 SSOT，改完需同步 ~/.cursor/skills 同名路径并 diff 确认，~/.codex/skills 副本也要跟上。
 
 ### `f-yudao-upstream-upgrade`
 

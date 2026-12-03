@@ -56,3 +56,19 @@
 ## vue `ts:check` 缺 auto-imports
 
 `src/types/auto-imports.d.ts` / `auto-components.d.ts` 由 Vite serve 生成、通常不入库。干净 worktree 先有这两份（本机曾 `pnpm dev` 或从可复现环境拷入）再跑 `pnpm ts:check`。
+
+## codegen 技能只改内容库
+
+`f-base-codegen-mcp` 的改动先落在 `fan-skills` 内容库，再用 `f-skills-catalog` 的 `sync.py` 渲染到 `~/.agents`、`~/.cursor`。直接改安装目录会被下一次 sync 覆盖，也不进内容库的 git。
+
+## 本技能两份安装目录都要改
+
+升级技能不在 git 里：`~/.agents/skills/f-yudao-mcp-upgrade` 是 SSOT，改完逐份 `cp` 到 `~/.cursor/skills/f-yudao-mcp-upgrade` 的同名路径，并用 `diff -q` 确认字节一致。只改一份，另一份运行的就是旧门禁。
+
+## grep 只数文件
+
+`need_count` 数的是 `rg -l` / `git grep -l` 命中的文件数，不证明同一文件里的每个分支都改了。I-11…I-14 与前面的计数项一样，新增或删除分支必须人工复核；非零计数会骗过「存在性」检查。
+
+## 技能树不写套件目录名
+
+技能树（含 `codegen.md`、`gates.md`）不写工作区项目专有套件目录名，统一写「工作区套件」。`tests/fixture-checks.sh` 会扫该禁词，写进去夹具直接 FAIL。

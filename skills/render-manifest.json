@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "generatedAt": "2026-12-03T05:46:19Z",
+  "generatedAt": "2026-12-03T12:12:31Z",
   "skills": {
     "agent-browser": {
       "contentHash": "ecc7641aea05f85ca3b11e7759d32aaf52fe05946ab4b63739c7bf78a41237a2",
@@ -99,7 +99,7 @@
       "copyCount": 2
     },
     "f-yudao-mcp-upgrade": {
-      "contentHash": "56269c243efa9a1ebb9cd0ae72ce14c00e1f2144ab8fb70aed407251ed1f5181",
+      "contentHash": "7a42117a8c1c991395e2f1d9b79314564dd0d7d3c9dc82f21c14b20ef0fd3aef",
       "copyCount": 1
     },
     "f-yudao-upstream-upgrade": {

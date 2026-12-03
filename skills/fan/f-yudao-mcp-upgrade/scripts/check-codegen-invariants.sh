@@ -82,6 +82,21 @@ need_count "I-09 cn.idev.excel vm files" \
 need_count "I-09 fesod annotation vm files" \
   fesodAnnotationTemplates 'org\.apache\.fesod\.sheet\.annotation' \
   'yudao-module-infra/src/main/resources/codegen'
+need_count "I-11 DO import dedupe" \
+  doImportDedupeTemplates 'importLocalDateTime' \
+  'yudao-module-infra/src/main/resources/codegen/java/dal'
+need_count "I-11b DO BigDecimal import dedupe" \
+  doImportBigDecimalTemplates 'importBigDecimal' \
+  'yudao-module-infra/src/main/resources/codegen/java/dal'
+need_count "I-12 vue3 api list result filter" \
+  apiListResultFilterTemplates 'listOperationResult' \
+  'yudao-module-infra/src/main/resources/codegen/vue3/api'
+need_count "I-13 vue3 api nullable suffix" \
+  apiNullableOptionalTemplates 'nullSuffix' \
+  'yudao-module-infra/src/main/resources/codegen/vue3/api'
+need_count "I-14 vue3 datetime form" \
+  datetimeFormTemplates 'type="datetime"' \
+  'yudao-module-infra/src/main/resources/codegen/vue3/views'
 
 while IFS= read -r p; do
   [[ -z "$p" || "$p" == null ]] && continue

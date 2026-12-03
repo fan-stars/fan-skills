@@ -2,6 +2,7 @@
 set -euo pipefail
 SKILL_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 fail=0
+command -v rg >/dev/null || { echo "FAIL rg missing from PATH"; exit 1; }
 need() { [[ -f "$1" ]] || { echo "FAIL missing $1"; fail=1; }; }
 need "$SKILL_ROOT/SKILL.md"
 need "$SKILL_ROOT/scripts/preflight.sh"
@@ -40,16 +41,31 @@ cat > "$FIX/.fan-skills/f-yudao-mcp-upgrade/manifest.json" << 'JSON'
       "keySequenceGuardTemplates": 2,
       "colWidthTemplates": 3,
       "cnIdevExcelTemplates": 0,
-      "fesodAnnotationTemplates": 3
+      "fesodAnnotationTemplates": 3,
+      "doImportDedupeTemplates": 0,
+      "doImportBigDecimalTemplates": 0,
+      "apiListResultFilterTemplates": 0,
+      "apiNullableOptionalTemplates": 0,
+      "datetimeFormTemplates": 0
     }
   }
 }
 JSON
 printf '%s\n' 'package ${table.businessName};' > "$FIX/yudao-boot-mini/yudao-module-infra/src/main/resources/codegen/java/dal/do.vm"
-if bash "$SKILL_ROOT/scripts/check-codegen-invariants.sh" --workspace "$FIX"; then
+out=$(bash "$SKILL_ROOT/scripts/check-codegen-invariants.sh" --workspace "$FIX" 2>&1) && {
   echo "FAIL negative fixture was accepted"
   fail=1
+}
+if [[ "$out" == *"FAIL I-01"* ]]; then
+  echo "PASS negative fixture rejected by I-01"
 else
-  echo "PASS negative fixture rejected"
+  echo "FAIL negative fixture did not fail on I-01"
+  fail=1
+fi
+if [[ "$out" == *"ERROR:"* ]]; then
+  echo "FAIL negative fixture failed on a missing key or tool, not on an assertion"
+  fail=1
+else
+  echo "PASS negative fixture failed on assertions"
 fi
 exit "$fail"

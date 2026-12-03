@@ -17,15 +17,31 @@
 - boot：保留 `codegen.mcpOnly` 六文件；纳入上游-only（如 `CodegenHelper`）时记台账
 - 子表 DO / Mapper 的包名和落盘目录跟主表：package 用 `${table.moduleName}` 与 `${table.businessNamePackage}`，目录占位符用 `${table.businessName}`（引擎 `normalizeToPath`）。类名仍用 `${subTable.className}`
 
-## 不变量（I-01…I-10）
+## 不变量（I-01…I-14）
 
-完整定义见 `docs/superpowers/specs/2026-12-01-mcp-codegen-resync-design.md` §5.1。2026-12-02 起 I-10 的终态改为「子表跟随主表包和目录」，不再把子表业务名当作另一侧。机器检查：
+完整定义见 `docs/superpowers/specs/2026-12-01-mcp-codegen-resync-design.md` §5.1（只覆盖 I-01…I-10）。2026-12-02 起 I-10 的终态改为「子表跟随主表包和目录」，不再把子表业务名当作另一侧。机器检查：
 
 ```bash
 scripts/check-codegen-invariants.sh --workspace "$PWD"
 ```
 
 阈值在 manifest 的 `codegen.invariants`，脚本不写死。
+
+I-11…I-14 不在 §5.1 里，终态以本节为准：
+
+| 号 | 终态 | 文件数 |
+|---|---|---|
+| I-11 | `codegen/java/dal/do.vm`、`do_sub.vm` 各带 `importLocalDateTime` 去重标志 | 2 |
+| I-11b | `codegen/java/dal/do.vm`、`do_sub.vm` 各带 `importBigDecimal` 去重标志（与 I-11 分开计数：任一类型单独回退都要报红） | 2 |
+| I-12 | `codegen/vue3/api/api.ts.vm` 带 `listOperationResult` | 1 |
+| I-13 | `codegen/vue3/api/api.ts.vm` 带 `nullSuffix` | 1 |
+| I-14 | `codegen/vue3/views/form.vue.vm`、`components/form_sub_normal.vue.vm`、`components/form_sub_erp.vue.vm` 带 `type="datetime"` | 3 |
+
+这五项只数 `rg -l` 命中的文件，不能证明 `api.ts.vm` 的两段 interface 块都改了；模板里的 `## 两段 interface 的字段逻辑必须同步修改` 是唯一守卫。I-11 与 I-11b 必须分开计数：合成一条 `import(BigDecimal|LocalDateTime)` 时，任一类型单独回退仍会被另一类型命中，检查等于失效。
+
+**分支依赖：** I-11…I-14 只在带 Task 7–10 的修复分支上变绿。`release/mcp/master` 在合并前合法报全 0，门禁 1b 在修复分支上跑。
+
+**前置条件：** `git`、`rg`、`jq` 必须在 PATH 上。本机默认没有 `rg`；先装 ripgrep，或把 ripgrep 二进制加进 PATH 再跑。
 
 **判读规则（重要）：** 正确终态才 PASSED。`1a4e141ac1`（未吸收上游，且子表目录仍跟子表业务名）与 `b17f6389cb`（丢 MCP 契约）都应是 FAILED，但失败项不同。只跑一个 ref 看不出「取了哪一侧」，必须两个都跑。
 

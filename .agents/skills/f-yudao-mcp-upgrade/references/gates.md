@@ -4,10 +4,13 @@
 
 命令在工作区根执行；`scripts/...` 相对已安装技能目录（`~/.cursor/skills/f-yudao-mcp-upgrade/scripts/` 或 `~/.agents/...`）。
 
+前置条件：`git`、`rg`、`jq` 必须在 PATH 上。本机默认没有 `rg`；先装 ripgrep，或把 ripgrep 二进制加进 PATH 再跑 1b 与夹具。
+
 | 序 | 门 | 命令 / 动作 | 通过 |
 |---|---|---|---|
 | 1 | keep | `scripts/check-keep.sh --workspace "$PWD"` | `CHECK-KEEP PASSED` |
 | 1b | codegen-invariants | `scripts/check-codegen-invariants.sh --workspace "$PWD"` | `CODEGEN-INVARIANTS PASSED` |
+| 1c | golden-preview | 工作区套件 `--tier fast --only GR1` | 报告里 GR1 PASS |
 | 2 | compile | `mvn -T1C -B -DskipTests -pl yudao-server -am compile`（在 `yudao-boot-mini`） | `BUILD SUCCESS` |
 | 3 | install | `corepack pnpm install --frozen-lockfile`（在 `yudao-ui-admin-vue3`） | exit 0；失败不改 lock |
 | 4 | ts | `corepack pnpm ts:check` | exit 0 |
@@ -15,6 +18,9 @@
 | 6 | runtime | 工作区 runtime 脚本起服；端口一律环境变量可配 | 进程监听 |
 | 7 | API | `scripts/smoke-api.sh` | `SMOKE PASSED` |
 | 8 | UI | `python3 scripts/ui-smoke.py` | `UI RESULT: PASS` |
+| 9 | golden-e2e | 工作区套件 `--tier e2e --only GG1` | 报告里 GG1 PASS |
+
+1b 在带 Task 7–10 的修复分支上跑：`release/mcp/master` 合并前，I-11…I-14 合法报 0。
 
 ## API 契约（最小）
 
