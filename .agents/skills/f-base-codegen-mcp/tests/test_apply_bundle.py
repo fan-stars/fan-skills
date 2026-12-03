@@ -6,6 +6,7 @@ import unittest
 from contextlib import redirect_stdout
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
@@ -2216,6 +2217,48 @@ export function useGridColumns() {
             with self.assertRaises(ConfigError):
                 apply_sql(config, {"moduleName": "demo", "businessName": "sql"},
                           workdir, [ddl], False)
+
+    def test_db_only_parent_keeps_menu_idempotent(self) -> None:
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            rules = root / "README.md"
+            rules.write_text(
+                "<!-- sql-id-segments:start -->\n```json\n"
+                '{"modules":{"demo":4001},"nextModuleBase":5001,'
+                '"autoIncrement":{"default":10001,"shared":{"system_menu":100001}}}\n'
+                "```\n<!-- sql-id-segments:end -->\n"
+                "| demo | [4001, 5001) | 4001 | 4001 | 4001 | 4001 |\n",
+                encoding="utf-8")
+            config = make_config()
+            config.sql_rules_path = rules
+            config.sql_dir = root / "sql"
+            config.sql_dir.mkdir()
+            workdir = root / "bundle"
+            workdir.mkdir()
+            (workdir / "menu.plan.json").write_text(
+                '{"parent":{"name":"演示中心","path":"/demo","icon":"ep:menu"},'
+                '"menu":{"name":"SQL探针","path":"sql-probe","component":"demo/sql/index",'
+                '"componentName":"SqlProbe","type":2,"sort":0,"icon":"ep:document"},'
+                '"buttons":[{"name":"SQL探针查询","permission":"demo:sql-probe:query","type":3,"sort":1}]}',
+                encoding="utf-8")
+            ddl = root / "t.sql"
+            ddl.write_text("CREATE TABLE `demo_sql_probe` (`id` bigint NOT NULL AUTO_INCREMENT);",
+                           encoding="utf-8")
+            with mock.patch.object(apply_bundle, "query_menu_id", return_value=4001), \
+                    mock.patch.object(apply_bundle, "query_menu_max_in_segment",
+                                      return_value=None), \
+                    mock.patch.object(apply_bundle, "query_menu_max", return_value=None):
+                first = apply_sql(config, {"moduleName": "demo", "businessName": "sql"},
+                                  workdir, [ddl], False, db_name="demo")
+                self.assertIsNotNone(first)
+                baseline = (config.sql_dir / "fan-module-demo.sql").read_text(encoding="utf-8")
+                second = apply_sql(config, {"moduleName": "demo", "businessName": "sql"},
+                                   workdir, [ddl], False, db_name="demo")
+                after = (config.sql_dir / "fan-module-demo.sql").read_text(encoding="utf-8")
+            self.assertIsNone(second)
+            self.assertEqual(after, baseline)
+            self.assertEqual(after.count("'SQL探针查询'"), 1)
+            self.assertEqual(len(list((config.sql_dir / "upgrade").glob("*.sql"))), 1)
 
 
 if __name__ == "__main__":

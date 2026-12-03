@@ -1258,6 +1258,10 @@ def apply_sql(config: ProjectConfig, manifest: dict, workdir: Path,
                 raise ConfigError(
                     f"同父级已有菜单「{menu_name}」但 path 不同: {menu_path}")
             skip_menu = any(row[2] == menu_path for row in children)
+        elif find_menu_id(all_sql, menu_plan["menu"]["path"], menu_plan["menu"]["name"],
+                          config.menu_table) is not None:
+            # 父菜单只在数据库时取不到直接子菜单，回退到 path+name 判重
+            skip_menu = True
         if not skip_menu:
             if config.sql_rules_path:
                 rules = load_rules(config.sql_rules_path)
