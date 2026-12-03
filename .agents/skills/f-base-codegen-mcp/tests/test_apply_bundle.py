@@ -2369,6 +2369,20 @@ export function useGridColumns() {
             self.assertEqual(after.count("'SQL探针查询'"), 1)
             self.assertEqual(len(list((config.sql_dir / "upgrade").glob("*.sql"))), 1)
 
+    def test_mcp_sources_use_vue3_menu_and_front_type(self) -> None:
+        root_value = os.environ.get("MCP_WS")
+        if not root_value:
+            self.skipTest("set MCP_WS to the MCP workspace root")
+        root = Path(root_value)
+        builder = (root / "yudao-boot-mini/yudao-module-infra/src/main/java/cn/iocoder/yudao/"
+                   "module/infra/service/codegen/inner/CodegenMenuPlanBuilder.java").read_text(encoding="utf-8")
+        yaml = (root / "yudao-boot-mini/yudao-server/src/main/resources/application.yaml").read_text(encoding="utf-8")
+        self.assertIn("menu.setName(comment);", builder)
+        self.assertNotIn('comment + "管理"', builder)
+        self.assertIn("comment + names.get(i)", builder)
+        self.assertIn("front-type: 20", yaml)
+        self.assertNotIn("front-type: 40", yaml)
+
 
 if __name__ == "__main__":
     unittest.main()
