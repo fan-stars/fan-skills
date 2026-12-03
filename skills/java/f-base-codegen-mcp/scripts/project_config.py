@@ -25,9 +25,9 @@ class ProjectConfig:
     sql_module_prefix: str
     menu_table: str
     parent_menu_path: str
-    front_type: int = 40
+    front_type: int = 20
     frontend_dict_file: str = ""
-    frontend_dict_flavor: str = "vben"
+    frontend_dict_flavor: str = "vue3"
     menu_start_id: int | None = None
     module_scaffold: dict = field(default_factory=dict)
     enums: dict[str, str] = field(default_factory=dict)
@@ -81,12 +81,12 @@ def load_project_config(workspace: Path) -> ProjectConfig:
         raise ConfigError(f"invalid basePackage: {base_package}")
     rules_value = raw.get("sqlRulesPath")
     sql_rules_path = workspace / rules_value if rules_value else None
-    front_type = raw.get("frontType", 40)
+    front_type = raw.get("frontType", 20)
     flavor = (raw.get("frontendDictFlavor") or "").strip()
     if not flavor:
-        flavor = "vue3" if front_type == 20 else "vben"
-    elif flavor not in ("vben", "vue3"):
-        raise ConfigError(f"invalid frontendDictFlavor: {flavor}")
+        raise ConfigError("frontendDictFlavor 缺失，必须配置为 vue3")
+    if flavor != "vue3":
+        raise ConfigError(f"frontendDictFlavor 必须是 vue3，当前为 {flavor!r}")
     whitelist = raw.get("dictBindWhitelist", {})
     if not isinstance(whitelist, dict):
         raise ConfigError("dictBindWhitelist 必须是对象")
@@ -102,7 +102,7 @@ def load_project_config(workspace: Path) -> ProjectConfig:
         boot_root=boot_root,
         vben_root=vben_root,
         frontend_path_prefix=_required(raw, "frontendPathPrefix"),
-        frontend_app_root=raw.get("frontendAppRoot", "apps/web-antd/src"),
+        frontend_app_root=raw.get("frontendAppRoot", "src"),
         backend_path_prefix=_required(raw, "backendPathPrefix"),
         sql_dir=workspace / _required(raw, "sqlDir"),
         sql_module_prefix=_required(raw, "sqlModulePrefix"),

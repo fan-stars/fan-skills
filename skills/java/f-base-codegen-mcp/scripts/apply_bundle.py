@@ -132,6 +132,24 @@ def _menu_row_id(row: str) -> int:
     return int(match.group(1))
 
 
+_RECORD_SECTION_ORDER = {"system_dict_type": 0, "system_dict_data": 1, "system_menu": 2}
+
+
+def _record_section_anchor(sql: str, table: str) -> int:
+    """返回新记录段的插入点：排在第一个表名更大的记录段之前，否则在恢复外键前。"""
+    rank = _RECORD_SECTION_ORDER.get(table)
+    if rank is not None:
+        for match in re.finditer(r"^-- Records of (\w+)", sql, re.M):
+            other = _RECORD_SECTION_ORDER.get(match.group(1))
+            if other is not None and other > rank:
+                return _section_start(sql, match.start())
+    for anchor in ("-- 恢复外键检查", "SET FOREIGN_KEY_CHECKS = 1"):
+        found = sql.find(anchor)
+        if found >= 0:
+            return found
+    return len(sql)
+
+
 def _insert_one_menu_row(sql: str, row: str, table: str) -> str:
     row_re = re.compile(r"^INSERT INTO `" + re.escape(table) + r"` .*?VALUES \((\d+),", re.S | re.M)
     existing = [(int(match.group(1)), match.start()) for match in row_re.finditer(sql)]
@@ -143,11 +161,7 @@ def _insert_one_menu_row(sql: str, row: str, table: str) -> str:
             line_end = sql.find("\n", semicolon) if semicolon >= 0 else -1
             position = line_end + 1 if line_end >= 0 else len(sql)
         return sql[:position] + row + "\n" + sql[position:]
-    anchor = sql.find("-- 恢复外键检查")
-    if anchor < 0:
-        anchor = sql.find("SET FOREIGN_KEY_CHECKS = 1")
-    if anchor < 0:
-        anchor = len(sql)
+    anchor = _record_section_anchor(sql, table)
     block = ("-- ----------------------------\n"
              f"-- Records of {table}\n"
              "-- ----------------------------\n"
@@ -339,17 +353,29 @@ def is_frontend_crud_index(logical: str) -> bool:
     return bool(_FRONTEND_CRUD_INDEX.search(logical.replace("\\", "/")))
 
 
+def zip_front_type(manifest: dict) -> int | None:
+    """只接受 int 类型的 frontType；缺省或非 int 返回 None。"""
+    value = manifest.get("frontType")
+    return value if isinstance(value, int) else None
+
+
 def check_frontend_index_owners(manifest: dict, workdir: Path,
                                 config: ProjectConfig) -> None:
-    """目标 index 已属于另一个 className 时停写，避免同 businessName 互盖。"""
+    """目标 index 已属于另一个 className 时停写，避免同 businessName 互盖。
+
+    非 20 清单在此跳过并打印，不检查 owner；owner 检查只在 vue3 清单发生。
+    """
     class_name = manifest.get("className")
     if not class_name:
         return
-    front_type = manifest.get("frontType", config.front_type)
+    front_type = zip_front_type(manifest)
     for item in manifest["files"]:
         if item.get("kind") != "frontend":
             continue
         logical = item["path"]
+        if front_type != 20:
+            print(f"skip non-vue3 frontend: {logical}")
+            continue
         if not is_frontend_crud_index(logical):
             continue
         target = map_frontend_path(logical, front_type, config)
@@ -588,7 +614,10 @@ def copy_sources(manifest: dict, workdir: Path, config: ProjectConfig,
         if kind == "backend":
             target = map_backend_path(logical, config)
         elif kind == "frontend":
-            target = map_frontend_path(logical, manifest.get("frontType", config.front_type), config)
+            if zip_front_type(manifest) != 20:
+                print(f"skip non-vue3 frontend: {logical}")
+                continue
+            target = map_frontend_path(logical, 20, config)
         else:
             continue
         source_path = workdir / logical
@@ -625,10 +654,6 @@ MENU_ICONS = {
     "ep:menu", "ep:message", "ep:message-box", "ep:position", "ep:promotion",
     "ep:set-up", "ep:takeaway-box", "ep:tools", "ep:user",
 }
-BUTTON_LABELS = {
-    "query": "查询", "create": "创建", "update": "更新",
-    "delete": "删除", "export": "导出", "import": "导入",
-}
 ALIGN_BY_CATEGORY = {
     "编号": "center", "状态": "center", "时间": "center",
     "短名称": "left", "中等文本": "left", "长文本": "left",
@@ -659,11 +684,6 @@ def rewrite_menu_plan(plan: dict, decision: dict) -> dict:
         plan["parent"]["icon"] = parent_icon
     plan["menu"]["name"] = menu_name
     plan["menu"]["icon"] = menu_icon
-    for button in plan.get("buttons") or []:
-        operation = str(button.get("permission") or "").rsplit(":", 1)[-1]
-        label = BUTTON_LABELS.get(operation)
-        if label:
-            button["name"] = menu_name + label
     return plan
 
 
@@ -721,18 +741,23 @@ def apply_vue3_column_align(text: str, categories: dict) -> str:
     return _VUE3_COLUMN.sub(replace, text)
 
 
-def find_menu_id(sql: str, path: str, name: str, table: str = "system_menu") -> int | None:
-    """查找菜单编号。绝对 path（以 / 开头）只比 path；相对 path 必须 path 与 name 同时相同。"""
+def find_menu_rows(sql: str, table: str = "system_menu") -> list[tuple[int, str, str, int]]:
+    """解析菜单 INSERT 行，返回 (id, name, path, parent_id)。"""
     pattern = re.compile(
         r"INSERT INTO `" + re.escape(table)
         + r"` .*?VALUES \((\d+), '([^']*)', '([^']*)', (\d+), (\d+), (\d+), '([^']*)'", re.S
     )
-    for match in pattern.finditer(sql):
-        row_name, row_path = match.group(2), match.group(7)
+    return [(int(match.group(1)), match.group(2), match.group(7), int(match.group(6)))
+            for match in pattern.finditer(sql)]
+
+
+def find_menu_id(sql: str, path: str, name: str, table: str = "system_menu") -> int | None:
+    """查找菜单编号。绝对 path（以 / 开头）只比 path；相对 path 必须 path 与 name 同时相同。"""
+    for row_id, row_name, row_path, _parent_id in find_menu_rows(sql, table):
         if path.startswith("/") and row_path == path:
-            return int(match.group(1))
+            return row_id
         if not path.startswith("/") and row_path == path and row_name == name:
-            return int(match.group(1))
+            return row_id
     return None
 
 
@@ -763,13 +788,14 @@ def ensure_parent_menu(sql: str, parent: dict, config: ProjectConfig | None = No
         start_id = next_menu_id(search, table, config.menu_start_id if config else None)
         if db_max is not None:
             start_id = max(start_id, db_max + 1)
+    sort = base // 100 if config and config.sql_rules_path and module else 10
     row = (
         f"INSERT INTO `{table}` (`id`, `name`, `permission`, `type`, `sort`, `parent_id`, "
         "`path`, `icon`, `component`, `component_name`, `status`, `visible`, `keep_alive`, "
         "`always_show`, `creator`, `create_time`, `updater`, `update_time`, `deleted`) VALUES "
-        f"({start_id}, '{_quote(parent['name'])}', '', 1, 10, 0, "
+        f"({start_id}, '{_quote(parent['name'])}', '', 1, {sort}, 0, "
         f"'{_quote(parent['path'])}', '{_quote(parent.get('icon') or 'ep:menu')}', NULL, NULL, 0, "
-        "b'1', b'1', b'1', 'admin', CURRENT_TIMESTAMP, '1', CURRENT_TIMESTAMP, b'0');"
+        "b'1', b'1', b'1', '1', CURRENT_TIMESTAMP, '1', CURRENT_TIMESTAMP, b'0');"
     )
     return insert_menu_rows(sql, [row], table), start_id, row
 
@@ -784,7 +810,7 @@ def render_menu_sql(plan: dict, parent_id: int, start_id: int,
         "`always_show`, `creator`, `create_time`, `updater`, `update_time`, `deleted`) VALUES "
         f"({start_id}, '{_quote(menu['name'])}', '', {menu['type']}, {menu['sort']}, {parent_id}, "
         f"'{_quote(menu['path'])}', '{_quote(menu['icon'] or '')}', '{_quote(menu['component'])}', "
-        f"'{_quote(menu['componentName'])}', 0, b'1', b'1', b'1', 'admin', CURRENT_TIMESTAMP, "
+        f"'{_quote(menu['componentName'])}', 0, b'1', b'1', b'1', '1', CURRENT_TIMESTAMP, "
         "'1', CURRENT_TIMESTAMP, b'0');"
     ]
     for index, button in enumerate(plan["buttons"], start=1):
@@ -793,7 +819,7 @@ def render_menu_sql(plan: dict, parent_id: int, start_id: int,
             "`path`, `icon`, `component`, `component_name`, `status`, `visible`, `keep_alive`, "
             "`always_show`, `creator`, `create_time`, `updater`, `update_time`, `deleted`) VALUES "
             f"({start_id + index}, '{_quote(button['name'])}', '{_quote(button['permission'])}', 3, "
-            f"{button['sort']}, {start_id}, '', '', '', NULL, 0, b'1', b'1', b'1', 'admin', "
+            f"{button['sort']}, {start_id}, '', '', '', NULL, 0, b'1', b'1', b'1', '1', "
             "CURRENT_TIMESTAMP, '1', CURRENT_TIMESTAMP, b'0');"
         )
     return lines
@@ -805,6 +831,17 @@ def upgrade_ddl(ddl: str) -> str:
     idempotent = re.sub(r"(?is)CREATE TABLE(?! IF NOT EXISTS)", "CREATE TABLE IF NOT EXISTS",
                         without_drop)
     return ensure_auto_increment(idempotent)
+
+
+def _upgrade_record_block(table: str, rows: list[str]) -> str:
+    """把同一表的增量行包进一个事务块。"""
+    body = "\n".join(rows)
+    return (
+        "-- ----------------------------\n"
+        f"-- Records of {table}\n"
+        "-- ----------------------------\n"
+        "BEGIN;\n" + body + "\nCOMMIT;"
+    )
 
 
 def parse_dict_values(sql: str, dict_type: str) -> list[tuple[str, str]]:
@@ -923,7 +960,7 @@ def render_dict_sql(creates: list[dict], sql: str, base: int, upper: int) -> lis
     lines: list[str] = []
     for item in creates:
         dict_type = item["dictType"]
-        name = item.get("name") or dict_type
+        name = item["name"]
         lines.append(
             f"INSERT INTO `system_dict_type` (`id`, `name`, `type`, `status`, `remark`, "
             f"`creator`, `create_time`, `updater`, `update_time`, `deleted`, `deleted_time`) "
@@ -1224,35 +1261,51 @@ def apply_sql(config: ProjectConfig, manifest: dict, workdir: Path,
                 sql, parent, config, module, all_sql, db_max)
             # 父菜单可能刚插入，重新聚合内存 SQL，避免菜单重复占用父菜单编号
             all_sql = all_module_sql(config) + "\n" + sql
-        if config.sql_rules_path:
-            rules = load_rules(config.sql_rules_path)
-            base, upper = segment_bounds(rules, module)
-            ids = [int(match.group(1)) for match in re.finditer(
-                r"INSERT INTO `" + re.escape(config.menu_table) + r"` .*?VALUES \((\d+),",
-                all_sql, re.S)]
-            local_start = next_id_in_segment(ids, base, upper)
-            floor = menu_start_id or config.menu_start_id
-            if floor and floor >= upper:
-                raise ValueError(f"menuStartId {floor} 超出模块号段 [{base}, {upper})")
-            if floor:
-                local_start = max(local_start, floor)
-            db_max = query_menu_max_in_segment(db_host, db_user, db_name, docker_container,
-                                               config.menu_table, base, upper) if db_name else None
-            start_id = next_menu_start(local_start, db_max, base, upper)
-            count = 1 + len(menu_plan.get("buttons", []))
-            if start_id + count - 1 >= upper:
-                raise ValueError(f"菜单号段不足: 从 {start_id} 需要 {count} 个，段上界 {upper}")
-        else:
-            local_start = next_menu_id(all_sql, config.menu_table,
-                                       menu_start_id or config.menu_start_id)
-            print("warning: sqlRulesPath 未配置，回退到全局最大编号 + 1")
-            db_max = query_menu_max(db_host, db_user, db_name, docker_container,
-                                    config.menu_table) if db_name else None
-            start_id = max(local_start, (db_max or 0) + 1)
-        menu_sql = render_menu_sql(menu_plan, parent_id, start_id, config.menu_table)
-        if find_menu_id(all_sql, menu_plan["menu"]["path"], menu_plan["menu"]["name"],
-                        config.menu_table) is not None:
-            menu_sql = []
+        skip_menu = False
+        menu_name = menu_plan["menu"]["name"]
+        menu_path = menu_plan["menu"]["path"]
+        children = [(name, path)
+                    for _row_id, name, path, row_parent_id
+                    in find_menu_rows(all_sql, config.menu_table)
+                    if row_parent_id == parent_id]
+        conflict_path = next((path for name, path in children
+                              if name == menu_name and path != menu_path), None)
+        if conflict_path is not None:
+            raise ConfigError(
+                f"同父级已有菜单「{menu_name}」: 已有 path={conflict_path}，"
+                f"本次 path={menu_path}")
+        skip_menu = any(path == menu_path for _name, path in children)
+        if not skip_menu and find_menu_id(all_sql, menu_path, menu_name,
+                                          config.menu_table) is not None:
+            # 父菜单 id 在 DB 与本地漂移时，仍按 path+name 兜底幂等
+            skip_menu = True
+        if not skip_menu:
+            if config.sql_rules_path:
+                rules = load_rules(config.sql_rules_path)
+                base, upper = segment_bounds(rules, module)
+                ids = [row_id for row_id, _name, _path, _parent_id
+                       in find_menu_rows(all_sql, config.menu_table)]
+                local_start = next_id_in_segment(ids, base, upper)
+                floor = menu_start_id or config.menu_start_id
+                if floor and floor >= upper:
+                    raise ValueError(f"menuStartId {floor} 超出模块号段 [{base}, {upper})")
+                if floor:
+                    local_start = max(local_start, floor)
+                db_max = query_menu_max_in_segment(
+                    db_host, db_user, db_name, docker_container,
+                    config.menu_table, base, upper) if db_name else None
+                start_id = next_menu_start(local_start, db_max, base, upper)
+                count = 1 + len(menu_plan.get("buttons", []))
+                if start_id + count - 1 >= upper:
+                    raise ValueError(f"菜单号段不足: 从 {start_id} 需要 {count} 个，段上界 {upper}")
+            else:
+                local_start = next_menu_id(all_sql, config.menu_table,
+                                           menu_start_id or config.menu_start_id)
+                print("warning: sqlRulesPath 未配置，回退到全局最大编号 + 1")
+                db_max = query_menu_max(db_host, db_user, db_name, docker_container,
+                                        config.menu_table) if db_name else None
+                start_id = max(local_start, (db_max or 0) + 1)
+            menu_sql = render_menu_sql(menu_plan, parent_id, start_id, config.menu_table)
     dict_sql: list[str] = []
     if dict_decision is not None:
         dict_plan = json.loads(dict_decision.read_text(encoding="utf-8"))
@@ -1270,15 +1323,17 @@ def apply_sql(config: ProjectConfig, manifest: dict, workdir: Path,
                     print(f"skip dict type {dict_type}")
                 else:
                     fresh.append(item)
+            for item in fresh:
+                _require_dict_create_name(item, item["dictType"])
             if fresh:
                 dict_sql = render_dict_sql(fresh, sql, base, upper)
     if not (new_ddl or menu_sql or dict_sql):
         print("already applied")
         return None
-    if menu_sql:
-        sql = insert_menu_rows(sql, menu_sql, config.menu_table)
     if dict_sql:
         sql = insert_dict_rows(sql, dict_sql)
+    if menu_sql:
+        sql = insert_menu_rows(sql, menu_sql, config.menu_table)
     readme_old = None
     readme_new = None
     if (menu_sql or dict_sql) and config.sql_rules_path:
@@ -1321,11 +1376,16 @@ def apply_sql(config: ProjectConfig, manifest: dict, workdir: Path,
         index += 1
     upgrade.parent.mkdir(parents=True, exist_ok=True)
     menu_statements = ([parent_row] if parent_row else []) + menu_sql
+    dict_type_rows = [row for row in dict_sql if row.startswith("INSERT INTO `system_dict_type`")]
+    dict_data_rows = [row for row in dict_sql if row.startswith("INSERT INTO `system_dict_data`")]
     parts = [upgrade_ddl(block) for block in ddl_blocks] if new_ddl else []
-    if menu_statements:
-        parts.append("\n".join(menu_statements))
-    if dict_sql:
-        parts.append("\n".join(dict_sql))
+    for table, rows in (
+        ("system_dict_type", dict_type_rows),
+        ("system_dict_data", dict_data_rows),
+        (config.menu_table, menu_statements),
+    ):
+        if rows:
+            parts.append(_upgrade_record_block(table, rows))
     upgrade.write_text("\n\n".join(parts).strip(), encoding="utf-8")
     return upgrade
 
@@ -1389,15 +1449,20 @@ def _replace_dict_todos(text: str, dict_type: str, enum_ref: str, constant: str,
 
 
 def ensure_frontend_dict_key(vben_root: Path, module: str, dict_type: str,
-                             config: ProjectConfig | None = None) -> None:
+                             config: ProjectConfig | None = None, *,
+                             comment: str) -> None:
     """在前端字典常量文件里补同名键；已存在则跳过。
 
-    vben 用 packages/constants/src/dict-enum.ts 的模块分组；
-    vue3 用 src/utils/dict.ts 的 DICT_TYPE 枚举。
+    vue3 用 src/utils/dict.ts 的 DICT_TYPE 枚举，注释写字典中文名；
+    下方 vben 分组写入分支保留，但 flavor 非 vue3 已直接停止，不再可达。
     """
-    flavor = config.frontend_dict_flavor if config else "vben"
-    if flavor == "vue3":
-        relative = (config.frontend_dict_file if config else "") or "src/utils/dict.ts"
+    if config is None:
+        raise ConfigError("缺少项目配置，无法确定前端字典 flavor")
+    if config.frontend_dict_flavor != "vue3":
+        raise ConfigError(
+            f"前端字典 flavor 必须是 vue3，当前为 {config.frontend_dict_flavor!r}")
+    if config.frontend_dict_flavor == "vue3":
+        relative = config.frontend_dict_file or "src/utils/dict.ts"
         path = vben_root / relative
         if not path.exists():
             raise ConfigError(f"找不到前端字典常量文件: {path}")
@@ -1425,16 +1490,17 @@ def ensure_frontend_dict_key(vben_root: Path, module: str, dict_type: str,
         if member_indexes:
             last = member_indexes[-1]
             member = member_re.match(lines[last])
-            comment = (member.group(6) or "").strip()
+            existing_comment = (member.group(6) or "").strip()
             lines[last] = (
                 f"{member.group(1)}{member.group(2)}{member.group(3)}"
-                f"'{member.group(4)}'," + (f" {comment}" if comment else ""))
-        lines.append(f"  {constant} = '{dict_type}' // 生成")
+                f"'{member.group(4)}',"
+                + (f" {existing_comment}" if existing_comment else ""))
+        lines.append(f"  {constant} = '{dict_type}' // {comment}")
         path.write_text(text[:match.start(2)] + "\n".join(lines) + text[match.end(2):],
                         encoding="utf-8")
         return
-    relative = (config.frontend_dict_file if config else "") or \
-        "packages/constants/src/dict-enum.ts"
+    # 设计 §4.2：vben 写入分支本轮保留但不再调用。
+    relative = config.frontend_dict_file or "packages/constants/src/dict-enum.ts"
     path = vben_root / relative
     if not path.exists():
         raise ConfigError(f"找不到前端字典常量文件: {path}")
@@ -1493,6 +1559,15 @@ def _dict_prefix_ok(module: str, dict_type: str, action: str,
     return False
 
 
+def _require_dict_create_name(item: dict, dict_type: str) -> str:
+    name = item.get("name")
+    if not isinstance(name, str) or not re.fullmatch(r"[\u4e00-\u9fff]{2,8}", name):
+        raise ConfigError(f"creates[{dict_type}] name 必须是 2–8 个汉字")
+    if name == dict_type:
+        raise ConfigError(f"creates[{dict_type}] name 不能等于 dictType")
+    return name
+
+
 def _validate_dict_decision(config: ProjectConfig, decision: dict,
                             module: str) -> tuple[list[dict], dict[str, dict]]:
     """校验 dict-decision 全文；全部通过后才允许落盘。返回 (columns, creates_by_type)。"""
@@ -1523,6 +1598,7 @@ def _validate_dict_decision(config: ProjectConfig, decision: dict,
         values = item.get("values")
         if not isinstance(values, list) or not values:
             raise ConfigError(f"creates 缺少 values: {dict_type}")
+        _require_dict_create_name(item, dict_type)
         constants: list[str] = []
         for index, entry in enumerate(values):
             if not isinstance(entry, dict):
@@ -1613,7 +1689,8 @@ def apply_dict_decision(config: ProjectConfig, module: str, decision: dict,
                         f"{dict_type.split('_')[0]}.{enum_path.stem}")
             ensure_dict_constant(config, module, dict_type)
             rewrite_java(dict_type, enum_ref)
-            ensure_frontend_dict_key(config.vben_root, module, dict_type, config)
+            ensure_frontend_dict_key(config.vben_root, module, dict_type,
+                                     config, comment=create_item["name"])
 
 
 def maybe_apply_dict_decision(config: ProjectConfig, manifest: dict,

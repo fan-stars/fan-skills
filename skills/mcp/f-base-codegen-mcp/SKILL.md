@@ -1,14 +1,16 @@
 ---
 name: f-base-codegen-mcp
-description: Use when generating boot or vben base CRUD from a database table with f-base-codegen-mcp, or when imported column comments, filters, list columns, forms, or list widths would stay on generator defaults.
+description: Use when generating boot or vue3 base CRUD from a database table with f-base-codegen-mcp, or when imported column comments, filters, list columns, forms, or list widths would stay on generator defaults.
 disable-model-invocation: false
 ---
 
 # 基础类生成（远程 MCP）
 
+vben 已停止维护。vben Velocity 模板保留，但技能后处理不再调用 vben 写入分支；`vbenRoot` 仍是 vue3 工程根的字段名。
+
 ## 适用范围
 
-用于把数据库表生成 boot/vben 基础 CRUD 类，并在导入后按 [prompts.md](prompts.md) 定稿列注释、字典、查询、列表、表单与列宽，避免沿用生成器默认值。只使用远程 MCP 的 **Streamable HTTP `/mcp`** 接口；不启动本地 MCP，不访问 `/sse`，不回退旧 fan-mcp 工具名。
+用于把数据库表生成 boot/vue3 基础 CRUD 类，并在导入后按 [prompts.md](prompts.md) 定稿列注释、字典、查询、列表、表单与列宽，避免沿用生成器默认值。只使用远程 MCP 的 **Streamable HTTP `/mcp`** 接口；不启动本地 MCP，不访问 `/sse`，不回退旧 fan-mcp 工具名。
 
 ## 前置检查（必须先做）
 
@@ -19,7 +21,7 @@ disable-model-invocation: false
 1. 调用 `current_time`，确认 MCP 可达；若返回 discovery/auth 错误，先让用户完成 MCP 客户端认证（如 `mcp_auth`），再重试。
 2. 确认 `codegen_bundle`、`codegen_list`、`codegen_detail`、`codegen_update`、`codegen_capabilities` 可用。
 3. 读取工作区 `scripts/config/f-base-codegen-mcp.json`。
-4. 校验 `basePackage`、`bootRoot`、`vbenRoot`、`sqlDir`。
+4. 校验 `basePackage`、`bootRoot`、`vbenRoot`（vue3 工程根）、`sqlDir`。
 5. 若配置了 `sqlRulesPath`，校验文件存在、`sql-id-segments` JSON 含必需键且可解析。
 
 任一项失败：**停止**，不生成代码、不写 SQL，并提示用户配置 Streamable HTTP MCP：
@@ -69,7 +71,7 @@ codegen_capabilities
 5. 按 [prompts.md](prompts.md) 写十二份结论，顺序固定：注释、字典、查询、查询方式、显示类型、允许空、列表、插入、编辑、列宽、菜单、排序。除菜单外按详情列顺序一列一行。缺一份、漏一列、或出现「其余不要」，不调用 `codegen_update`。
 6. 表类型默认 `templateType=1`。用户这次明确说了树表才用 `2`，明确说了主子表才用 `12`/`15`。有 `parent_id` 或 `*_id` 时仍然是单表。树表和主子表的列规则见 [reference.md](reference.md)。
 7. 名字按 `sqlRulesPath` 指向的 SQL README 切段结果核对 `moduleName`、`businessName`、`className`。人点名要改的字段才覆盖。三字段由这次更新显式写入。核对后必须在对话里写出三个字段的当前值（即使与切段结果相同、即使未覆盖）。
-8. 十二份都写全之后，调用一次 `codegen_update`。参数是 `{"reqVO":{"table":{...},"columns":[...]}}`，`table` 与 `columns` 不要放在顶层。载荷包含详情里的每一列，以及表类型和三个名字。每一列带上排序步的 `ordinalPosition`。每列 `dictType` 只取自 `.tmp/dict-decision.json`（`bind`/`create` 写类型名，`none` 为空），不按列名或语义指定该绑哪个字典。`frontType` 仍用配置值。列表不展示的列把 `colWidth` 显式传 `null`。工具会丢掉 `null` 时停止。主键 `id` 的 `updateOperation` 保持 `true`。菜单结论写入 `.tmp/menu-decision.json`，列宽类别写入 `.tmp/column-categories.json`（键用 Java 属性名如 `createTime`，值是「编号 / 状态 / 时间 / 短名称 / 中等文本 / 长文本」）。字典结论写入 `.tmp/dict-decision.json`（不提交），形状见下。`table.parentMenuId` 固定传 `0`。它只用来通过远端 `CodegenTableSaveReqVO` 的非空校验。`menu.plan.json` 和 bundle 都不读它。不把本地菜单 id 写进这次 update。`codegen_preview` 里的 `parent_id=0` 是模板自己的根菜单，不作为落盘依据。
+8. 十二份都写全之后，调用一次 `codegen_update`。参数是 `{"reqVO":{"table":{...},"columns":[...]}}`，`table` 与 `columns` 不要放在顶层。载荷包含详情里的每一列，以及表类型和三个名字。每一列带上排序步的 `ordinalPosition`。每列 `dictType` 只取自 `.tmp/dict-decision.json`（`bind`/`create` 写类型名，`none` 为空），不按列名或语义指定该绑哪个字典。`frontType` 默认 `20`；用户显式要求 `40` 时才用 `40`。列表不展示的列把 `colWidth` 显式传 `null`。工具会丢掉 `null` 时停止。主键 `id` 的 `updateOperation` 保持 `true`。菜单结论写入 `.tmp/menu-decision.json`，列宽类别写入 `.tmp/column-categories.json`（键用 Java 属性名如 `createTime`，值是「编号 / 状态 / 时间 / 短名称 / 中等文本 / 长文本」）。字典结论写入 `.tmp/dict-decision.json`（不提交），形状见下。`table.parentMenuId` 固定传 `0`。它只用来通过远端 `CodegenTableSaveReqVO` 的非空校验。`menu.plan.json` 和 bundle 都不读它。不把本地菜单 id 写进这次 update。`codegen_preview` 里的 `parent_id=0` 是模板自己的根菜单，不作为落盘依据。
 9. 需要改表时使用 `codegen_alter_table(tableId, sql)`；只允许 `ADD`、`MODIFY`、`CHANGE` 和单独的表 `RENAME TO`，禁止 `DROP` 子句和多语句。表重命名只更新物理表名和 `codegen.tableName`，不改类名、业务名、菜单和路由。
 10. `codegen_bundle(tableId, basePackage)` 获取 ZIP。
 11. 本地运行：
@@ -93,14 +95,14 @@ python3 ~/.agents/skills/f-base-codegen-mcp/scripts/apply_bundle.py \
 - 列宽是否被生成器默认值冲掉
 - 菜单名和图标是否仍是结论里的值
 - **格式化**：`apply_bundle` 在落盘前对解压副本跑 Prettier，命令取配置 `frontendFormatCommand`（默认 `pnpm exec prettier --write`），需要 `vbenRoot/node_modules`；缺失或命令失败只警告并跳过。`--dry-run` 也会执行，只改解压副本，不写仓库；真正落盘时基线保存的就是格式化后的文本。
-- **Dayjs 导入（模板侧暂不改）**：上游 `vue3_vben5_ele/schema/api/api.ts.vm`（antd 经 `#parse` 共用）总会写出 `import type { Dayjs } from 'dayjs';`。落盘后对本次写入的前端 API 文件做技能后处理——若正文里没有任何类型用到 `Dayjs`（无 `| Dayjs` / `: Dayjs`），删除该 import 行；若新增或编辑列含 `date` / `LocalDate` / `LocalDateTime` 等日期类型则保留。不在模板里写死条件，统一在技能侧收尾。 `frontType=20` 时模板是 `codegen/vue3/api/api.ts.vm`，同样无条件写 `Dayjs` 导入，后处理一致。
+- **Dayjs 导入（模板侧暂不改）**：上游 `codegen/vue3/api/api.ts.vm` 总会写出 `import type { Dayjs } from 'dayjs';`。落盘后对本次写入的 vue3 前端 API 文件做技能后处理——若正文里没有任何类型用到 `Dayjs`（无 `| Dayjs` / `: Dayjs`），删除该 import 行；若新增或编辑列含 `date` / `LocalDate` / `LocalDateTime` 等日期类型则保留。不在模板里写死条件，统一在技能侧收尾。
 
 12. 读本地 SQL：父菜单、字典、DDL。
 13. 基线 SQL + `sql/mysql/upgrade/` 增量 SQL 双写；无模块 SQL 时新建。增量文件名 `{date}-{moduleName}-{businessName}`，`businessName` 中 `/` 换成 `-`；重名时依次追加 `-2`、`-3`…。`parentMenuId` 不写入 `menu.plan.json`。父菜单先在本地 SQL 中按 path/name 查找；没有则新建一级菜单，同一条父菜单 INSERT 同时写入基线与增量。菜单多条 INSERT 之间不留空行。
 14. 补常量/枚举，合并错误码；常量文件已存在就合并，包括空接口；不存在且模块已登记错误码区间就新建。没有数字时首码取 ServiceErrorCodeRange 里该模块的段首。未登记则不写入编号。同名跳过并在标准输出报告名字。手工文件名保持 ErrorCodeConstants_手动操作.java。
-15. 只执行增量 SQL；菜单编号按 `sqlRulesPath` 号段取号，需要时用 `--menu-start-id` / `menuStartId` 抬高（不得越过段上界）；本机无 mysql 时使用 `--docker-container mysql8`，密码通过 `docker exec -e MYSQL_PWD=...` 传入；构建 boot/vben 并报告结果。
+15. 只执行增量 SQL；菜单编号按 `sqlRulesPath` 号段取号，需要时用 `--menu-start-id` / `menuStartId` 抬高（不得越过段上界）；本机无 mysql 时使用 `--docker-container mysql8`，密码通过 `docker exec -e MYSQL_PWD=...` 传入；构建 boot/vue3 并报告结果。
 
-默认管理端是 vue3 时，配置里写 `"frontType": 20`、`"frontendAppRoot": "src"`、`"frontendDictFlavor": "vue3"`、`"frontendDictFile": "src/utils/dict.ts"`；`frontendDictFlavor` 缺省时按 `frontType` 推导（20→vue3，其余 vben）。生成的 `DICT_TYPE` 键会追加到 `src/utils/dict.ts` 的枚举末尾。
+默认管理端是 vue3：配置里写 `"frontType": 20`、`"frontendAppRoot": "src"`、`"frontendDictFlavor": "vue3"`、`"frontendDictFile": "src/utils/dict.ts"`。`frontendDictFlavor` 必填且必须是 `vue3`；vben 已停止维护，`frontendDictFlavor` 不再由 `frontType` 推断。生成的 `DICT_TYPE` 键会追加到 `src/utils/dict.ts` 的枚举末尾。manifest 的 `frontType` 不是 `20` 时不写 ZIP 前端，`dict.ts` 仍更新。
 
 ## 包名与配置
 
@@ -157,6 +159,7 @@ python3 ~/.agents/skills/f-base-codegen-mcp/scripts/apply_bundle.py \
   "creates": [
     {
       "dictType": "demo_flag",
+      "name": "演示标记",
       "values": [
         {"value": "1", "label": "开启", "constant": "OPEN"},
         {"value": "0", "label": "关闭", "constant": "CLOSE"}
@@ -165,6 +168,8 @@ python3 ~/.agents/skills/f-base-codegen-mcp/scripts/apply_bundle.py \
   ]
 }
 ```
+
+`creates[].name` 必填，2–8 个汉字，不能等于 `dictType`，也不要直接拿列注释当 `name`；它写入 `system_dict_type.name`，vue3 `dict.ts` 的注释也用这个中文名。
 
 示例里的 `common_status` / `demo_flag` 只演示 JSON 字段，不是「某列必须绑谁」的规则。只绑定已有字典时 `creates` 为空数组。只读白名单（配置 `dictBindWhitelist` 且 `referenceOnly` 为 true）绑定时只写本模块 `DictTypeConstants` 常量，不写对方模块的枚举 `{@link}`。落盘写字典 INSERT 时，`system_dict_type` 与 `system_dict_data` 的编号各自按模块 SQL 段内最大值加 1，不共用一个最大值。配置 `enums` 对照表把已有字典类型映射到枚举全名（例如 `common_status` → `{basePackage}.framework.common.enums.CommonStatusEnum`）；只写进 Javadoc `{@link}`，不向业务模块 import。
 

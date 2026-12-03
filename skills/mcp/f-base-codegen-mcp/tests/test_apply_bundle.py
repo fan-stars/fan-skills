@@ -1,4 +1,5 @@
 import io
+import json
 import os
 import re
 import sys
@@ -6,6 +7,7 @@ import unittest
 from contextlib import redirect_stdout
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
@@ -39,7 +41,7 @@ from scripts.apply_bundle import (
     apply_column_align,
     find_menu_id,
 )
-from scripts.project_config import ConfigError, ProjectConfig
+from scripts.project_config import ConfigError, ProjectConfig, load_project_config
 
 
 def make_config() -> ProjectConfig:
@@ -55,6 +57,7 @@ def make_config() -> ProjectConfig:
         menu_table="system_menu",
         parent_menu_path="/system",
         sql_prelude=["drop.sql", "module-system.sql"],
+        frontend_dict_flavor="vue3",
     )
 
 
@@ -67,6 +70,75 @@ class TestApplyBundle(unittest.TestCase):
             target,
             Path("/repo/fan-base-vben/apps/web-antd/src/views/system/demo/index.vue"),
         )
+
+    def test_front_type_absent_or_40_skips_zip_frontend_but_writes_backend(self) -> None:
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            config = make_config()
+            config.front_type = 20
+            config.frontend_dict_flavor = "vue3"
+            config.boot_root = root / "boot"
+            config.vben_root = root / "ui"
+            config.backend_path_prefix = ""
+            config.frontend_path_prefix = "yudao-ui-admin-vben/"
+            config.frontend_app_root = "src"
+            workdir = root / "bundle"
+            java = workdir / "yudao-module-demo/Demo.java"
+            vue = workdir / "yudao-ui-admin-vben/src/views/demo/index.vue"
+            java.parent.mkdir(parents=True)
+            vue.parent.mkdir(parents=True)
+            java.write_text("class Demo {}", encoding="utf-8")
+            vue.write_text("<template></template>\n", encoding="utf-8")
+            manifest = {
+                "className": "Demo",
+                "files": [
+                    {"kind": "backend", "path": "yudao-module-demo/Demo.java"},
+                    {"kind": "frontend", "path": "yudao-ui-admin-vben/src/views/demo/index.vue"},
+                ],
+            }
+            backend_target = config.boot_root / "yudao-module-demo/Demo.java"
+            copied = copy_sources(manifest, workdir, config, dry_run=False, workspace=root)
+            self.assertIn(backend_target, [target for _source, target in copied])
+            self.assertTrue(backend_target.is_file())
+            self.assertFalse(any(config.vben_root.rglob("index.vue")))
+            manifest["frontType"] = 40
+            copied = copy_sources(manifest, workdir, config, dry_run=False, workspace=root)
+            self.assertIn(backend_target, [target for _source, target in copied])
+            self.assertFalse(any(config.vben_root.rglob("index.vue")))
+            manifest["frontType"] = "20"
+            copied = copy_sources(manifest, workdir, config, dry_run=False, workspace=root)
+            self.assertIn(backend_target, [target for _source, target in copied])
+            self.assertFalse(any(config.vben_root.rglob("index.vue")))
+            manifest["frontType"] = 20
+            copy_sources(manifest, workdir, config, dry_run=False, workspace=root)
+            self.assertTrue(any(config.vben_root.rglob("index.vue")))
+
+    def test_check_frontend_index_owners_skips_non_vue3_frontend(self) -> None:
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            config = make_config()
+            config.vben_root = root / "fan-base-vben"
+            logical = "fan-base-vben/src/views/demo/smoke/index.vue"
+            target = map_frontend_path(logical, 20, config)
+            target.parent.mkdir(parents=True)
+            target.write_text("defineOptions({ name: 'SmokeOrder' })\n", encoding="utf-8")
+            workdir = root / "bundle"
+            source = workdir / logical
+            source.parent.mkdir(parents=True)
+            source.write_text(
+                "defineOptions({ name: 'SmokeSingle' })\n", encoding="utf-8")
+            output = io.StringIO()
+            with redirect_stdout(output):
+                for front_type in (None, 40, "20"):
+                    manifest = {
+                        "className": "SmokeSingle",
+                        "files": [{"kind": "frontend", "path": logical}],
+                    }
+                    if front_type is not None:
+                        manifest["frontType"] = front_type
+                    check_frontend_index_owners(manifest, workdir, config)
+            self.assertEqual(
+                output.getvalue().count("skip non-vue3 frontend"), 3)
 
     def test_backend_path_keeps_module_under_boot_root(self) -> None:
         target = map_backend_path(
@@ -312,6 +384,57 @@ class TestApplyBundle(unittest.TestCase):
                 workdir, [ddl], False, dict_decision=decision)
             self.assertIsNone(upgrade2)
 
+    def test_dict_sections_precede_menu_and_upgrade_wraps_each_table(self) -> None:
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            rules = root / "README.md"
+            rules.write_text(
+                "<!-- sql-id-segments:start -->\n```json\n"
+                '{"modules":{"demo":4001},"nextModuleBase":5001,'
+                '"autoIncrement":{"default":10001,"shared":{"system_menu":100001}}}\n'
+                "```\n<!-- sql-id-segments:end -->\n"
+                "| demo | [4001, 5001) | 4001 | 4001 | 4001 | 4001 |\n",
+                encoding="utf-8")
+            config = make_config()
+            config.frontend_dict_flavor = "vue3"
+            config.sql_rules_path = rules
+            config.boot_root = root / "repo"
+            config.sql_dir = root / "sql"
+            config.sql_dir.mkdir()
+            config.vben_root = root / "ui"
+            (config.vben_root / "src/utils").mkdir(parents=True)
+            (config.vben_root / "src/utils/dict.ts").write_text(
+                "export enum DICT_TYPE {\n  COMMON_STATUS = 'common_status'\n}\n",
+                encoding="utf-8")
+            workdir = root / "bundle"
+            workdir.mkdir()
+            (workdir / "menu.plan.json").write_text(
+                '{"parent":{"name":"演示中心","path":"/demo","icon":"ep:menu"},'
+                '"menu":{"name":"SQL探针","path":"sql-probe","component":"demo/sql/index",'
+                '"componentName":"SqlProbe","type":2,"sort":0,"icon":"ep:document"},'
+                '"buttons":[]}',
+                encoding="utf-8")
+            decision = root / "dict-decision.json"
+            decision.write_text(
+                '{"columns":[],"creates":[{"dictType":"demo_status","name":"演示状态",'
+                '"values":[{"value":"0","label":"开启","constant":"ENABLE"}]}]}',
+                encoding="utf-8")
+            ddl = root / "demo.sql"
+            ddl.write_text("CREATE TABLE `demo_sql_probe` (`id` bigint NOT NULL AUTO_INCREMENT);",
+                           encoding="utf-8")
+            upgrade = apply_sql(
+                config, {"moduleName": "demo", "businessName": "sql", "className": "SqlProbe"},
+                workdir, [ddl], False, dict_decision=decision)
+            base = (config.sql_dir / "fan-module-demo.sql").read_text(encoding="utf-8")
+            up = upgrade.read_text(encoding="utf-8")
+        self.assertLess(base.find("Records of system_dict_type"), base.find("Records of system_dict_data"))
+        self.assertLess(base.find("Records of system_dict_data"), base.find("Records of system_menu"))
+        self.assertLess(up.find("CREATE TABLE"), up.find("BEGIN;"))
+        self.assertEqual(up.count("BEGIN;"), 3)
+        self.assertEqual(up.count("COMMIT;"), 3)
+        self.assertLess(up.find("system_dict_type"), up.find("system_dict_data"))
+        self.assertLess(up.find("INSERT INTO `system_dict_data`"), up.find("INSERT INTO `system_menu`"))
+
     def test_insert_table_ddl_adds_semicolon(self) -> None:
         sql = "-- Table structure for system_menu\nCREATE TABLE `system_menu` (id bigint);\n"
         updated = insert_table_ddl(sql, "system_demo", "CREATE TABLE `system_demo` (id bigint)")
@@ -505,7 +628,7 @@ class TestApplyBundle(unittest.TestCase):
             config = make_config()
             config.vben_root = root / "fan-base-vben"
             logical = "fan-base-vben/src/views/demo/smoke/index.vue"
-            target = map_frontend_path(logical, 40, config)
+            target = map_frontend_path(logical, 20, config)
             target.parent.mkdir(parents=True)
             target.write_text("defineOptions({ name: 'SmokeOrder' })\n", encoding="utf-8")
             workdir = root / "bundle"
@@ -516,7 +639,7 @@ class TestApplyBundle(unittest.TestCase):
             manifest = {
                 "moduleName": "demo",
                 "className": "SmokeSingle",
-                "frontType": 40,
+                "frontType": 20,
                 "files": [{"kind": "frontend", "path": logical}],
             }
             with self.assertRaises(FileConflict):
@@ -528,7 +651,7 @@ class TestApplyBundle(unittest.TestCase):
             config = make_config()
             config.vben_root = root / "fan-base-vben"
             logical = "fan-base-vben/src/api/demo/smoke/index.ts"
-            target = map_frontend_path(logical, 40, config)
+            target = map_frontend_path(logical, 20, config)
             target.parent.mkdir(parents=True)
             target.write_text("export const SmokeSingleApi = {\n", encoding="utf-8")
             workdir = root / "bundle"
@@ -538,7 +661,7 @@ class TestApplyBundle(unittest.TestCase):
             manifest = {
                 "moduleName": "demo",
                 "className": "SmokeSingle",
-                "frontType": 40,
+                "frontType": 20,
                 "files": [{"kind": "frontend", "path": logical}],
             }
             check_frontend_index_owners(manifest, workdir, config)
@@ -550,7 +673,7 @@ class TestApplyBundle(unittest.TestCase):
             config.boot_root = root / "repo"
             config.vben_root = root / "fan-base-vben"
             logical = "fan-base-vben/src/views/demo/smoke/index.vue"
-            target = map_frontend_path(logical, 40, config)
+            target = map_frontend_path(logical, 20, config)
             target.parent.mkdir(parents=True)
             target.write_text("defineOptions({ name: 'SmokeOrder' })\n", encoding="utf-8")
             workdir = root / "bundle"
@@ -561,7 +684,7 @@ class TestApplyBundle(unittest.TestCase):
             manifest = {
                 "moduleName": "demo",
                 "className": "SmokeSingle",
-                "frontType": 40,
+                "frontType": 20,
                 "files": [{"kind": "frontend", "path": logical}],
             }
             with self.assertRaises(FileConflict):
@@ -577,7 +700,7 @@ class TestApplyBundle(unittest.TestCase):
             config.boot_root = root / "repo"
             config.vben_root = root / "fan-base-vben"
             logical = "fan-base-vben/src/views/demo/smoke/index.vue"
-            target = map_frontend_path(logical, 40, config)
+            target = map_frontend_path(logical, 20, config)
             target.parent.mkdir(parents=True)
             target.write_text("defineOptions({ name: 'SmokeOrder' })\n", encoding="utf-8")
             workdir = root / "bundle"
@@ -588,7 +711,7 @@ class TestApplyBundle(unittest.TestCase):
             manifest = {
                 "moduleName": "demo",
                 "className": "SmokeSingle",
-                "frontType": 40,
+                "frontType": 20,
                 "files": [{"kind": "frontend", "path": logical}],
             }
             copied = copy_sources(
@@ -1107,8 +1230,8 @@ class TestApplyBundle(unittest.TestCase):
                 "sort": 0,
             },
             "buttons": [
-                {"name": "会员用户查询", "permission": "member:user:query", "type": 3, "sort": 1},
-                {"name": "会员用户创建", "permission": "member:user:create", "type": 3, "sort": 2},
+                {"name": "查询", "permission": "member:user:query", "type": 3, "sort": 1},
+                {"name": "创建", "permission": "member:user:create", "type": 3, "sort": 2},
             ],
         }
 
@@ -1128,7 +1251,8 @@ class TestApplyBundle(unittest.TestCase):
         self.assertEqual(plan["menu"]["icon"], "ep:avatar")
         self.assertEqual(plan["menu"]["component"], "member/member/index")
         self.assertEqual(plan["menu"]["componentName"], "MemberUser")
-        self.assertEqual(plan["buttons"][0]["name"], "会员用户查询")
+        self.assertEqual(plan["buttons"][0]["name"], "查询")
+        self.assertEqual(plan["buttons"][1]["name"], "创建")
         self.assertEqual(plan["buttons"][0]["permission"], "member:user:query")
 
     def test_rewrite_menu_plan_keeps_existing_parent(self):
@@ -1340,16 +1464,12 @@ export function useGridColumns() {
             config.boot_root = root
             config.vben_root = root / "fan-base-vben"
             config.base_package = "cn.fanstars"
-            fe = config.vben_root / "packages/constants/src/dict-enum.ts"
+            fe = config.vben_root / "src/utils/dict.ts"
             fe.parent.mkdir(parents=True)
             fe.write_text(
-                "const MEMBER_DICT = {\n"
-                "  MEMBER_POINT_BIZ_TYPE: 'member_point_biz_type',\n"
-                "} as const;\n\n"
-                "const DICT_TYPE = {\n"
-                "  ...MEMBER_DICT,\n"
-                "} as const;\n\n"
-                "export { DICT_TYPE };\n",
+                "export enum DICT_TYPE {\n"
+                "  MEMBER_POINT_BIZ_TYPE = 'member_point_biz_type',\n"
+                "}\n",
                 encoding="utf-8",
             )
             java = (root / "fan-module-demo/src/main/java/cn/fanstars/module/demo"
@@ -1368,6 +1488,7 @@ export function useGridColumns() {
                 "columns": [{"column": "flag", "action": "create", "dictType": "demo_flag"}],
                 "creates": [{
                     "dictType": "demo_flag",
+                    "name": "演示标记",
                     "values": [
                         {"value": "0", "label": "开启", "constant": "ENABLE"},
                         {"value": "1", "label": "关闭", "constant": "DISABLE"},
@@ -1392,9 +1513,8 @@ export function useGridColumns() {
             self.assertIn("@DictFormat(DictTypeConstants.DEMO_FLAG)", java_text)
             self.assertNotIn("TODO", java_text)
             fe_text = fe.read_text(encoding="utf-8")
-            self.assertIn("DEMO_FLAG: 'demo_flag'", fe_text)
-            self.assertIn("const DEMO_DICT", fe_text)
-            self.assertIn("...DEMO_DICT,", fe_text)
+            self.assertIn("  DEMO_FLAG = 'demo_flag' // 演示标记\n", fe_text)
+            self.assertNotIn("// 生成", fe_text)
 
     def test_dict_prefix_rejects_other_modules(self) -> None:
         from scripts.project_config import ConfigError
@@ -1420,6 +1540,7 @@ export function useGridColumns() {
                 "columns": [{"column": "flag", "action": "create", "dictType": "common_flag"}],
                 "creates": [{
                     "dictType": "common_flag",
+                    "name": "公共标记",
                     "values": [{"value": "0", "label": "开", "constant": "ON"}],
                 }],
             }, module="demo")
@@ -1430,6 +1551,7 @@ export function useGridColumns() {
             ],
             "creates": [{
                 "dictType": "demo_flag",
+                "name": "演示标记",
                 "values": [{"value": "0", "label": "开", "constant": "ON"}],
             }],
         }, module="demo")
@@ -1473,6 +1595,7 @@ export function useGridColumns() {
                              "dictType": "system_user_sex"}],
                 "creates": [{
                     "dictType": "system_user_sex",
+                    "name": "用户性别",
                     "values": [{"value": "0", "label": "男", "constant": "MALE"}],
                 }],
             }, module="demo")
@@ -1615,6 +1738,7 @@ export function useGridColumns() {
                 "columns": [{"column": "flag", "action": "create", "dictType": "demo_flag"}],
                 "creates": [{
                     "dictType": "demo_flag",
+                    "name": "演示标记",
                     "values": [
                         {"value": "0", "label": "开启"},
                         {"value": "1", "label": "关闭", "constant": "DISABLE"},
@@ -1766,12 +1890,40 @@ export function useGridColumns() {
             finally:
                 os.chmod(sql_dir, 0o755)
 
+    def test_dict_create_requires_chinese_name(self) -> None:
+        from scripts.project_config import ConfigError
+        config = make_config()
+        with self.assertRaises(ConfigError):
+            apply_bundle._validate_dict_decision(config, {
+                "columns": [],
+                "creates": [{"dictType": "demo_status", "values": [
+                    {"value": "0", "label": "开启", "constant": "ENABLE"}]}],
+            }, "demo")
+        with self.assertRaises(ConfigError):
+            apply_bundle._validate_dict_decision(config, {
+                "columns": [],
+                "creates": [{"dictType": "demo_status", "name": "demo_status", "values": [
+                    {"value": "0", "label": "开启", "constant": "ENABLE"}]}],
+            }, "demo")
+        columns, creates = apply_bundle._validate_dict_decision(config, {
+            "columns": [],
+            "creates": [{"dictType": "demo_status", "name": "演示状态", "values": [
+                {"value": "0", "label": "开启", "constant": "ENABLE"}]}],
+        }, "demo")
+        self.assertEqual(creates["demo_status"]["name"], "演示状态")
+        line = render_dict_sql(
+            [{"dictType": "demo_status", "name": "演示状态", "values": [
+                {"value": "0", "label": "开启", "constant": "ENABLE"}]}],
+            "", 4001, 5001)[0]
+        self.assertIn("'演示状态', 'demo_status'", line)
+
     def test_dict_create_allows_empty_value(self) -> None:
         config = make_config()
         columns, creates = apply_bundle._validate_dict_decision(config, {
             "columns": [{"column": "kind", "action": "create", "dictType": "demo_kind"}],
             "creates": [{
                 "dictType": "demo_kind",
+                "name": "演示种类",
                 "values": [
                     {"value": "", "label": "空", "constant": "EMPTY"},
                     {"value": "1", "label": "甲", "constant": "ONE"},
@@ -1788,6 +1940,7 @@ export function useGridColumns() {
                 "columns": [{"column": "kind", "action": "create", "dictType": "demo_kind"}],
                 "creates": [{
                     "dictType": "demo_kind",
+                    "name": "演示种类",
                     "values": [{"value": "", "label": "", "constant": "EMPTY"}],
                 }],
             }, module="demo")
@@ -1976,7 +2129,8 @@ export function useGridColumns() {
             config = make_config()
             config.vben_root = vben
             config.frontend_format_command = str(script)
-            manifest = {"files": [{"kind": "frontend", "path": logical}]}
+            manifest = {"frontType": 20,
+                        "files": [{"kind": "frontend", "path": logical}]}
             workspace = root / "ws"
             workspace.mkdir()
             apply_bundle.format_unpacked_frontend(config, workdir, manifest)
@@ -1990,6 +2144,230 @@ export function useGridColumns() {
             baseline = workspace / ".tmp/f-base-codegen-base" / logical
             self.assertTrue(baseline.read_text(encoding="utf-8").endswith("\n\n"))
             self.assertEqual(formatted, baseline.read_text(encoding="utf-8"))
+
+    def test_new_parent_sort_is_segment_base_over_100_and_creator_is_user_id(self) -> None:
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            rules = root / "README.md"
+            rules.write_text(
+                "<!-- sql-id-segments:start -->\n```json\n"
+                '{"modules":{"demo":4001},"nextModuleBase":5001,'
+                '"autoIncrement":{"default":10001,"shared":{"system_menu":100001}}}\n'
+                "```\n<!-- sql-id-segments:end -->\n"
+                "| demo | [4001, 5001) | 4001 | 4001 | 4001 | 4001 |\n",
+                encoding="utf-8")
+            config = make_config()
+            config.sql_rules_path = rules
+            config.boot_root = root / "repo"
+            config.sql_dir = root / "sql"
+            config.sql_dir.mkdir()
+            workdir = root / "bundle"
+            workdir.mkdir()
+            (workdir / "menu.plan.json").write_text(
+                '{"parent":{"name":"演示中心","path":"/demo","icon":"ep:menu"},'
+                '"menu":{"name":"SQL探针","path":"sql-probe","component":"demo/sql/index",'
+                '"componentName":"SqlProbe","type":2,"sort":0,"icon":"ep:document"},'
+                '"buttons":[{"name":"SQL探针查询","permission":"demo:sql-probe:query","type":3,"sort":1}]}',
+                encoding="utf-8")
+            ddl = root / "demo.sql"
+            ddl.write_text("CREATE TABLE `demo_sql_probe` (`id` bigint NOT NULL AUTO_INCREMENT);",
+                           encoding="utf-8")
+            upgrade = apply_sql(config, {"moduleName": "demo", "businessName": "sql"},
+                                workdir, [ddl], False)
+            text = upgrade.read_text(encoding="utf-8")
+        self.assertIn("(4001, '演示中心', '', 1, 40, 0,", text)
+        self.assertNotIn("'admin'", text)
+        self.assertEqual(text.count(", '1', CURRENT_TIMESTAMP, '1', CURRENT_TIMESTAMP"), 3)
+
+    def test_parent_sort_stays_10_without_sql_rules(self) -> None:
+        sql = ""
+        parent = {"name": "演示中心", "path": "/demo", "icon": "ep:menu"}
+        config = make_config()
+        config.sql_rules_path = None
+        _updated, _parent_id, row = ensure_parent_menu(sql, parent, config, module="demo")
+        self.assertIn(", 1, 10, 0, '/demo'", row)
+        self.assertIn("'1', CURRENT_TIMESTAMP, '1'", row)
+
+    def test_apply_sql_dry_run_rejects_missing_dict_name(self) -> None:
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            rules = root / "README.md"
+            rules.write_text(
+                "<!-- sql-id-segments:start -->\n```json\n"
+                '{"modules":{"demo":4001},"nextModuleBase":5001,'
+                '"autoIncrement":{"default":10001,"shared":{"system_menu":100001}}}\n'
+                "```\n<!-- sql-id-segments:end -->\n"
+                "| demo | [4001, 5001) | 4001 | 4001 | 4001 | 4001 |\n",
+                encoding="utf-8")
+            config = make_config()
+            config.sql_rules_path = rules
+            config.boot_root = root / "repo"
+            config.sql_dir = root / "sql"
+            config.sql_dir.mkdir()
+            workdir = root / "bundle"
+            workdir.mkdir()
+            decision = root / "dict-decision.json"
+            decision.write_text(
+                '{"columns":[],"creates":[{"dictType":"demo_status","values":'
+                '[{"value":"0","label":"开启","constant":"ENABLE"}]}]}',
+                encoding="utf-8")
+            ddl = root / "demo.sql"
+            ddl.write_text("CREATE TABLE `demo_sql_probe` (`id` bigint NOT NULL AUTO_INCREMENT);",
+                           encoding="utf-8")
+            with self.assertRaises(ConfigError) as caught:
+                apply_sql(config, {"moduleName": "demo", "businessName": "sql"},
+                          workdir, [ddl], True, dict_decision=decision)
+            self.assertIn("name 必须是 2–8 个汉字", str(caught.exception))
+
+    def test_rewrite_menu_plan_keeps_template_button_names(self) -> None:
+        plan = {
+            "parent": {"name": "demo", "path": "/demo", "icon": "ep:menu"},
+            "menu": {"name": "会员管理", "path": "member", "icon": "ep:document",
+                     "component": "demo/member/index", "componentName": "Member"},
+            "buttons": [{"name": "会员查询", "permission": "demo:member:query", "sort": 1}],
+        }
+        decision = {
+            "menuName": "会员用户", "menuIcon": "ep:user", "parentExists": False,
+            "parentName": "演示中心", "parentIcon": "ep:menu",
+        }
+        rewrite_menu_plan(plan, decision)
+        self.assertEqual(plan["menu"]["name"], "会员用户")
+        self.assertEqual(plan["buttons"][0]["name"], "会员查询")
+
+    def test_same_path_skips_menu_and_buttons_different_path_stops(self) -> None:
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            rules = root / "README.md"
+            rules.write_text(
+                "<!-- sql-id-segments:start -->\n```json\n"
+                '{"modules":{"demo":4001},"nextModuleBase":5001,'
+                '"autoIncrement":{"default":10001,"shared":{"system_menu":100001}}}\n'
+                "```\n<!-- sql-id-segments:end -->\n"
+                "| demo | [4001, 5001) | 4001 | 4001 | 4001 | 4001 |\n",
+                encoding="utf-8")
+            config = make_config()
+            config.sql_rules_path = rules
+            config.sql_dir = root / "sql"
+            config.sql_dir.mkdir()
+            existing = (
+                "INSERT INTO `system_menu` (`id`, `name`, `permission`, `type`, `sort`, `parent_id`, "
+                "`path`, `icon`, `component`, `component_name`, `status`, `visible`, `keep_alive`, "
+                "`always_show`, `creator`, `create_time`, `updater`, `update_time`, `deleted`) VALUES "
+                "(4001, '演示中心', '', 1, 40, 0, '/demo', 'ep:menu', NULL, NULL, 0, "
+                "b'1', b'1', b'1', '1', CURRENT_TIMESTAMP, '1', CURRENT_TIMESTAMP, b'0');\n"
+                "INSERT INTO `system_menu` (`id`, `name`, `permission`, `type`, `sort`, `parent_id`, "
+                "`path`, `icon`, `component`, `component_name`, `status`, `visible`, `keep_alive`, "
+                "`always_show`, `creator`, `create_time`, `updater`, `update_time`, `deleted`) VALUES "
+                "(4002, 'SQL探针', '', 2, 0, 4001, 'sql-probe', 'ep:document', 'demo/sql/index', "
+                "'SqlProbe', 0, b'1', b'1', b'1', '1', CURRENT_TIMESTAMP, '1', CURRENT_TIMESTAMP, b'0');\n"
+            )
+            (config.sql_dir / "fan-module-demo.sql").write_text(existing, encoding="utf-8")
+            workdir = root / "bundle"
+            workdir.mkdir()
+            (workdir / "menu.plan.json").write_text(
+                '{"parent":{"name":"演示中心","path":"/demo","icon":"ep:menu"},'
+                '"menu":{"name":"SQL探针","path":"sql-probe","component":"demo/sql/index",'
+                '"componentName":"SqlProbe","type":2,"sort":0,"icon":"ep:document"},'
+                '"buttons":[{"name":"SQL探针查询","permission":"demo:sql-probe:query","type":3,"sort":1}]}',
+                encoding="utf-8")
+            ddl = root / "t.sql"
+            ddl.write_text("CREATE TABLE `demo_sql_probe` (`id` bigint NOT NULL AUTO_INCREMENT);",
+                           encoding="utf-8")
+            upgrade = apply_sql(config, {"moduleName": "demo", "businessName": "sql"},
+                                workdir, [ddl], False)
+            up = upgrade.read_text(encoding="utf-8")
+            self.assertNotIn("SQL探针查询", up)
+            self.assertIn("CREATE TABLE", up)
+            (config.sql_dir / "fan-module-other.sql").write_text(
+                existing + "INSERT INTO `system_menu` (`id`, `name`, `permission`, `type`, `sort`, "
+                "`parent_id`, `path`) VALUES (4008, 'SQL探针', '', 2, 0, 4001, 'other');\n",
+                encoding="utf-8")
+            with self.assertRaises(ConfigError):
+                apply_sql(config, {"moduleName": "demo", "businessName": "sql"},
+                          workdir, [ddl], False)
+
+    def test_db_only_parent_keeps_menu_idempotent(self) -> None:
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            rules = root / "README.md"
+            rules.write_text(
+                "<!-- sql-id-segments:start -->\n```json\n"
+                '{"modules":{"demo":4001},"nextModuleBase":5001,'
+                '"autoIncrement":{"default":10001,"shared":{"system_menu":100001}}}\n'
+                "```\n<!-- sql-id-segments:end -->\n"
+                "| demo | [4001, 5001) | 4001 | 4001 | 4001 | 4001 |\n",
+                encoding="utf-8")
+            config = make_config()
+            config.sql_rules_path = rules
+            config.sql_dir = root / "sql"
+            config.sql_dir.mkdir()
+            workdir = root / "bundle"
+            workdir.mkdir()
+            (workdir / "menu.plan.json").write_text(
+                '{"parent":{"name":"演示中心","path":"/demo","icon":"ep:menu"},'
+                '"menu":{"name":"SQL探针","path":"sql-probe","component":"demo/sql/index",'
+                '"componentName":"SqlProbe","type":2,"sort":0,"icon":"ep:document"},'
+                '"buttons":[{"name":"SQL探针查询","permission":"demo:sql-probe:query","type":3,"sort":1}]}',
+                encoding="utf-8")
+            ddl = root / "t.sql"
+            ddl.write_text("CREATE TABLE `demo_sql_probe` (`id` bigint NOT NULL AUTO_INCREMENT);",
+                           encoding="utf-8")
+            with mock.patch.object(apply_bundle, "query_menu_id", return_value=4001), \
+                    mock.patch.object(apply_bundle, "query_menu_max_in_segment",
+                                      return_value=None), \
+                    mock.patch.object(apply_bundle, "query_menu_max", return_value=None):
+                first = apply_sql(config, {"moduleName": "demo", "businessName": "sql"},
+                                  workdir, [ddl], False, db_name="demo")
+                self.assertIsNotNone(first)
+                baseline = (config.sql_dir / "fan-module-demo.sql").read_text(encoding="utf-8")
+                second = apply_sql(config, {"moduleName": "demo", "businessName": "sql"},
+                                   workdir, [ddl], False, db_name="demo")
+                after = (config.sql_dir / "fan-module-demo.sql").read_text(encoding="utf-8")
+            self.assertIsNone(second)
+            self.assertEqual(after, baseline)
+            self.assertEqual(after.count("'SQL探针查询'"), 1)
+            self.assertEqual(len(list((config.sql_dir / "upgrade").glob("*.sql"))), 1)
+
+    def test_db_parent_then_local_parent_keeps_menu_idempotent(self) -> None:
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            rules = root / "README.md"
+            rules.write_text(
+                "<!-- sql-id-segments:start -->\n```json\n"
+                '{"modules":{"demo":4001},"nextModuleBase":5001,'
+                '"autoIncrement":{"default":10001,"shared":{"system_menu":100001}}}\n'
+                "```\n<!-- sql-id-segments:end -->\n"
+                "| demo | [4001, 5001) | 4001 | 4001 | 4001 | 4001 |\n",
+                encoding="utf-8")
+            config = make_config()
+            config.sql_rules_path = rules
+            config.sql_dir = root / "sql"
+            config.sql_dir.mkdir()
+            workdir = root / "bundle"
+            workdir.mkdir()
+            (workdir / "menu.plan.json").write_text(
+                '{"parent":{"name":"演示中心","path":"/demo","icon":"ep:menu"},'
+                '"menu":{"name":"SQL探针","path":"sql-probe","component":"demo/sql/index",'
+                '"componentName":"SqlProbe","type":2,"sort":0,"icon":"ep:document"},'
+                '"buttons":[{"name":"SQL探针查询","permission":"demo:sql-probe:query","type":3,"sort":1}]}',
+                encoding="utf-8")
+            ddl = root / "t.sql"
+            ddl.write_text("CREATE TABLE `demo_sql_probe` (`id` bigint NOT NULL AUTO_INCREMENT);",
+                           encoding="utf-8")
+            with mock.patch.object(apply_bundle, "query_menu_id", return_value=900), \
+                    mock.patch.object(apply_bundle, "query_menu_max_in_segment",
+                                      return_value=None):
+                first = apply_sql(config, {"moduleName": "demo", "businessName": "sql"},
+                                  workdir, [ddl], False, db_name="demo")
+            self.assertIsNotNone(first)
+            baseline = (config.sql_dir / "fan-module-demo.sql").read_text(encoding="utf-8")
+            second = apply_sql(config, {"moduleName": "demo", "businessName": "sql"},
+                               workdir, [ddl], False)
+            after = (config.sql_dir / "fan-module-demo.sql").read_text(encoding="utf-8")
+            self.assertIsNone(second)
+            self.assertEqual(after, baseline)
+            self.assertEqual(after.count("'SQL探针查询'"), 1)
+            self.assertEqual(len(list((config.sql_dir / "upgrade").glob("*.sql"))), 1)
 
 
 if __name__ == "__main__":
@@ -2017,10 +2395,11 @@ class FrontendDictKeyVue3Test(unittest.TestCase):
             root = Path(tmp)
             path = self._write(root, "  LAST = 'last'")
             ensure_frontend_dict_key(root / "yudao-ui-admin-vue3", "member",
-                                     "member_status", self._config(root))
+                                     "member_status", self._config(root),
+                                     comment="会员状态")
             text = path.read_text(encoding="utf-8")
             self.assertIn("  LAST = 'last',\n", text)
-            self.assertIn("  MEMBER_STATUS = 'member_status' // 生成\n", text)
+            self.assertIn("  MEMBER_STATUS = 'member_status' // 会员状态\n", text)
             self.assertNotIn("  MEMBER_STATUS = 'member_status',\n", text)
 
     def test_inline_comment_keeps_position(self) -> None:
@@ -2028,7 +2407,8 @@ class FrontendDictKeyVue3Test(unittest.TestCase):
             root = Path(tmp)
             path = self._write(root, "  LAST = 'last' // 旧注释")
             ensure_frontend_dict_key(root / "yudao-ui-admin-vue3", "member",
-                                     "member_status", self._config(root))
+                                     "member_status", self._config(root),
+                                     comment="会员状态")
             text = path.read_text(encoding="utf-8")
             self.assertIn("  LAST = 'last', // 旧注释\n", text)
 
@@ -2037,7 +2417,8 @@ class FrontendDictKeyVue3Test(unittest.TestCase):
             root = Path(tmp)
             path = self._write(root, "  LAST = 'last'\n  // TODO more")
             ensure_frontend_dict_key(root / "yudao-ui-admin-vue3", "member",
-                                     "member_status", self._config(root))
+                                     "member_status", self._config(root),
+                                     comment="会员状态")
             text = path.read_text(encoding="utf-8")
             self.assertIn("  LAST = 'last',\n", text)
             self.assertIn("  // TODO more\n", text)
@@ -2049,7 +2430,8 @@ class FrontendDictKeyVue3Test(unittest.TestCase):
             path = self._write(root, "  MEMBER_STATUS = 'member_status',")
             before = path.read_text(encoding="utf-8")
             ensure_frontend_dict_key(root / "yudao-ui-admin-vue3", "member",
-                                     "member_status", self._config(root))
+                                     "member_status", self._config(root),
+                                     comment="会员状态")
             self.assertEqual(before, path.read_text(encoding="utf-8"))
 
     def test_blank_enum_body_appends_member(self) -> None:
@@ -2057,8 +2439,9 @@ class FrontendDictKeyVue3Test(unittest.TestCase):
             root = Path(tmp)
             path = self._write(root, "")
             ensure_frontend_dict_key(root / "yudao-ui-admin-vue3", "member",
-                                     "member_status", self._config(root))
-            self.assertIn("  MEMBER_STATUS = 'member_status' // 生成",
+                                     "member_status", self._config(root),
+                                     comment="会员状态")
+            self.assertIn("  MEMBER_STATUS = 'member_status' // 会员状态",
                           path.read_text(encoding="utf-8"))
             self.assertNotIn("member_status',", path.read_text(encoding="utf-8"))
 
@@ -2070,7 +2453,8 @@ class FrontendDictKeyVue3Test(unittest.TestCase):
             path.write_text("export const OTHER = {};\n", encoding="utf-8")
             with self.assertRaises(ConfigError):
                 ensure_frontend_dict_key(root / "yudao-ui-admin-vue3", "member",
-                                         "member_status", self._config(root))
+                                         "member_status", self._config(root),
+                                         comment="会员状态")
 
     def test_unrecognized_last_member_raises(self) -> None:
         with TemporaryDirectory() as tmp:
@@ -2078,7 +2462,8 @@ class FrontendDictKeyVue3Test(unittest.TestCase):
             path = self._write(root, '  LAST = "last"')
             with self.assertRaises(ConfigError):
                 ensure_frontend_dict_key(root / "yudao-ui-admin-vue3", "member",
-                                         "member_status", self._config(root))
+                                         "member_status", self._config(root),
+                                         comment="会员状态")
             self.assertIn('  LAST = "last"', path.read_text(encoding="utf-8"))
 
     def test_second_key_is_the_only_member_without_comma(self) -> None:
@@ -2087,12 +2472,79 @@ class FrontendDictKeyVue3Test(unittest.TestCase):
             path = self._write(root, "  LAST = 'last'")
             config = self._config(root)
             vue3 = root / "yudao-ui-admin-vue3"
-            ensure_frontend_dict_key(vue3, "member", "member_status", config)
-            ensure_frontend_dict_key(vue3, "member", "member_kind", config)
+            ensure_frontend_dict_key(vue3, "member", "member_status", config,
+                                     comment="会员状态")
+            ensure_frontend_dict_key(vue3, "member", "member_kind", config,
+                                     comment="会员类型")
             text = path.read_text(encoding="utf-8")
-            self.assertIn("  MEMBER_STATUS = 'member_status', // 生成\n", text)
-            self.assertIn("  MEMBER_KIND = 'member_kind' // 生成\n", text)
-            self.assertIsNone(re.search(r",\s*// 生成\n\}", text))
+            self.assertIn("  MEMBER_STATUS = 'member_status', // 会员状态\n", text)
+            self.assertIn("  MEMBER_KIND = 'member_kind' // 会员类型\n", text)
+            members = [line.strip() for line in text.splitlines() if "= '" in line]
+            self.assertEqual(
+                [line for line in members if "," not in line],
+                ["MEMBER_KIND = 'member_kind' // 会员类型"])
             again = text
-            ensure_frontend_dict_key(vue3, "member", "member_kind", config)
+            ensure_frontend_dict_key(vue3, "member", "member_kind", config,
+                                     comment="会员类型")
             self.assertEqual(again, path.read_text(encoding="utf-8"))
+
+    def test_vue3_dict_comment_uses_chinese_name_without_trailing_comma(self) -> None:
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            dict_file = root / "src/utils/dict.ts"
+            dict_file.parent.mkdir(parents=True)
+            dict_file.write_text(
+                "export enum DICT_TYPE {\n  COMMON_STATUS = 'common_status'\n}\n",
+                encoding="utf-8")
+            config = make_config()
+            config.frontend_dict_flavor = "vue3"
+            config.frontend_dict_file = "src/utils/dict.ts"
+            config.vben_root = root
+            apply_bundle.ensure_frontend_dict_key(
+                root, "demo", "demo_status", config, comment="演示状态")
+            text = dict_file.read_text(encoding="utf-8")
+        self.assertIn("  DEMO_STATUS = 'demo_status' // 演示状态\n", text)
+        self.assertNotIn("// 生成", text)
+        self.assertNotIn("DEMO_STATUS = 'demo_status',", text)
+
+    def test_missing_dict_flavor_raises(self) -> None:
+        with TemporaryDirectory() as tmp:
+            workspace = Path(tmp)
+            (workspace / "scripts/config").mkdir(parents=True)
+            (workspace / "scripts/config/f-base-codegen-mcp.json").write_text(
+                json.dumps({
+                    "basePackage": "cn.fanstars",
+                    "bootRoot": "boot",
+                    "vbenRoot": "vben",
+                    "frontendPathPrefix": "vben/",
+                    "backendPathPrefix": "module-",
+                    "sqlDir": "sql",
+                    "sqlModulePrefix": "module-",
+                }),
+                encoding="utf-8")
+            with self.assertRaises(ConfigError):
+                load_project_config(workspace)
+
+    def test_non_vue3_flavor_stops_without_touching_vben_file(self) -> None:
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            vben_dict = root / "packages/constants/src/dict-enum.ts"
+            vben_dict.parent.mkdir(parents=True)
+            original = "const DICT_TYPE = {\n} as const;\nexport { DICT_TYPE };\n"
+            vben_dict.write_text(original, encoding="utf-8")
+            config = make_config()
+            config.frontend_dict_flavor = "vben"
+            config.frontend_dict_file = ""
+            config.vben_root = root
+            with self.assertRaisesRegex(ConfigError, "flavor 必须是 vue3"):
+                ensure_frontend_dict_key(root, "demo", "demo_status", config,
+                                         comment="演示状态")
+            self.assertEqual(original, vben_dict.read_text(encoding="utf-8"))
+
+    def test_missing_config_stops_without_creating_vben_file(self) -> None:
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            with self.assertRaisesRegex(ConfigError, "缺少项目配置"):
+                ensure_frontend_dict_key(root, "demo", "demo_status", None,
+                                         comment="演示状态")
+            self.assertEqual([], list(root.rglob("dict-enum.ts")))

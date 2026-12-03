@@ -7,7 +7,12 @@ from tempfile import TemporaryDirectory
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from scripts.project_config import ConfigError, enum_reference, load_project_config
+from scripts.project_config import (
+    ConfigError,
+    ProjectConfig,
+    enum_reference,
+    load_project_config,
+)
 
 
 class TestProjectConfig(unittest.TestCase):
@@ -31,6 +36,7 @@ class TestProjectConfig(unittest.TestCase):
                     "backendPathPrefix": "fan-module-",
                     "sqlDir": "fan-base/sql/mysql",
                     "sqlModulePrefix": "fan-module-",
+                    "frontendDictFlavor": "vue3",
                 }),
                 encoding="utf-8",
             )
@@ -61,6 +67,7 @@ class TestProjectConfig(unittest.TestCase):
                     "backendPathPrefix": "fan-module-",
                     "sqlDir": "fan-base/sql/mysql",
                     "sqlModulePrefix": "fan-module-",
+                    "frontendDictFlavor": "vue3",
                     "enums": {
                         "common_status": "{basePackage}.framework.common.enums.CommonStatusEnum"
                     },
@@ -87,6 +94,7 @@ class TestProjectConfig(unittest.TestCase):
                     "backendPathPrefix": "module-",
                     "sqlDir": "sql",
                     "sqlModulePrefix": "module-",
+                    "frontendDictFlavor": "vue3",
                     "sqlRulesPath": "sql/README.md",
                 }),
                 encoding="utf-8",
@@ -107,6 +115,7 @@ class TestProjectConfig(unittest.TestCase):
                     "backendPathPrefix": "module-",
                     "sqlDir": "sql",
                     "sqlModulePrefix": "module-",
+                    "frontendDictFlavor": "vue3",
                 }),
                 encoding="utf-8",
             )
@@ -126,6 +135,7 @@ class TestProjectConfig(unittest.TestCase):
                     "backendPathPrefix": "module-",
                     "sqlDir": "sql",
                     "sqlModulePrefix": "module-",
+                    "frontendDictFlavor": "vue3",
                     "dictBindWhitelist": {
                         "system_user_sex": {"referenceOnly": True},
                     },
@@ -158,6 +168,7 @@ class TestProjectConfig(unittest.TestCase):
                             "backendPathPrefix": "module-",
                             "sqlDir": "sql",
                             "sqlModulePrefix": "module-",
+                            "frontendDictFlavor": "vue3",
                             "dictBindWhitelist": whitelist,
                         }),
                         encoding="utf-8",
@@ -190,17 +201,48 @@ class TestFrontendDictFlavor(unittest.TestCase):
             json.dumps(raw), encoding="utf-8")
         return workspace
 
-    def test_flavor_follows_front_type_when_absent(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            workspace = self._workspace(tmp, {"frontType": 20})
-            self.assertEqual(load_project_config(workspace).frontend_dict_flavor, "vue3")
-        with tempfile.TemporaryDirectory() as tmp:
-            workspace = self._workspace(tmp, {"frontType": 40})
-            self.assertEqual(load_project_config(workspace).frontend_dict_flavor, "vben")
+    def test_missing_flavor_rejected(self) -> None:
+        for front_type in (20, 40):
+            with self.subTest(frontType=front_type):
+                with tempfile.TemporaryDirectory() as tmp:
+                    workspace = self._workspace(tmp, {"frontType": front_type})
+                    with self.assertRaisesRegex(
+                            ConfigError, "缺失，必须配置为 vue3"):
+                        load_project_config(workspace)
 
     def test_invalid_flavor_rejected(self) -> None:
+        for flavor in ("vben", "vue"):
+            with self.subTest(flavor=flavor):
+                with tempfile.TemporaryDirectory() as tmp:
+                    workspace = self._workspace(tmp, {"frontType": 20,
+                                                      "frontendDictFlavor": flavor})
+                    with self.assertRaisesRegex(
+                            ConfigError, "必须是 vue3，当前为"):
+                        load_project_config(workspace)
+
+    def test_vue3_flavor_loaded(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
-            workspace = self._workspace(tmp, {"frontType": 20,
-                                              "frontendDictFlavor": "vue"})
-            with self.assertRaises(ConfigError):
-                load_project_config(workspace)
+            workspace = self._workspace(
+                tmp, {"frontType": 20, "frontendDictFlavor": "vue3"})
+            self.assertEqual(
+                load_project_config(workspace).frontend_dict_flavor, "vue3")
+
+    def test_vue3_defaults_when_omitted(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            workspace = self._workspace(tmp, {"frontendDictFlavor": "vue3"})
+            config = load_project_config(workspace)
+            self.assertEqual(config.front_type, 20)
+            self.assertEqual(config.frontend_app_root, "src")
+        direct = ProjectConfig(
+            base_package="cn.fanstars",
+            boot_root=Path("fan-base"),
+            vben_root=Path("fan-base-vben"),
+            frontend_path_prefix="fan-base-vben/",
+            frontend_app_root="src",
+            backend_path_prefix="fan-module-",
+            sql_dir=Path("fan-base/sql/mysql"),
+            sql_module_prefix="fan-module-",
+            menu_table="system_menu",
+            parent_menu_path="",
+        )
+        self.assertEqual(direct.frontend_dict_flavor, "vue3")

@@ -34,6 +34,12 @@ class SkillDocTest(unittest.TestCase):
         self.assertIn("dictBindWhitelist", config)
         self.assertIn("frontendFormatCommand", config)
         self.assertNotIn("system_user_sex", config["enums"])
+        skill = (ROOT / "SKILL.md").read_text(encoding="utf-8")
+        reference = (ROOT / "reference.md").read_text(encoding="utf-8")
         gaps = (ROOT / "GAPS.md").read_text(encoding="utf-8")
-        self.assertIn("本轮已修（技能侧", gaps)
-        self.assertIn("模板侧待落地", gaps)
+        self.assertIn("本轮已修（2026-12-03", gaps)
+        self.assertIn("模板侧已修", gaps)
+        docs = skill + reference + gaps
+        for old in ("按 frontType 推导", "模板侧待落地", "apps/web-antd", "boot/vben"):
+            with self.subTest(old=old):
+                self.assertNotIn(old, docs)

@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "generatedAt": "2026-12-03T12:12:31Z",
+  "generatedAt": "2026-12-03T16:50:50Z",
   "skills": {
     "agent-browser": {
       "contentHash": "ecc7641aea05f85ca3b11e7759d32aaf52fe05946ab4b63739c7bf78a41237a2",
@@ -47,7 +47,7 @@
       "copyCount": 2
     },
     "f-base-codegen-mcp": {
-      "contentHash": "9a6817320fc56d2b1f7177a1f66b409c8395baaaef1edea2aa70e80a4e82bc8c",
+      "contentHash": "9c8bedd2f37be8198431a8d5b34e64a407e2f7c670c7ef5e137f2b54adff1f1a",
       "copyCount": 3
     },
     "f-base-project-initializer": {

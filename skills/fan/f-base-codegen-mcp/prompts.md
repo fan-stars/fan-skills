@@ -24,6 +24,7 @@
 - 没有成对文案、也不是「是否」的列不建字典。
 - 白名单类型（配置 `dictBindWhitelist`，且 `referenceOnly` 为 true）可以绑定，即使注释没有成对文案。
 - 新建的类型名以 `{moduleName}_` 开头，不新建 `common_`；每个取值给 `value` / 中文 `label` / 大写 `constant`。不绑定：其余情况 `dictType` 为空。
+- `creates[]` 必须给 `name`：2–8 个汉字，不能等于 `dictType`，不要把列注释原样当作 `name`。
 
 不要按列名指定该绑哪个字典。一列一行，列名都要出现。
 
@@ -39,6 +40,7 @@
   "creates": [
     {
       "dictType": "demo_flag",
+      "name": "演示标记",
       "values": [
         {"value": "1", "label": "开启", "constant": "OPEN"},
         {"value": "0", "label": "关闭", "constant": "CLOSE"}
