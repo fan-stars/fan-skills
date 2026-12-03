@@ -1247,28 +1247,29 @@ def apply_sql(config: ProjectConfig, manifest: dict, workdir: Path,
             # 父菜单可能刚插入，重新聚合内存 SQL，避免菜单重复占用父菜单编号
             all_sql = all_module_sql(config) + "\n" + sql
         skip_menu = False
-        local_parent_id = find_menu_id(all_sql, parent["path"], parent["name"],
-                                       config.menu_table)
-        if local_parent_id is not None:
-            menu_name = menu_plan["menu"]["name"]
-            menu_path = menu_plan["menu"]["path"]
-            children = [row for row in find_menu_rows(all_sql, config.menu_table)
-                        if row[3] == local_parent_id]
-            if any(row[1] == menu_name and row[2] != menu_path for row in children):
-                raise ConfigError(
-                    f"同父级已有菜单「{menu_name}」但 path 不同: {menu_path}")
-            skip_menu = any(row[2] == menu_path for row in children)
-        elif find_menu_id(all_sql, menu_plan["menu"]["path"], menu_plan["menu"]["name"],
-                          config.menu_table) is not None:
-            # 父菜单只在数据库时取不到直接子菜单，回退到 path+name 判重
+        menu_name = menu_plan["menu"]["name"]
+        menu_path = menu_plan["menu"]["path"]
+        children = [(name, path)
+                    for _row_id, name, path, row_parent_id
+                    in find_menu_rows(all_sql, config.menu_table)
+                    if row_parent_id == parent_id]
+        conflict_path = next((path for name, path in children
+                              if name == menu_name and path != menu_path), None)
+        if conflict_path is not None:
+            raise ConfigError(
+                f"同父级已有菜单「{menu_name}」: 已有 path={conflict_path}，"
+                f"本次 path={menu_path}")
+        skip_menu = any(path == menu_path for _name, path in children)
+        if not skip_menu and find_menu_id(all_sql, menu_path, menu_name,
+                                          config.menu_table) is not None:
+            # 父菜单 id 在 DB 与本地漂移时，仍按 path+name 兜底幂等
             skip_menu = True
         if not skip_menu:
             if config.sql_rules_path:
                 rules = load_rules(config.sql_rules_path)
                 base, upper = segment_bounds(rules, module)
-                ids = [int(match.group(1)) for match in re.finditer(
-                    r"INSERT INTO `" + re.escape(config.menu_table) + r"` .*?VALUES \((\d+),",
-                    all_sql, re.S)]
+                ids = [row_id for row_id, _name, _path, _parent_id
+                       in find_menu_rows(all_sql, config.menu_table)]
                 local_start = next_id_in_segment(ids, base, upper)
                 floor = menu_start_id or config.menu_start_id
                 if floor and floor >= upper:

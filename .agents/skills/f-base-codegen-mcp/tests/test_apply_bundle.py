@@ -1159,8 +1159,8 @@ class TestApplyBundle(unittest.TestCase):
                 "sort": 0,
             },
             "buttons": [
-                {"name": "会员用户查询", "permission": "member:user:query", "type": 3, "sort": 1},
-                {"name": "会员用户创建", "permission": "member:user:create", "type": 3, "sort": 2},
+                {"name": "查询", "permission": "member:user:query", "type": 3, "sort": 1},
+                {"name": "创建", "permission": "member:user:create", "type": 3, "sort": 2},
             ],
         }
 
@@ -1180,7 +1180,8 @@ class TestApplyBundle(unittest.TestCase):
         self.assertEqual(plan["menu"]["icon"], "ep:avatar")
         self.assertEqual(plan["menu"]["component"], "member/member/index")
         self.assertEqual(plan["menu"]["componentName"], "MemberUser")
-        self.assertEqual(plan["buttons"][0]["name"], "会员用户查询")
+        self.assertEqual(plan["buttons"][0]["name"], "查询")
+        self.assertEqual(plan["buttons"][1]["name"], "创建")
         self.assertEqual(plan["buttons"][0]["permission"], "member:user:query")
 
     def test_rewrite_menu_plan_keeps_existing_parent(self):
@@ -2255,6 +2256,47 @@ export function useGridColumns() {
                 second = apply_sql(config, {"moduleName": "demo", "businessName": "sql"},
                                    workdir, [ddl], False, db_name="demo")
                 after = (config.sql_dir / "fan-module-demo.sql").read_text(encoding="utf-8")
+            self.assertIsNone(second)
+            self.assertEqual(after, baseline)
+            self.assertEqual(after.count("'SQL探针查询'"), 1)
+            self.assertEqual(len(list((config.sql_dir / "upgrade").glob("*.sql"))), 1)
+
+    def test_db_parent_then_local_parent_keeps_menu_idempotent(self) -> None:
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            rules = root / "README.md"
+            rules.write_text(
+                "<!-- sql-id-segments:start -->\n```json\n"
+                '{"modules":{"demo":4001},"nextModuleBase":5001,'
+                '"autoIncrement":{"default":10001,"shared":{"system_menu":100001}}}\n'
+                "```\n<!-- sql-id-segments:end -->\n"
+                "| demo | [4001, 5001) | 4001 | 4001 | 4001 | 4001 |\n",
+                encoding="utf-8")
+            config = make_config()
+            config.sql_rules_path = rules
+            config.sql_dir = root / "sql"
+            config.sql_dir.mkdir()
+            workdir = root / "bundle"
+            workdir.mkdir()
+            (workdir / "menu.plan.json").write_text(
+                '{"parent":{"name":"演示中心","path":"/demo","icon":"ep:menu"},'
+                '"menu":{"name":"SQL探针","path":"sql-probe","component":"demo/sql/index",'
+                '"componentName":"SqlProbe","type":2,"sort":0,"icon":"ep:document"},'
+                '"buttons":[{"name":"SQL探针查询","permission":"demo:sql-probe:query","type":3,"sort":1}]}',
+                encoding="utf-8")
+            ddl = root / "t.sql"
+            ddl.write_text("CREATE TABLE `demo_sql_probe` (`id` bigint NOT NULL AUTO_INCREMENT);",
+                           encoding="utf-8")
+            with mock.patch.object(apply_bundle, "query_menu_id", return_value=900), \
+                    mock.patch.object(apply_bundle, "query_menu_max_in_segment",
+                                      return_value=None):
+                first = apply_sql(config, {"moduleName": "demo", "businessName": "sql"},
+                                  workdir, [ddl], False, db_name="demo")
+            self.assertIsNotNone(first)
+            baseline = (config.sql_dir / "fan-module-demo.sql").read_text(encoding="utf-8")
+            second = apply_sql(config, {"moduleName": "demo", "businessName": "sql"},
+                               workdir, [ddl], False)
+            after = (config.sql_dir / "fan-module-demo.sql").read_text(encoding="utf-8")
             self.assertIsNone(second)
             self.assertEqual(after, baseline)
             self.assertEqual(after.count("'SQL探针查询'"), 1)
