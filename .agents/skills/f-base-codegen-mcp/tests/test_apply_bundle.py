@@ -1,4 +1,5 @@
 import io
+import json
 import os
 import re
 import sys
@@ -40,7 +41,7 @@ from scripts.apply_bundle import (
     apply_column_align,
     find_menu_id,
 )
-from scripts.project_config import ConfigError, ProjectConfig
+from scripts.project_config import ConfigError, ProjectConfig, load_project_config
 
 
 def make_config() -> ProjectConfig:
@@ -56,6 +57,7 @@ def make_config() -> ProjectConfig:
         menu_table="system_menu",
         parent_menu_path="/system",
         sql_prelude=["drop.sql", "module-system.sql"],
+        frontend_dict_flavor="vue3",
     )
 
 
@@ -1393,16 +1395,12 @@ export function useGridColumns() {
             config.boot_root = root
             config.vben_root = root / "fan-base-vben"
             config.base_package = "cn.fanstars"
-            fe = config.vben_root / "packages/constants/src/dict-enum.ts"
+            fe = config.vben_root / "src/utils/dict.ts"
             fe.parent.mkdir(parents=True)
             fe.write_text(
-                "const MEMBER_DICT = {\n"
-                "  MEMBER_POINT_BIZ_TYPE: 'member_point_biz_type',\n"
-                "} as const;\n\n"
-                "const DICT_TYPE = {\n"
-                "  ...MEMBER_DICT,\n"
-                "} as const;\n\n"
-                "export { DICT_TYPE };\n",
+                "export enum DICT_TYPE {\n"
+                "  MEMBER_POINT_BIZ_TYPE = 'member_point_biz_type',\n"
+                "}\n",
                 encoding="utf-8",
             )
             java = (root / "fan-module-demo/src/main/java/cn/fanstars/module/demo"
@@ -1446,9 +1444,8 @@ export function useGridColumns() {
             self.assertIn("@DictFormat(DictTypeConstants.DEMO_FLAG)", java_text)
             self.assertNotIn("TODO", java_text)
             fe_text = fe.read_text(encoding="utf-8")
-            self.assertIn("DEMO_FLAG: 'demo_flag'", fe_text)
-            self.assertIn("const DEMO_DICT", fe_text)
-            self.assertIn("...DEMO_DICT,", fe_text)
+            self.assertIn("  DEMO_FLAG = 'demo_flag' // 演示标记\n", fe_text)
+            self.assertNotIn("// 生成", fe_text)
 
     def test_dict_prefix_rejects_other_modules(self) -> None:
         from scripts.project_config import ConfigError
@@ -2328,10 +2325,11 @@ class FrontendDictKeyVue3Test(unittest.TestCase):
             root = Path(tmp)
             path = self._write(root, "  LAST = 'last'")
             ensure_frontend_dict_key(root / "yudao-ui-admin-vue3", "member",
-                                     "member_status", self._config(root))
+                                     "member_status", self._config(root),
+                                     comment="会员状态")
             text = path.read_text(encoding="utf-8")
             self.assertIn("  LAST = 'last',\n", text)
-            self.assertIn("  MEMBER_STATUS = 'member_status' // 生成\n", text)
+            self.assertIn("  MEMBER_STATUS = 'member_status' // 会员状态\n", text)
             self.assertNotIn("  MEMBER_STATUS = 'member_status',\n", text)
 
     def test_inline_comment_keeps_position(self) -> None:
@@ -2339,7 +2337,8 @@ class FrontendDictKeyVue3Test(unittest.TestCase):
             root = Path(tmp)
             path = self._write(root, "  LAST = 'last' // 旧注释")
             ensure_frontend_dict_key(root / "yudao-ui-admin-vue3", "member",
-                                     "member_status", self._config(root))
+                                     "member_status", self._config(root),
+                                     comment="会员状态")
             text = path.read_text(encoding="utf-8")
             self.assertIn("  LAST = 'last', // 旧注释\n", text)
 
@@ -2348,7 +2347,8 @@ class FrontendDictKeyVue3Test(unittest.TestCase):
             root = Path(tmp)
             path = self._write(root, "  LAST = 'last'\n  // TODO more")
             ensure_frontend_dict_key(root / "yudao-ui-admin-vue3", "member",
-                                     "member_status", self._config(root))
+                                     "member_status", self._config(root),
+                                     comment="会员状态")
             text = path.read_text(encoding="utf-8")
             self.assertIn("  LAST = 'last',\n", text)
             self.assertIn("  // TODO more\n", text)
@@ -2360,7 +2360,8 @@ class FrontendDictKeyVue3Test(unittest.TestCase):
             path = self._write(root, "  MEMBER_STATUS = 'member_status',")
             before = path.read_text(encoding="utf-8")
             ensure_frontend_dict_key(root / "yudao-ui-admin-vue3", "member",
-                                     "member_status", self._config(root))
+                                     "member_status", self._config(root),
+                                     comment="会员状态")
             self.assertEqual(before, path.read_text(encoding="utf-8"))
 
     def test_blank_enum_body_appends_member(self) -> None:
@@ -2368,8 +2369,9 @@ class FrontendDictKeyVue3Test(unittest.TestCase):
             root = Path(tmp)
             path = self._write(root, "")
             ensure_frontend_dict_key(root / "yudao-ui-admin-vue3", "member",
-                                     "member_status", self._config(root))
-            self.assertIn("  MEMBER_STATUS = 'member_status' // 生成",
+                                     "member_status", self._config(root),
+                                     comment="会员状态")
+            self.assertIn("  MEMBER_STATUS = 'member_status' // 会员状态",
                           path.read_text(encoding="utf-8"))
             self.assertNotIn("member_status',", path.read_text(encoding="utf-8"))
 
@@ -2381,7 +2383,8 @@ class FrontendDictKeyVue3Test(unittest.TestCase):
             path.write_text("export const OTHER = {};\n", encoding="utf-8")
             with self.assertRaises(ConfigError):
                 ensure_frontend_dict_key(root / "yudao-ui-admin-vue3", "member",
-                                         "member_status", self._config(root))
+                                         "member_status", self._config(root),
+                                         comment="会员状态")
 
     def test_unrecognized_last_member_raises(self) -> None:
         with TemporaryDirectory() as tmp:
@@ -2389,7 +2392,8 @@ class FrontendDictKeyVue3Test(unittest.TestCase):
             path = self._write(root, '  LAST = "last"')
             with self.assertRaises(ConfigError):
                 ensure_frontend_dict_key(root / "yudao-ui-admin-vue3", "member",
-                                         "member_status", self._config(root))
+                                         "member_status", self._config(root),
+                                         comment="会员状态")
             self.assertIn('  LAST = "last"', path.read_text(encoding="utf-8"))
 
     def test_second_key_is_the_only_member_without_comma(self) -> None:
@@ -2398,12 +2402,55 @@ class FrontendDictKeyVue3Test(unittest.TestCase):
             path = self._write(root, "  LAST = 'last'")
             config = self._config(root)
             vue3 = root / "yudao-ui-admin-vue3"
-            ensure_frontend_dict_key(vue3, "member", "member_status", config)
-            ensure_frontend_dict_key(vue3, "member", "member_kind", config)
+            ensure_frontend_dict_key(vue3, "member", "member_status", config,
+                                     comment="会员状态")
+            ensure_frontend_dict_key(vue3, "member", "member_kind", config,
+                                     comment="会员类型")
             text = path.read_text(encoding="utf-8")
-            self.assertIn("  MEMBER_STATUS = 'member_status', // 生成\n", text)
-            self.assertIn("  MEMBER_KIND = 'member_kind' // 生成\n", text)
-            self.assertIsNone(re.search(r",\s*// 生成\n\}", text))
+            self.assertIn("  MEMBER_STATUS = 'member_status', // 会员状态\n", text)
+            self.assertIn("  MEMBER_KIND = 'member_kind' // 会员类型\n", text)
+            members = [line.strip() for line in text.splitlines() if "= '" in line]
+            self.assertEqual(
+                [line for line in members if "," not in line],
+                ["MEMBER_KIND = 'member_kind' // 会员类型"])
             again = text
-            ensure_frontend_dict_key(vue3, "member", "member_kind", config)
+            ensure_frontend_dict_key(vue3, "member", "member_kind", config,
+                                     comment="会员类型")
             self.assertEqual(again, path.read_text(encoding="utf-8"))
+
+    def test_vue3_dict_comment_uses_chinese_name_without_trailing_comma(self) -> None:
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            dict_file = root / "src/utils/dict.ts"
+            dict_file.parent.mkdir(parents=True)
+            dict_file.write_text(
+                "export enum DICT_TYPE {\n  COMMON_STATUS = 'common_status'\n}\n",
+                encoding="utf-8")
+            config = make_config()
+            config.frontend_dict_flavor = "vue3"
+            config.frontend_dict_file = "src/utils/dict.ts"
+            config.vben_root = root
+            apply_bundle.ensure_frontend_dict_key(
+                root, "demo", "demo_status", config, comment="演示状态")
+            text = dict_file.read_text(encoding="utf-8")
+        self.assertIn("  DEMO_STATUS = 'demo_status' // 演示状态\n", text)
+        self.assertNotIn("// 生成", text)
+        self.assertNotIn("DEMO_STATUS = 'demo_status',", text)
+
+    def test_missing_dict_flavor_raises(self) -> None:
+        with TemporaryDirectory() as tmp:
+            workspace = Path(tmp)
+            (workspace / "scripts/config").mkdir(parents=True)
+            (workspace / "scripts/config/f-base-codegen-mcp.json").write_text(
+                json.dumps({
+                    "basePackage": "cn.fanstars",
+                    "bootRoot": "boot",
+                    "vbenRoot": "vben",
+                    "frontendPathPrefix": "vben/",
+                    "backendPathPrefix": "module-",
+                    "sqlDir": "sql",
+                    "sqlModulePrefix": "module-",
+                }),
+                encoding="utf-8")
+            with self.assertRaises(ConfigError):
+                load_project_config(workspace)

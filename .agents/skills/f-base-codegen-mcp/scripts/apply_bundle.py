@@ -1434,13 +1434,16 @@ def _replace_dict_todos(text: str, dict_type: str, enum_ref: str, constant: str,
 
 
 def ensure_frontend_dict_key(vben_root: Path, module: str, dict_type: str,
-                             config: ProjectConfig | None = None) -> None:
+                             config: ProjectConfig | None = None, *,
+                             comment: str) -> None:
     """在前端字典常量文件里补同名键；已存在则跳过。
 
-    vben 用 packages/constants/src/dict-enum.ts 的模块分组；
-    vue3 用 src/utils/dict.ts 的 DICT_TYPE 枚举。
+    vue3 用 src/utils/dict.ts 的 DICT_TYPE 枚举，注释写字典中文名；
+    下方 vben 分组写入分支保留，但 flavor 非 vue3 已直接停止，不再可达。
     """
     flavor = config.frontend_dict_flavor if config else "vben"
+    if flavor != "vue3":
+        raise ConfigError(f"前端字典 flavor 必须是 vue3: {flavor}")
     if flavor == "vue3":
         relative = (config.frontend_dict_file if config else "") or "src/utils/dict.ts"
         path = vben_root / relative
@@ -1470,11 +1473,12 @@ def ensure_frontend_dict_key(vben_root: Path, module: str, dict_type: str,
         if member_indexes:
             last = member_indexes[-1]
             member = member_re.match(lines[last])
-            comment = (member.group(6) or "").strip()
+            existing_comment = (member.group(6) or "").strip()
             lines[last] = (
                 f"{member.group(1)}{member.group(2)}{member.group(3)}"
-                f"'{member.group(4)}'," + (f" {comment}" if comment else ""))
-        lines.append(f"  {constant} = '{dict_type}' // 生成")
+                f"'{member.group(4)}',"
+                + (f" {existing_comment}" if existing_comment else ""))
+        lines.append(f"  {constant} = '{dict_type}' // {comment}")
         path.write_text(text[:match.start(2)] + "\n".join(lines) + text[match.end(2):],
                         encoding="utf-8")
         return
@@ -1668,7 +1672,8 @@ def apply_dict_decision(config: ProjectConfig, module: str, decision: dict,
                         f"{dict_type.split('_')[0]}.{enum_path.stem}")
             ensure_dict_constant(config, module, dict_type)
             rewrite_java(dict_type, enum_ref)
-            ensure_frontend_dict_key(config.vben_root, module, dict_type, config)
+            ensure_frontend_dict_key(config.vben_root, module, dict_type,
+                                     config, comment=create_item["name"])
 
 
 def maybe_apply_dict_decision(config: ProjectConfig, manifest: dict,

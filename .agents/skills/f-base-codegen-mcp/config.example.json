@@ -4,10 +4,10 @@
   "applicationConfig": "boot/src/main/resources/application.yaml",
   "bootRoot": "boot",
   "vbenRoot": "vben",
-  "frontType": 40,
+  "frontType": 20,
   "backendPathPrefix": "module-",
   "frontendPathPrefix": "vben/",
-  "frontendAppRoot": "apps/web-antd/src",
+  "frontendAppRoot": "src",
   "sqlDir": "boot/sql/mysql",
   "sqlModulePrefix": "module-",
   "sqlPrelude": [
@@ -46,6 +46,6 @@
     "boot": "mvn -pl server -am -DskipTests compile",
     "vben": "pnpm --filter @vben/web-antd build"
   },
-  "frontendDictFlavor": "vben",
-  "frontendDictFile": ""
+  "frontendDictFlavor": "vue3",
+  "frontendDictFile": "src/utils/dict.ts"
 }
