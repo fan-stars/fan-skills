@@ -763,13 +763,14 @@ def ensure_parent_menu(sql: str, parent: dict, config: ProjectConfig | None = No
         start_id = next_menu_id(search, table, config.menu_start_id if config else None)
         if db_max is not None:
             start_id = max(start_id, db_max + 1)
+    sort = base // 100 if config and config.sql_rules_path and module else 10
     row = (
         f"INSERT INTO `{table}` (`id`, `name`, `permission`, `type`, `sort`, `parent_id`, "
         "`path`, `icon`, `component`, `component_name`, `status`, `visible`, `keep_alive`, "
         "`always_show`, `creator`, `create_time`, `updater`, `update_time`, `deleted`) VALUES "
-        f"({start_id}, '{_quote(parent['name'])}', '', 1, 10, 0, "
+        f"({start_id}, '{_quote(parent['name'])}', '', 1, {sort}, 0, "
         f"'{_quote(parent['path'])}', '{_quote(parent.get('icon') or 'ep:menu')}', NULL, NULL, 0, "
-        "b'1', b'1', b'1', 'admin', CURRENT_TIMESTAMP, '1', CURRENT_TIMESTAMP, b'0');"
+        "b'1', b'1', b'1', '1', CURRENT_TIMESTAMP, '1', CURRENT_TIMESTAMP, b'0');"
     )
     return insert_menu_rows(sql, [row], table), start_id, row
 
@@ -784,7 +785,7 @@ def render_menu_sql(plan: dict, parent_id: int, start_id: int,
         "`always_show`, `creator`, `create_time`, `updater`, `update_time`, `deleted`) VALUES "
         f"({start_id}, '{_quote(menu['name'])}', '', {menu['type']}, {menu['sort']}, {parent_id}, "
         f"'{_quote(menu['path'])}', '{_quote(menu['icon'] or '')}', '{_quote(menu['component'])}', "
-        f"'{_quote(menu['componentName'])}', 0, b'1', b'1', b'1', 'admin', CURRENT_TIMESTAMP, "
+        f"'{_quote(menu['componentName'])}', 0, b'1', b'1', b'1', '1', CURRENT_TIMESTAMP, "
         "'1', CURRENT_TIMESTAMP, b'0');"
     ]
     for index, button in enumerate(plan["buttons"], start=1):
@@ -793,7 +794,7 @@ def render_menu_sql(plan: dict, parent_id: int, start_id: int,
             "`path`, `icon`, `component`, `component_name`, `status`, `visible`, `keep_alive`, "
             "`always_show`, `creator`, `create_time`, `updater`, `update_time`, `deleted`) VALUES "
             f"({start_id + index}, '{_quote(button['name'])}', '{_quote(button['permission'])}', 3, "
-            f"{button['sort']}, {start_id}, '', '', '', NULL, 0, b'1', b'1', b'1', 'admin', "
+            f"{button['sort']}, {start_id}, '', '', '', NULL, 0, b'1', b'1', b'1', '1', "
             "CURRENT_TIMESTAMP, '1', CURRENT_TIMESTAMP, b'0');"
         )
     return lines

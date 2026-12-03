@@ -1991,6 +1991,49 @@ export function useGridColumns() {
             self.assertTrue(baseline.read_text(encoding="utf-8").endswith("\n\n"))
             self.assertEqual(formatted, baseline.read_text(encoding="utf-8"))
 
+    def test_new_parent_sort_is_segment_base_over_100_and_creator_is_user_id(self) -> None:
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            rules = root / "README.md"
+            rules.write_text(
+                "<!-- sql-id-segments:start -->\n```json\n"
+                '{"modules":{"demo":4001},"nextModuleBase":5001,'
+                '"autoIncrement":{"default":10001,"shared":{"system_menu":100001}}}\n'
+                "```\n<!-- sql-id-segments:end -->\n"
+                "| demo | [4001, 5001) | 4001 | 4001 | 4001 | 4001 |\n",
+                encoding="utf-8")
+            config = make_config()
+            config.sql_rules_path = rules
+            config.boot_root = root / "repo"
+            config.sql_dir = root / "sql"
+            config.sql_dir.mkdir()
+            workdir = root / "bundle"
+            workdir.mkdir()
+            (workdir / "menu.plan.json").write_text(
+                '{"parent":{"name":"演示中心","path":"/demo","icon":"ep:menu"},'
+                '"menu":{"name":"SQL探针","path":"sql-probe","component":"demo/sql/index",'
+                '"componentName":"SqlProbe","type":2,"sort":0,"icon":"ep:document"},'
+                '"buttons":[{"name":"SQL探针查询","permission":"demo:sql-probe:query","type":3,"sort":1}]}',
+                encoding="utf-8")
+            ddl = root / "demo.sql"
+            ddl.write_text("CREATE TABLE `demo_sql_probe` (`id` bigint NOT NULL AUTO_INCREMENT);",
+                           encoding="utf-8")
+            upgrade = apply_sql(config, {"moduleName": "demo", "businessName": "sql"},
+                                workdir, [ddl], False)
+            text = upgrade.read_text(encoding="utf-8")
+        self.assertIn("(4001, '演示中心', '', 1, 40, 0,", text)
+        self.assertNotIn("'admin'", text)
+        self.assertEqual(text.count(", '1', CURRENT_TIMESTAMP, '1', CURRENT_TIMESTAMP"), 3)
+
+    def test_parent_sort_stays_10_without_sql_rules(self) -> None:
+        sql = ""
+        parent = {"name": "演示中心", "path": "/demo", "icon": "ep:menu"}
+        config = make_config()
+        config.sql_rules_path = None
+        _updated, _parent_id, row = ensure_parent_menu(sql, parent, config, module="demo")
+        self.assertIn(", 1, 10, 0, '/demo'", row)
+        self.assertIn("'1', CURRENT_TIMESTAMP, '1'", row)
+
 
 if __name__ == "__main__":
     unittest.main()
