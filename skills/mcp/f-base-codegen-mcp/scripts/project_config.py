@@ -36,6 +36,7 @@ class ProjectConfig:
     sql_prelude: list[str] = field(default_factory=list)
     dict_bind_whitelist: dict = field(default_factory=dict)
     frontend_format_command: str = "pnpm exec prettier --write"
+    frontend_prettier_config: str = "prettier.config.js"
 
 
 def _read_json(path: Path) -> dict:
@@ -93,6 +94,9 @@ def load_project_config(workspace: Path) -> ProjectConfig:
         if not isinstance(item, dict) or item.get("referenceOnly") is not True:
             raise ConfigError(f"dictBindWhitelist.{key} 需要 referenceOnly=true")
     format_command = raw.get("frontendFormatCommand") or "pnpm exec prettier --write"
+    prettier_config = raw.get("frontendPrettierConfig")
+    if prettier_config is None:
+        prettier_config = "prettier.config.js"
     return ProjectConfig(
         base_package=base_package,
         boot_root=boot_root,
@@ -115,6 +119,7 @@ def load_project_config(workspace: Path) -> ProjectConfig:
         sql_prelude=list(raw.get("sqlPrelude") or []),
         dict_bind_whitelist=whitelist,
         frontend_format_command=format_command,
+        frontend_prettier_config=prettier_config,
     )
 
 

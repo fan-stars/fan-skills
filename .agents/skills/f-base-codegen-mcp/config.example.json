@@ -41,6 +41,7 @@
     "terminal": { "referenceOnly": true }
   },
   "frontendFormatCommand": "pnpm exec prettier --write",
+  "frontendPrettierConfig": "prettier.config.js",
   "build": {
     "boot": "mvn -pl server -am -DskipTests compile",
     "vben": "pnpm --filter @vben/web-antd build"

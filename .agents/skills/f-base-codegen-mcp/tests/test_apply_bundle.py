@@ -1857,6 +1857,83 @@ export function useGridColumns() {
                 apply_bundle.format_unpacked_frontend(config, workdir, manifest)
             self.assertEqual(formatted, target.read_text(encoding="utf-8"))
             self.assertIn("command failed", output.getvalue())
+            self.assertIn("exit 1", output.getvalue())
+
+    def test_format_unpacked_frontend_appends_prettier_config(self) -> None:
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            vben = root / "ui"
+            (vben / "node_modules").mkdir(parents=True)
+            config_file = vben / "prettier.config.js"
+            config_file.write_text("module.exports = { printWidth: 100 }\n", encoding="utf-8")
+            workdir = root / "unzip"
+            target = workdir / "src/views/demo/index.vue"
+            target.parent.mkdir(parents=True)
+            target.write_text("<template><div/></template>\n", encoding="utf-8")
+            record = root / "args.txt"
+            script = root / "fmt.sh"
+            script.write_text(
+                f'#!/bin/sh\nprintf \'%s\\n\' "$@" > "{record}"\n', encoding="utf-8")
+            script.chmod(0o755)
+            config = make_config()
+            config.vben_root = vben
+            config.frontend_format_command = str(script)
+            config.frontend_prettier_config = "prettier.config.js"
+            manifest = {"files": [{"kind": "frontend", "path": "src/views/demo/index.vue"}]}
+            apply_bundle.format_unpacked_frontend(config, workdir, manifest)
+            lines = record.read_text(encoding="utf-8").splitlines()
+            self.assertEqual(lines[:2], ["--config", str(config_file.resolve())])
+
+    def test_format_unpacked_frontend_skips_missing_prettier_config(self) -> None:
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            vben = root / "ui"
+            (vben / "node_modules").mkdir(parents=True)
+            workdir = root / "unzip"
+            target = workdir / "src/views/demo/index.vue"
+            target.parent.mkdir(parents=True)
+            target.write_text("<template><div/></template>\n", encoding="utf-8")
+            record = root / "args.txt"
+            script = root / "fmt.sh"
+            script.write_text(
+                f'#!/bin/sh\nprintf \'%s\\n\' "$@" > "{record}"\n', encoding="utf-8")
+            script.chmod(0o755)
+            config = make_config()
+            config.vben_root = vben
+            config.frontend_format_command = str(script)
+            config.frontend_prettier_config = "prettier.config.js"
+            manifest = {"files": [{"kind": "frontend", "path": "src/views/demo/index.vue"}]}
+            output = io.StringIO()
+            with redirect_stdout(output):
+                apply_bundle.format_unpacked_frontend(config, workdir, manifest)
+            lines = record.read_text(encoding="utf-8").splitlines()
+            self.assertNotIn("--config", lines)
+            self.assertIn("not found", output.getvalue())
+
+    def test_format_unpacked_frontend_does_not_duplicate_config_flag(self) -> None:
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            vben = root / "ui"
+            (vben / "node_modules").mkdir(parents=True)
+            (vben / "prettier.config.js").write_text("module.exports = {}\n", encoding="utf-8")
+            workdir = root / "unzip"
+            target = workdir / "src/views/demo/index.vue"
+            target.parent.mkdir(parents=True)
+            target.write_text("<template><div/></template>\n", encoding="utf-8")
+            record = root / "args.txt"
+            script = root / "fmt.sh"
+            script.write_text(
+                f'#!/bin/sh\nprintf \'%s\\n\' "$@" > "{record}"\n', encoding="utf-8")
+            script.chmod(0o755)
+            config = make_config()
+            config.vben_root = vben
+            config.frontend_format_command = f"{script} --config /already.js"
+            config.frontend_prettier_config = "prettier.config.js"
+            manifest = {"files": [{"kind": "frontend", "path": "src/views/demo/index.vue"}]}
+            apply_bundle.format_unpacked_frontend(config, workdir, manifest)
+            lines = record.read_text(encoding="utf-8").splitlines()
+            self.assertEqual(lines.count("--config"), 1)
+            self.assertIn("/already.js", lines)
 
     def test_format_unpacked_frontend_passes_absolute_paths(self) -> None:
         with TemporaryDirectory() as directory:

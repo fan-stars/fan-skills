@@ -554,14 +554,23 @@ def format_unpacked_frontend(config: ProjectConfig, workdir: Path, manifest: dic
     if not (config.vben_root / "node_modules").is_dir():
         print("warning: skip prettier, node_modules missing")
         return
-    command = shlex.split(config.frontend_format_command) + [str(path) for path in files]
+    command = shlex.split(config.frontend_format_command)
+    config_name = (getattr(config, "frontend_prettier_config", "") or "").strip()
+    if config_name and "--config" not in command and "-c" not in command:
+        config_path = (config.vben_root / config_name).resolve()
+        if config_path.is_file():
+            command.extend(["--config", str(config_path)])
+        else:
+            print("warning: prettier config not found: %s" % config_path)
+    command.extend(str(path) for path in files)
     try:
         result = subprocess.run(command, cwd=config.vben_root, text=True)
-    except OSError:
-        print("warning: skip prettier, command failed")
+    except OSError as exc:
+        print("warning: skip prettier, command failed: %s (%s)" % (command, exc))
         return
     if result.returncode != 0:
-        print("warning: skip prettier, command failed")
+        print("warning: skip prettier, command failed: %s exit %s"
+              % (command, result.returncode))
 
 
 def copy_sources(manifest: dict, workdir: Path, config: ProjectConfig,

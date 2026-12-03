@@ -27,7 +27,8 @@
 | `parentMenuPath` | 否 | 无 | 父菜单路径；缺省使用 bundle/模块路径，不写死 `/system` |
 | `enums` | 否 | `{}` | 已有字典类型 → 已有枚举全名对照表（不是列名规则），支持 `{basePackage}`；只写进 Javadoc `{@link}` |
 | `dictBindWhitelist` | 否 | `{}` | 跨模块字典只读绑定白名单：键为字典类型，每项必须 `referenceOnly: true`；只放行 bind，不放行 create，且不写对方模块枚举的 `{@link}` |
-| `frontendFormatCommand` | 否 | `pnpm exec prettier --write` | 落盘前格式化本次解压出的前端文件；`vbenRoot` 无 `node_modules` 或命令失败时警告并跳过 |
+| `frontendFormatCommand` | 否 | `pnpm exec prettier --write` | 落盘前格式化本次解压出的前端文件；`vbenRoot` 无 `node_modules` 或命令失败时警告并跳过；命令失败时 warning 带上命令和退出码 |
+| `frontendPrettierConfig` | 否 | `prettier.config.js` | 落盘格式化时，若命令还没有 `--config`/`-c` 且该文件存在，则追加其绝对路径。空字符串表示不追加。Prettier 从被格式化文件的路径向上找配置，不从 cwd 找 |
 | `build.boot` | 否 | 无 | 后端构建命令 |
 | `build.vben` | 否 | 无 | 前端构建命令 |
 

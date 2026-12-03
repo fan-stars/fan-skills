@@ -19,7 +19,7 @@ MCP Server 构建与评估
 
 #### 核心能力
 
-先按 prompts.md 写注释、字典、查询、查询方式、显示类型、允许空、列表、插入、编辑、列宽、菜单、排序十二份结论，把菜单、字典与列宽类别写入 .tmp 结论文件后只调用一次 codegen_update；串行使用 codegen_list/detail/import/update/sync/preview/create_table/bundle 等 14 个工具；本地 apply_bundle 按基线、当前文件、新结果三方合并，写字典与枚举、菜单名与按钮名，并按 frontendDictFlavor 把字典常量写进 vben 的 packages/constants/src/dict-enum.ts 模块分组或 vue3 的 src/utils/dict.ts 的 DICT_TYPE 枚举，再做 {@link}、DictFormat 与列对齐后处理（vue3 列表按列宽类别写 header-align="center" 与 align，编号/状态/时间居中、文本左对齐，无 prop 列不动）；字典 creates[].values[].value 允许空串，label 与 constant 仍必填，含空串的字典走 String 枚举；跨模块只读白名单 dictBindWhitelist（每项必须 referenceOnly: true）只放行 bind，不要求 enums 对照表，只写本模块 DictTypeConstants、不写对方 {@link}；落盘前对解压副本跑 frontendFormatCommand（默认 pnpm exec prettier --write），需要 vbenRoot/node_modules，缺失或失败只告警跳过，--dry-run 也执行，基线保存格式化后文本；目标 views/.../index.vue 或 api/.../index.ts 已属另一个 className 时整次落盘停止（退出码 3），确认覆盖才加 --force；新模块用 register_module.py 把号段登记进 SQL README 与 ServiceErrorCodeRange。
+先按 prompts.md 写注释、字典、查询、查询方式、显示类型、允许空、列表、插入、编辑、列宽、菜单、排序十二份结论，把菜单、字典与列宽类别写入 .tmp 结论文件后只调用一次 codegen_update；串行使用 codegen_list/detail/import/update/sync/preview/create_table/bundle 等 14 个工具；本地 apply_bundle 按基线、当前文件、新结果三方合并，写字典与枚举、菜单名与按钮名，并按 frontendDictFlavor 把字典常量写进 vben 的 packages/constants/src/dict-enum.ts 模块分组或 vue3 的 src/utils/dict.ts 的 DICT_TYPE 枚举，再做 {@link}、DictFormat 与列对齐后处理（vue3 列表按列宽类别写 header-align="center" 与 align，编号/状态/时间居中、文本左对齐，无 prop 列不动）；字典 creates[].values[].value 允许空串，label 与 constant 仍必填，含空串的字典走 String 枚举；跨模块只读白名单 dictBindWhitelist（每项必须 referenceOnly: true）只放行 bind，不要求 enums 对照表，只写本模块 DictTypeConstants、不写对方 {@link}；落盘前对解压副本跑 frontendFormatCommand（默认 pnpm exec prettier --write）；若命令尚无 --config/-c 且 frontendPrettierConfig（默认 prettier.config.js）在 vbenRoot 存在则追加其绝对路径，空串表示不追加；需要 vbenRoot/node_modules，缺失或失败只告警并带上命令与退出码，--dry-run 也执行，基线保存格式化后文本；目标 views/.../index.vue 或 api/.../index.ts 已属另一个 className 时整次落盘停止（退出码 3），确认覆盖才加 --force；新模块用 register_module.py 把号段登记进 SQL README 与 ServiceErrorCodeRange。
 
 #### 适用场景
 
@@ -27,7 +27,7 @@ MCP Server 构建与评估
 
 #### 主要覆盖内容
 
-十二份结论与 prompts.md 列宽定稿、字典 bind/create/none 决策与 .tmp 结论文件、单表与树表/主子表判定、三字段切段核对、register_module 的号段与错误码登记（默认 dry-run、输出 diff）、字段判断停止与常见失败、14 个远程工具、apply_bundle 三方合并与基线状态、前端 index 归属 className 冲突检测、字典与枚举 SQL 及 enums 映射、菜单图标与按钮名、错误码合并与构建报告、两种前端字典形态（vben dict-enum.ts 分组与 vue3 DICT_TYPE 枚举，含末位成员补逗号、保留行内注释、重复键跳过、缺枚举报错）、空串字典值与 String 枚举、dictBindWhitelist 只读绑定与 enums 豁免、vue3 列宽类别对齐、落盘前 frontendFormatCommand 格式化及其跳过条件。
+十二份结论与 prompts.md 列宽定稿、字典 bind/create/none 决策与 .tmp 结论文件、单表与树表/主子表判定、三字段切段核对、register_module 的号段与错误码登记（默认 dry-run、输出 diff）、字段判断停止与常见失败、14 个远程工具、apply_bundle 三方合并与基线状态、前端 index 归属 className 冲突检测、字典与枚举 SQL 及 enums 映射、菜单图标与按钮名、错误码合并与构建报告、两种前端字典形态（vben dict-enum.ts 分组与 vue3 DICT_TYPE 枚举，含末位成员补逗号、保留行内注释、重复键跳过、缺枚举报错）、空串字典值与 String 枚举、dictBindWhitelist 只读绑定与 enums 豁免、vue3 列宽类别对齐、落盘前 frontendFormatCommand 格式化、frontendPrettierConfig 自动补 --config 及其跳过条件。
 
 #### 注意事项
 
