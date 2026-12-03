@@ -639,10 +639,6 @@ MENU_ICONS = {
     "ep:menu", "ep:message", "ep:message-box", "ep:position", "ep:promotion",
     "ep:set-up", "ep:takeaway-box", "ep:tools", "ep:user",
 }
-BUTTON_LABELS = {
-    "query": "查询", "create": "创建", "update": "更新",
-    "delete": "删除", "export": "导出", "import": "导入",
-}
 ALIGN_BY_CATEGORY = {
     "编号": "center", "状态": "center", "时间": "center",
     "短名称": "left", "中等文本": "left", "长文本": "left",
@@ -673,11 +669,6 @@ def rewrite_menu_plan(plan: dict, decision: dict) -> dict:
         plan["parent"]["icon"] = parent_icon
     plan["menu"]["name"] = menu_name
     plan["menu"]["icon"] = menu_icon
-    for button in plan.get("buttons") or []:
-        operation = str(button.get("permission") or "").rsplit(":", 1)[-1]
-        label = BUTTON_LABELS.get(operation)
-        if label:
-            button["name"] = menu_name + label
     return plan
 
 
@@ -735,18 +726,23 @@ def apply_vue3_column_align(text: str, categories: dict) -> str:
     return _VUE3_COLUMN.sub(replace, text)
 
 
-def find_menu_id(sql: str, path: str, name: str, table: str = "system_menu") -> int | None:
-    """查找菜单编号。绝对 path（以 / 开头）只比 path；相对 path 必须 path 与 name 同时相同。"""
+def find_menu_rows(sql: str, table: str = "system_menu") -> list[tuple[int, str, str, int]]:
+    """解析菜单 INSERT 行，返回 (id, name, path, parent_id)。"""
     pattern = re.compile(
         r"INSERT INTO `" + re.escape(table)
         + r"` .*?VALUES \((\d+), '([^']*)', '([^']*)', (\d+), (\d+), (\d+), '([^']*)'", re.S
     )
-    for match in pattern.finditer(sql):
-        row_name, row_path = match.group(2), match.group(7)
+    return [(int(match.group(1)), match.group(2), match.group(7), int(match.group(6)))
+            for match in pattern.finditer(sql)]
+
+
+def find_menu_id(sql: str, path: str, name: str, table: str = "system_menu") -> int | None:
+    """查找菜单编号。绝对 path（以 / 开头）只比 path；相对 path 必须 path 与 name 同时相同。"""
+    for row_id, row_name, row_path, _parent_id in find_menu_rows(sql, table):
         if path.startswith("/") and row_path == path:
-            return int(match.group(1))
+            return row_id
         if not path.startswith("/") and row_path == path and row_name == name:
-            return int(match.group(1))
+            return row_id
     return None
 
 
@@ -1250,35 +1246,46 @@ def apply_sql(config: ProjectConfig, manifest: dict, workdir: Path,
                 sql, parent, config, module, all_sql, db_max)
             # 父菜单可能刚插入，重新聚合内存 SQL，避免菜单重复占用父菜单编号
             all_sql = all_module_sql(config) + "\n" + sql
-        if config.sql_rules_path:
-            rules = load_rules(config.sql_rules_path)
-            base, upper = segment_bounds(rules, module)
-            ids = [int(match.group(1)) for match in re.finditer(
-                r"INSERT INTO `" + re.escape(config.menu_table) + r"` .*?VALUES \((\d+),",
-                all_sql, re.S)]
-            local_start = next_id_in_segment(ids, base, upper)
-            floor = menu_start_id or config.menu_start_id
-            if floor and floor >= upper:
-                raise ValueError(f"menuStartId {floor} 超出模块号段 [{base}, {upper})")
-            if floor:
-                local_start = max(local_start, floor)
-            db_max = query_menu_max_in_segment(db_host, db_user, db_name, docker_container,
-                                               config.menu_table, base, upper) if db_name else None
-            start_id = next_menu_start(local_start, db_max, base, upper)
-            count = 1 + len(menu_plan.get("buttons", []))
-            if start_id + count - 1 >= upper:
-                raise ValueError(f"菜单号段不足: 从 {start_id} 需要 {count} 个，段上界 {upper}")
-        else:
-            local_start = next_menu_id(all_sql, config.menu_table,
-                                       menu_start_id or config.menu_start_id)
-            print("warning: sqlRulesPath 未配置，回退到全局最大编号 + 1")
-            db_max = query_menu_max(db_host, db_user, db_name, docker_container,
-                                    config.menu_table) if db_name else None
-            start_id = max(local_start, (db_max or 0) + 1)
-        menu_sql = render_menu_sql(menu_plan, parent_id, start_id, config.menu_table)
-        if find_menu_id(all_sql, menu_plan["menu"]["path"], menu_plan["menu"]["name"],
-                        config.menu_table) is not None:
-            menu_sql = []
+        skip_menu = False
+        local_parent_id = find_menu_id(all_sql, parent["path"], parent["name"],
+                                       config.menu_table)
+        if local_parent_id is not None:
+            menu_name = menu_plan["menu"]["name"]
+            menu_path = menu_plan["menu"]["path"]
+            children = [row for row in find_menu_rows(all_sql, config.menu_table)
+                        if row[3] == local_parent_id]
+            if any(row[1] == menu_name and row[2] != menu_path for row in children):
+                raise ConfigError(
+                    f"同父级已有菜单「{menu_name}」但 path 不同: {menu_path}")
+            skip_menu = any(row[2] == menu_path for row in children)
+        if not skip_menu:
+            if config.sql_rules_path:
+                rules = load_rules(config.sql_rules_path)
+                base, upper = segment_bounds(rules, module)
+                ids = [int(match.group(1)) for match in re.finditer(
+                    r"INSERT INTO `" + re.escape(config.menu_table) + r"` .*?VALUES \((\d+),",
+                    all_sql, re.S)]
+                local_start = next_id_in_segment(ids, base, upper)
+                floor = menu_start_id or config.menu_start_id
+                if floor and floor >= upper:
+                    raise ValueError(f"menuStartId {floor} 超出模块号段 [{base}, {upper})")
+                if floor:
+                    local_start = max(local_start, floor)
+                db_max = query_menu_max_in_segment(
+                    db_host, db_user, db_name, docker_container,
+                    config.menu_table, base, upper) if db_name else None
+                start_id = next_menu_start(local_start, db_max, base, upper)
+                count = 1 + len(menu_plan.get("buttons", []))
+                if start_id + count - 1 >= upper:
+                    raise ValueError(f"菜单号段不足: 从 {start_id} 需要 {count} 个，段上界 {upper}")
+            else:
+                local_start = next_menu_id(all_sql, config.menu_table,
+                                           menu_start_id or config.menu_start_id)
+                print("warning: sqlRulesPath 未配置，回退到全局最大编号 + 1")
+                db_max = query_menu_max(db_host, db_user, db_name, docker_container,
+                                        config.menu_table) if db_name else None
+                start_id = max(local_start, (db_max or 0) + 1)
+            menu_sql = render_menu_sql(menu_plan, parent_id, start_id, config.menu_table)
     dict_sql: list[str] = []
     if dict_decision is not None:
         dict_plan = json.loads(dict_decision.read_text(encoding="utf-8"))

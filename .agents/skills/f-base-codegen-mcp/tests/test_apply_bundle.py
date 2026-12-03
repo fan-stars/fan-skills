@@ -2150,6 +2150,73 @@ export function useGridColumns() {
                           workdir, [ddl], True, dict_decision=decision)
             self.assertIn("name 必须是 2–8 个汉字", str(caught.exception))
 
+    def test_rewrite_menu_plan_keeps_template_button_names(self) -> None:
+        plan = {
+            "parent": {"name": "demo", "path": "/demo", "icon": "ep:menu"},
+            "menu": {"name": "会员管理", "path": "member", "icon": "ep:document",
+                     "component": "demo/member/index", "componentName": "Member"},
+            "buttons": [{"name": "会员查询", "permission": "demo:member:query", "sort": 1}],
+        }
+        decision = {
+            "menuName": "会员用户", "menuIcon": "ep:user", "parentExists": False,
+            "parentName": "演示中心", "parentIcon": "ep:menu",
+        }
+        rewrite_menu_plan(plan, decision)
+        self.assertEqual(plan["menu"]["name"], "会员用户")
+        self.assertEqual(plan["buttons"][0]["name"], "会员查询")
+
+    def test_same_path_skips_menu_and_buttons_different_path_stops(self) -> None:
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            rules = root / "README.md"
+            rules.write_text(
+                "<!-- sql-id-segments:start -->\n```json\n"
+                '{"modules":{"demo":4001},"nextModuleBase":5001,'
+                '"autoIncrement":{"default":10001,"shared":{"system_menu":100001}}}\n'
+                "```\n<!-- sql-id-segments:end -->\n"
+                "| demo | [4001, 5001) | 4001 | 4001 | 4001 | 4001 |\n",
+                encoding="utf-8")
+            config = make_config()
+            config.sql_rules_path = rules
+            config.sql_dir = root / "sql"
+            config.sql_dir.mkdir()
+            existing = (
+                "INSERT INTO `system_menu` (`id`, `name`, `permission`, `type`, `sort`, `parent_id`, "
+                "`path`, `icon`, `component`, `component_name`, `status`, `visible`, `keep_alive`, "
+                "`always_show`, `creator`, `create_time`, `updater`, `update_time`, `deleted`) VALUES "
+                "(4001, '演示中心', '', 1, 40, 0, '/demo', 'ep:menu', NULL, NULL, 0, "
+                "b'1', b'1', b'1', '1', CURRENT_TIMESTAMP, '1', CURRENT_TIMESTAMP, b'0');\n"
+                "INSERT INTO `system_menu` (`id`, `name`, `permission`, `type`, `sort`, `parent_id`, "
+                "`path`, `icon`, `component`, `component_name`, `status`, `visible`, `keep_alive`, "
+                "`always_show`, `creator`, `create_time`, `updater`, `update_time`, `deleted`) VALUES "
+                "(4002, 'SQL探针', '', 2, 0, 4001, 'sql-probe', 'ep:document', 'demo/sql/index', "
+                "'SqlProbe', 0, b'1', b'1', b'1', '1', CURRENT_TIMESTAMP, '1', CURRENT_TIMESTAMP, b'0');\n"
+            )
+            (config.sql_dir / "fan-module-demo.sql").write_text(existing, encoding="utf-8")
+            workdir = root / "bundle"
+            workdir.mkdir()
+            (workdir / "menu.plan.json").write_text(
+                '{"parent":{"name":"演示中心","path":"/demo","icon":"ep:menu"},'
+                '"menu":{"name":"SQL探针","path":"sql-probe","component":"demo/sql/index",'
+                '"componentName":"SqlProbe","type":2,"sort":0,"icon":"ep:document"},'
+                '"buttons":[{"name":"SQL探针查询","permission":"demo:sql-probe:query","type":3,"sort":1}]}',
+                encoding="utf-8")
+            ddl = root / "t.sql"
+            ddl.write_text("CREATE TABLE `demo_sql_probe` (`id` bigint NOT NULL AUTO_INCREMENT);",
+                           encoding="utf-8")
+            upgrade = apply_sql(config, {"moduleName": "demo", "businessName": "sql"},
+                                workdir, [ddl], False)
+            up = upgrade.read_text(encoding="utf-8")
+            self.assertNotIn("SQL探针查询", up)
+            self.assertIn("CREATE TABLE", up)
+            (config.sql_dir / "fan-module-other.sql").write_text(
+                existing + "INSERT INTO `system_menu` (`id`, `name`, `permission`, `type`, `sort`, "
+                "`parent_id`, `path`) VALUES (4008, 'SQL探针', '', 2, 0, 4001, 'other');\n",
+                encoding="utf-8")
+            with self.assertRaises(ConfigError):
+                apply_sql(config, {"moduleName": "demo", "businessName": "sql"},
+                          workdir, [ddl], False)
+
 
 if __name__ == "__main__":
     unittest.main()
