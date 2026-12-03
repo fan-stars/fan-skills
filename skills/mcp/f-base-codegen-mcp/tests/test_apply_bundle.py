@@ -26,6 +26,7 @@ from scripts.apply_bundle import (
     insert_table_ddl,
     map_backend_path,
     map_frontend_path,
+    maybe_apply_dict_decision,
     merge_error_code_entries,
     merge_error_codes,
     module_sql_path,
@@ -2385,6 +2386,159 @@ export function useGridColumns() {
         self.assertIn("button.setName(comment + names.get(i));", builder)
         self.assertIn("front-type: 20 # 前端模版的类型", yaml)
         self.assertNotIn("front-type: 40", yaml)
+
+    def _rules_with_demo_segment(self, root: Path) -> Path:
+        rules = root / "README.md"
+        rules.write_text(
+            "<!-- sql-id-segments:start -->\n```json\n"
+            '{"modules":{"demo":4001},"nextModuleBase":5001,'
+            '"autoIncrement":{"default":10001,"shared":{"system_menu":100001}}}\n'
+            "```\n<!-- sql-id-segments:end -->\n"
+            "| demo | [4001, 5001) | 4001 | 4001 | 4001 | 4001 |\n",
+            encoding="utf-8")
+        return rules
+
+    def test_dry_run_rejects_missing_name_for_existing_dict_type(self) -> None:
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            config = make_config()
+            config.sql_rules_path = self._rules_with_demo_segment(root)
+            config.boot_root = root / "repo"
+            config.sql_dir = root / "sql"
+            config.sql_dir.mkdir()
+            module_sql = config.sql_dir / "fan-module-demo.sql"
+            module_sql.write_text(
+                "-- ----------------------------\n"
+                "-- Records of system_dict_type\n"
+                "-- ----------------------------\n"
+                "BEGIN;\n"
+                "INSERT INTO `system_dict_type` (`id`, `name`, `type`, `status`) VALUES "
+                "(4001, '演示状态', 'demo_status', 0);\n"
+                "COMMIT;\n",
+                encoding="utf-8")
+            workdir = root / "bundle"
+            workdir.mkdir()
+            decision = root / "dict-decision.json"
+            decision.write_text(
+                '{"columns":[],"creates":[{"dictType":"demo_status","values":'
+                '[{"value":"0","label":"开启","constant":"ENABLE"}]}]}',
+                encoding="utf-8")
+            with self.assertRaises(ConfigError) as caught:
+                apply_sql(config, {"moduleName": "demo", "businessName": "sql"},
+                          workdir, [], True, dict_decision=decision)
+            self.assertEqual(module_sql.read_text(encoding="utf-8").count("demo_status"), 1)
+        self.assertIn("name 必须是 2–8 个汉字", str(caught.exception))
+
+    def test_existing_parent_menu_is_reused_without_update(self) -> None:
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            config = make_config()
+            config.sql_rules_path = self._rules_with_demo_segment(root)
+            config.boot_root = root / "repo"
+            config.sql_dir = root / "sql"
+            config.sql_dir.mkdir()
+            module_sql = config.sql_dir / "fan-module-demo.sql"
+            module_sql.write_text(
+                "-- ----------------------------\n"
+                "-- Records of system_menu\n"
+                "-- ----------------------------\n"
+                "BEGIN;\n"
+                "INSERT INTO `system_menu` (`id`, `name`, `permission`, `type`, `sort`, "
+                "`parent_id`, `path`, `icon`) VALUES "
+                "(4001, '演示中心', '', 1, 40, 0, '/demo', 'ep:menu');\n"
+                "COMMIT;\n",
+                encoding="utf-8")
+            workdir = root / "bundle"
+            workdir.mkdir()
+            (workdir / "menu.plan.json").write_text(
+                '{"parent":{"name":"演示中心","path":"/demo","icon":"ep:menu"},'
+                '"menu":{"name":"SQL探针","path":"sql-probe","component":"demo/sql/index",'
+                '"componentName":"SqlProbe","type":2,"sort":0,"icon":"ep:document"},'
+                '"buttons":[]}',
+                encoding="utf-8")
+            upgrade = apply_sql(config, {"moduleName": "demo", "businessName": "sql"},
+                                workdir, [], False)
+            assert upgrade is not None
+            up = upgrade.read_text(encoding="utf-8")
+            base = module_sql.read_text(encoding="utf-8")
+        self.assertEqual(base.count("'演示中心'"), 1)
+        self.assertNotIn("UPDATE", base)
+        self.assertNotIn("UPDATE", up)
+        self.assertIn("(4002, 'SQL探针', '', 2, 0, 4001, 'sql-probe'", up)
+
+    def test_late_dict_decision_still_precedes_menu_section(self) -> None:
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            config = make_config()
+            config.sql_rules_path = self._rules_with_demo_segment(root)
+            config.boot_root = root / "repo"
+            config.sql_dir = root / "sql"
+            config.sql_dir.mkdir()
+            module_sql = config.sql_dir / "fan-module-demo.sql"
+            module_sql.write_text(
+                "-- ----------------------------\n"
+                "-- Records of system_menu\n"
+                "-- ----------------------------\n"
+                "BEGIN;\n"
+                "INSERT INTO `system_menu` (`id`, `name`, `permission`, `type`, `sort`, "
+                "`parent_id`, `path`, `icon`) VALUES "
+                "(4001, '演示中心', '', 1, 40, 0, '/demo', 'ep:menu');\n"
+                "COMMIT;\n",
+                encoding="utf-8")
+            workdir = root / "bundle"
+            workdir.mkdir()
+            (workdir / "menu.plan.json").write_text(
+                '{"parent":{"name":"演示中心","path":"/demo","icon":"ep:menu"},'
+                '"menu":{"name":"SQL探针","path":"sql-probe","component":"demo/sql/index",'
+                '"componentName":"SqlProbe","type":2,"sort":0,"icon":"ep:document"},'
+                '"buttons":[]}',
+                encoding="utf-8")
+            decision = root / "dict-decision.json"
+            decision.write_text(
+                '{"columns":[],"creates":[{"dictType":"demo_status","name":"演示状态",'
+                '"values":[{"value":"0","label":"开启","constant":"ENABLE"}]}]}',
+                encoding="utf-8")
+            apply_sql(config, {"moduleName": "demo", "businessName": "sql"},
+                      workdir, [], False, dict_decision=decision)
+            base = module_sql.read_text(encoding="utf-8")
+        self.assertLess(base.find("Records of system_dict_type"),
+                        base.find("Records of system_dict_data"))
+        self.assertLess(base.find("Records of system_dict_data"),
+                        base.find("Records of system_menu"))
+        self.assertIn("'demo_status'", base)
+
+    def test_front_type_40_with_vue3_still_updates_dict_ts(self) -> None:
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            ui = root / "ui"
+            (ui / "src/utils").mkdir(parents=True)
+            dict_ts = ui / "src/utils/dict.ts"
+            dict_ts.write_text(
+                "export enum DICT_TYPE {\n  COMMON_STATUS = 'common_status'\n}\n",
+                encoding="utf-8")
+            config = make_config()
+            config.frontend_dict_flavor = "vue3"
+            config.boot_root = root / "repo"
+            config.vben_root = ui
+            config.sql_dir = root / "sql"
+            config.sql_dir.mkdir()
+            workdir = root / "unpacked"
+            workdir.mkdir()
+            decision = root / "dict-decision.json"
+            decision.write_text(
+                '{"columns":[{"column":"status","action":"create","dictType":"demo_status"}],'
+                '"creates":[{"dictType":"demo_status","name":"演示状态",'
+                '"values":[{"value":"0","label":"开启","constant":"ENABLE"}]}]}',
+                encoding="utf-8")
+            maybe_apply_dict_decision(
+                config, {"frontType": 40, "moduleName": "demo", "files": []},
+                workdir, decision)
+            text = dict_ts.read_text(encoding="utf-8")
+            enums = list((root / "repo").rglob("DemoStatusEnum.java"))
+        self.assertIn("DEMO_STATUS = 'demo_status' // 演示状态", text)
+        self.assertEqual(len(enums), 1)
+        self.assertEqual([], list(config.sql_dir.rglob("*.sql")))
+        self.assertEqual([], list(workdir.rglob("*.vue")))
 
 
 if __name__ == "__main__":

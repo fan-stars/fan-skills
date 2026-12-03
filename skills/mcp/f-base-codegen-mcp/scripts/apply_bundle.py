@@ -1316,6 +1316,8 @@ def apply_sql(config: ProjectConfig, manifest: dict, workdir: Path,
             rules = load_rules(config.sql_rules_path)
             base, upper = segment_bounds(rules, module)
             search = all_module_sql(config) + "\n" + sql
+            for item in creates:
+                _require_dict_create_name(item, item["dictType"])
             fresh = []
             for item in creates:
                 dict_type = item["dictType"]
@@ -1323,8 +1325,6 @@ def apply_sql(config: ProjectConfig, manifest: dict, workdir: Path,
                     print(f"skip dict type {dict_type}")
                 else:
                     fresh.append(item)
-            for item in fresh:
-                _require_dict_create_name(item, item["dictType"])
             if fresh:
                 dict_sql = render_dict_sql(fresh, sql, base, upper)
     if not (new_ddl or menu_sql or dict_sql):
