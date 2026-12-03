@@ -14,8 +14,8 @@
 | `frontType` | 否 | `20` | 前端类型：`20` 为 vue3（默认）；`40` 仅显式传入时保留（vben 已停止维护） |
 | `backendPathPrefix` | 是 | 无 | 清单后端路径前缀 |
 | `frontendPathPrefix` | 是 | 无 | 清单前端路径前缀 |
-| `frontendAppRoot` | 否 | `src` | 前端工程内源码根；MCP 线默认 vue3，通常就是 `src` |
-| `frontendDictFlavor` | 是 | 无 | 必须是 `vue3`：写入 `src/utils/dict.ts` 的 `DICT_TYPE` 枚举；vben 已停止维护 |
+| `frontendAppRoot` | 否 | `src` | 前端工程内源码根；vue3 工程通常就是 `src` |
+| `frontendDictFlavor` | 是 | 无 | 必须是 `vue3`：写入默认 `frontendDictFile`（`src/utils/dict.ts`）的 `DICT_TYPE` 枚举；文件缺失或没有该枚举时停止；vben 已停止维护 |
 | `frontendDictFile` | 否 | `src/utils/dict.ts` | 覆盖前端字典常量文件路径（相对 `vbenRoot`） |
 | `sqlDir` | 是 | 无 | 模块 SQL 目录 |
 | `sqlModulePrefix` | 是 | 无 | 模块 SQL 文件名前缀 |
@@ -32,7 +32,7 @@
 | `build.boot` | 否 | 无 | 后端构建命令 |
 | `build.vben` | 否 | 无 | 前端构建命令（vue3 工程，键名保留） |
 
-`frontType` 不是 `20` 时（仅用户显式要求 `40`），ZIP 前端不落盘，但后端、SQL 与 `dict.ts` 仍更新；`40` 只是兼容入口，vben 已停止维护。
+`manifest.frontType` 不是整数 `20`（缺省、字符串或 `40`）时，ZIP 前端不落盘，但后端、SQL 与 `dict.ts` 仍更新；配置里的 `frontType` 只作记录，不参与落盘判定。`40` 只是兼容入口，vben 已停止维护。
 
 配置 `sqlRulesPath` 时，模块必须已登记在 `modules`；JSON 缺失/非法、模块未登记或号段用尽时停止写入。未登记时运行 `scripts/register_module.py --module <名> --readme <sqlRulesPath> --java <ServiceErrorCodeRange>`（先看 diff，再加 `--apply`）。号段写在当前工作区文件里，不检查分支名。
 
@@ -84,7 +84,7 @@
 
 示例表名使用 `demo_*`，不得用 `system_*` 作为默认库示例。
 
-vue3 默认管理端（frontType=20）时，`frontendAppRoot` 为 `src`，逻辑前缀与仓库同名：
+默认 `frontendAppRoot` 为 `src`（vue3 工程），逻辑前缀与仓库同名：
 
 ```text
 {frontendPathPrefix}src/views/demo/demo/index.vue
@@ -189,7 +189,7 @@ docker exec -i -e MYSQL_PWD="$MYSQL_PWD" mysql8 \
 
 ## 枚举与字典结论
 
-- `dict-decision.json`（`--dict-decision`）是建枚举、消字典 TODO、补 vue3 `src/utils/dict.ts` 的 `DICT_TYPE` 键的**唯一**输入；不以 ZIP `dicts` 猜常量名，也不写字符串形式的 `@DictFormat("…")`。
+- `dict-decision.json`（`--dict-decision`）是建枚举、消字典 TODO、补 vue3 默认 `frontendDictFile`（`src/utils/dict.ts`）的 `DICT_TYPE` 键的**唯一**输入；不以 ZIP `dicts` 猜常量名，也不写字符串形式的 `@DictFormat("…")`。前端字典文件缺失或没有 `DICT_TYPE` 枚举时停止。
 - `creates[].name` 必填：2–8 个汉字，不能等于 `dictType`，不要把列注释原样当作 `name`；它写入 `system_dict_type.name`，vue3 `dict.ts` 的注释也用这个中文名，新枚举成员无尾逗号。
 - 未传 `--dict-decision` 时：跳过枚举与 TODO 处理（不猜测、不落盘常量/枚举）；技能流程在 `apply_bundle` 前必须写好 `.tmp/dict-decision.json` 并传入该参数。SQL 字典 INSERT 同样只认该文件的 `creates`。
 - `enums` 是「已有字典类型 → 已有枚举全名」对照表，不是列名规则；`{basePackage}` 替换为配置包名。绑定且对照表有类名时：`{@link TODO}` 换成该类名，`@DictFormat` 改成 `DictTypeConstants` 常量并补模块 import；非白名单绑定在 `enums` 对照表没有类名时停止，不编类名。绑定还要求类型名以 `common_` 或当前模块名加下划线开头，或属于 `dictBindWhitelist` 只读白名单；`{@link}` 不写另一个业务模块的枚举类。

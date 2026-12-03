@@ -7,7 +7,12 @@ from tempfile import TemporaryDirectory
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from scripts.project_config import ConfigError, enum_reference, load_project_config
+from scripts.project_config import (
+    ConfigError,
+    ProjectConfig,
+    enum_reference,
+    load_project_config,
+)
 
 
 class TestProjectConfig(unittest.TestCase):
@@ -228,3 +233,16 @@ class TestFrontendDictFlavor(unittest.TestCase):
             config = load_project_config(workspace)
             self.assertEqual(config.front_type, 20)
             self.assertEqual(config.frontend_app_root, "src")
+        direct = ProjectConfig(
+            base_package="cn.fanstars",
+            boot_root=Path("fan-base"),
+            vben_root=Path("fan-base-vben"),
+            frontend_path_prefix="fan-base-vben/",
+            frontend_app_root="src",
+            backend_path_prefix="fan-module-",
+            sql_dir=Path("fan-base/sql/mysql"),
+            sql_module_prefix="fan-module-",
+            menu_table="system_menu",
+            parent_menu_path="",
+        )
+        self.assertEqual(direct.frontend_dict_flavor, "vue3")

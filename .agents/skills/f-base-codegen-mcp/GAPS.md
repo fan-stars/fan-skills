@@ -4,14 +4,14 @@
 
 vben 已停止维护：vben Velocity 模板保留，但技能后处理不再调用 vben 写入分支；`vbenRoot` 仍是 vue3 工程根的字段名。
 
-## 本轮已修（技能侧，2026-12-03）
+## 本轮已修（2026-12-03）
 
 1. 空串：字典 `creates[].values[].value` 允许空串，`label` 与 `constant` 仍必填。
 2. 白名单只读绑定：`dictBindWhitelist` 支持 bind-only，只写本模块 `DictTypeConstants`，不写对方模块 `{@link}`。
 3. vue3 对齐：列表按列宽类别写 `header-align` / `align`。
 4. 落盘前格式化：对解压副本跑 Prettier，`--dry-run` 也执行。
 5. 字典中文名：`creates[].name` 必填（2–8 个汉字，不能等于 `dictType`），写入 `system_dict_type.name` 与 vue3 `dict.ts` 注释，不再等于 `type`。
-6. `codegen_create_table` 默认 `frontType` 为 `20`（MCP 线 `front-type: 20`），预览不再按 vben 缺省；manifest 不是 `20` 时不写 ZIP 前端，`dict.ts` 仍更新。
+6. 技能侧已修：`manifest.frontType` 不是 `20` 时不写 ZIP 前端，`dict.ts` 仍更新。MCP 侧：`front-type: 20` 待同批后端改动落地；落地前 `codegen_create_table` 预览仍按 40。
 7. vben 后处理停止维护：vben Velocity 模板保留，技能后处理不再调用 vben 写入分支；`frontendDictFlavor` 必填且只能是 `vue3`。
 8. `importExcelVO.vm` / `importRespVO.vm` 的 package 改用 `businessNamePackage`；模板侧已修，见工作区 `docs/standards/codegen-gaps.md` 第 7 条。
 
@@ -35,5 +35,5 @@ vben 已停止维护：vben Velocity 模板保留，但技能后处理不再调�
 1. `reference.md` 把 `codegen_import` 的 `dataSourceConfigId` 写成可选。服务端可能拒绝缺少该字段的请求。技能说明和服务端本次都不改。
 2. 菜单和按钮 id 以本地 SQL 规范为准，由人对照本地 SQL 补全。父级 INSERT 已存在就用那条 id；不存在则按号段取号。按钮同样对照已有 INSERT。远程 MCP 看不到本地 SQL，不要把「脚本自动发号」写成已经可靠。
 3. `sql/mysql/README.md` 的删表条数、表张数、菜单下一个由人维护。脚本不改这些计数。
-4. 前端文件按 bundle 落盘；`frontType` 不是 `20` 时不写 ZIP 前端，但 `dict.ts` 仍更新。
+4. 前端文件按 bundle 落盘；`manifest.frontType` 不是 `20` 时不写 ZIP 前端，但 `dict.ts` 仍更新。
 5. 空的 Mapper XML 要保留。脚本只是照 manifest 复制；远程会带上这个空文件。不要改成跳过空 XML。
