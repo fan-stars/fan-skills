@@ -2369,18 +2369,21 @@ export function useGridColumns() {
             self.assertEqual(after.count("'SQL探针查询'"), 1)
             self.assertEqual(len(list((config.sql_dir / "upgrade").glob("*.sql"))), 1)
 
+    @unittest.skipUnless(os.environ.get("MCP_WS"), "set MCP_WS to the MCP workspace root")
     def test_mcp_sources_use_vue3_menu_and_front_type(self) -> None:
-        root_value = os.environ.get("MCP_WS")
-        if not root_value:
-            self.skipTest("set MCP_WS to the MCP workspace root")
-        root = Path(root_value)
+        """MCP 源码用不带「管理」的本页菜单名与默认 front-type 20。
+
+        运行：MCP_WS=<MCP 工作区根> python3 -m unittest tests.test_apply_bundle.TestApplyBundle.test_mcp_sources_use_vue3_menu_and_front_type
+        """
+        root = Path(os.environ["MCP_WS"])
         builder = (root / "yudao-boot-mini/yudao-module-infra/src/main/java/cn/iocoder/yudao/"
                    "module/infra/service/codegen/inner/CodegenMenuPlanBuilder.java").read_text(encoding="utf-8")
         yaml = (root / "yudao-boot-mini/yudao-server/src/main/resources/application.yaml").read_text(encoding="utf-8")
         self.assertIn("menu.setName(comment);", builder)
+        self.assertNotIn("menu.setName(comment +", builder)
         self.assertNotIn('comment + "管理"', builder)
-        self.assertIn("comment + names.get(i)", builder)
-        self.assertIn("front-type: 20", yaml)
+        self.assertIn("button.setName(comment + names.get(i));", builder)
+        self.assertIn("front-type: 20 # 前端模版的类型", yaml)
         self.assertNotIn("front-type: 40", yaml)
 
 
