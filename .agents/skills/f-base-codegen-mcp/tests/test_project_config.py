@@ -201,7 +201,8 @@ class TestFrontendDictFlavor(unittest.TestCase):
             with self.subTest(frontType=front_type):
                 with tempfile.TemporaryDirectory() as tmp:
                     workspace = self._workspace(tmp, {"frontType": front_type})
-                    with self.assertRaises(ConfigError):
+                    with self.assertRaisesRegex(
+                            ConfigError, "缺失，必须配置为 vue3"):
                         load_project_config(workspace)
 
     def test_invalid_flavor_rejected(self) -> None:
@@ -210,7 +211,8 @@ class TestFrontendDictFlavor(unittest.TestCase):
                 with tempfile.TemporaryDirectory() as tmp:
                     workspace = self._workspace(tmp, {"frontType": 20,
                                                       "frontendDictFlavor": flavor})
-                    with self.assertRaises(ConfigError):
+                    with self.assertRaisesRegex(
+                            ConfigError, "必须是 vue3，当前为"):
                         load_project_config(workspace)
 
     def test_vue3_flavor_loaded(self) -> None:

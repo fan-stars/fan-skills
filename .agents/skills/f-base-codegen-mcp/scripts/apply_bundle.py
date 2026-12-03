@@ -1441,11 +1441,13 @@ def ensure_frontend_dict_key(vben_root: Path, module: str, dict_type: str,
     vue3 用 src/utils/dict.ts 的 DICT_TYPE 枚举，注释写字典中文名；
     下方 vben 分组写入分支保留，但 flavor 非 vue3 已直接停止，不再可达。
     """
-    flavor = config.frontend_dict_flavor if config else "vben"
-    if flavor != "vue3":
-        raise ConfigError(f"前端字典 flavor 必须是 vue3: {flavor}")
-    if flavor == "vue3":
-        relative = (config.frontend_dict_file if config else "") or "src/utils/dict.ts"
+    if config is None:
+        raise ConfigError("缺少项目配置，无法确定前端字典 flavor")
+    if config.frontend_dict_flavor != "vue3":
+        raise ConfigError(
+            f"前端字典 flavor 必须是 vue3，当前为 {config.frontend_dict_flavor!r}")
+    if config.frontend_dict_flavor == "vue3":
+        relative = config.frontend_dict_file or "src/utils/dict.ts"
         path = vben_root / relative
         if not path.exists():
             raise ConfigError(f"找不到前端字典常量文件: {path}")
@@ -1482,8 +1484,8 @@ def ensure_frontend_dict_key(vben_root: Path, module: str, dict_type: str,
         path.write_text(text[:match.start(2)] + "\n".join(lines) + text[match.end(2):],
                         encoding="utf-8")
         return
-    relative = (config.frontend_dict_file if config else "") or \
-        "packages/constants/src/dict-enum.ts"
+    # 设计 §4.2：vben 写入分支本轮保留但不再调用。
+    relative = config.frontend_dict_file or "packages/constants/src/dict-enum.ts"
     path = vben_root / relative
     if not path.exists():
         raise ConfigError(f"找不到前端字典常量文件: {path}")

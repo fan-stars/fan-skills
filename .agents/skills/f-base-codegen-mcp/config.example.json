@@ -44,7 +44,7 @@
   "frontendPrettierConfig": "prettier.config.js",
   "build": {
     "boot": "mvn -pl server -am -DskipTests compile",
-    "vben": "pnpm --filter @vben/web-antd build"
+    "vben": "pnpm build:prod"
   },
   "frontendDictFlavor": "vue3",
   "frontendDictFile": "src/utils/dict.ts"

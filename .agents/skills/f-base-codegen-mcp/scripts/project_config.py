@@ -83,8 +83,10 @@ def load_project_config(workspace: Path) -> ProjectConfig:
     sql_rules_path = workspace / rules_value if rules_value else None
     front_type = raw.get("frontType", 40)
     flavor = (raw.get("frontendDictFlavor") or "").strip()
+    if not flavor:
+        raise ConfigError("frontendDictFlavor 缺失，必须配置为 vue3")
     if flavor != "vue3":
-        raise ConfigError(f"frontendDictFlavor 必须是 vue3: {flavor}")
+        raise ConfigError(f"frontendDictFlavor 必须是 vue3，当前为 {flavor!r}")
     whitelist = raw.get("dictBindWhitelist", {})
     if not isinstance(whitelist, dict):
         raise ConfigError("dictBindWhitelist 必须是对象")

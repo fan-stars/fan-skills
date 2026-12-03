@@ -2454,3 +2454,27 @@ class FrontendDictKeyVue3Test(unittest.TestCase):
                 encoding="utf-8")
             with self.assertRaises(ConfigError):
                 load_project_config(workspace)
+
+    def test_non_vue3_flavor_stops_without_touching_vben_file(self) -> None:
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            vben_dict = root / "packages/constants/src/dict-enum.ts"
+            vben_dict.parent.mkdir(parents=True)
+            original = "const DICT_TYPE = {\n} as const;\nexport { DICT_TYPE };\n"
+            vben_dict.write_text(original, encoding="utf-8")
+            config = make_config()
+            config.frontend_dict_flavor = "vben"
+            config.frontend_dict_file = ""
+            config.vben_root = root
+            with self.assertRaisesRegex(ConfigError, "flavor 必须是 vue3"):
+                ensure_frontend_dict_key(root, "demo", "demo_status", config,
+                                         comment="演示状态")
+            self.assertEqual(original, vben_dict.read_text(encoding="utf-8"))
+
+    def test_missing_config_stops_without_creating_vben_file(self) -> None:
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            with self.assertRaisesRegex(ConfigError, "缺少项目配置"):
+                ensure_frontend_dict_key(root, "demo", "demo_status", None,
+                                         comment="演示状态")
+            self.assertEqual([], list(root.rglob("dict-enum.ts")))
