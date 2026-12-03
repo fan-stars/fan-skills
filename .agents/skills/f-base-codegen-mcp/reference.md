@@ -164,7 +164,7 @@ Cursor 一次只能配置一把 key。需要比较多把 key 时，用工作区 
 - 技能当前不写 `infra_job` 行；job 行由模块 SQL 手工维护，直到 codegen bundle 增加 job 元数据。
 - 菜单/按钮：显式 ID、全列、`b'1'`、`CURRENT_TIMESTAMP`。
 - 配置 `sqlRulesPath` 时：取该模块号段 `[base, upper)` 内 `fan*.sql` 已用最大编号 +1；传入 `--db-name` 时并入目标库同段最大值；`--menu-start-id` / `menuStartId` 只作下限，不得 ≥ 段上界。模块未登记、规则缺失或号段用尽时停止写入。
-- 未配置 `sqlRulesPath` 时：回退所有 `{sqlModulePrefix}*.sql` 全局最大编号 +1；传入 `--db-name` 时查全局 `MAX(id)`，并提示未使用号段规则。
+- 未配置 `sqlRulesPath` 时 CLI 拒绝落盘；函数级回退仅用于直接调用/单测，不作为 CLI 行为。
 - `table.parentMenuId` 固定为 `0`，只用来通过远端校验。`menu.plan.json` 不写这个字段。父菜单按 path/name 先查本地 SQL，再查数据库；都没有时创建一级菜单，同一条父 INSERT 写入基线与增量；多条菜单 INSERT 之间不留空行；不写死 `/system`。
 - 菜单合并到 `{sqlModulePrefix}{module}.sql`（默认 `fan-module-`）；文件不存在时新建最小骨架。
 - 字典：`--dict-decision` 的 `creates` 写入 `system_dict_type` / `system_dict_data` INSERT（两表各自段内最大编号 +1）；枚举与 TODO 也以该结论文件为唯一输入。菜单按 id 有序插入 `menuTable` 记录段，不追加到末尾。

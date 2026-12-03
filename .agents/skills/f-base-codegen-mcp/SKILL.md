@@ -115,7 +115,7 @@ python3 ~/.agents/skills/f-base-codegen-mcp/scripts/apply_bundle.py \
 - MCP 数据源由客户端 `X-Mcp-DataSource` 请求头决定；项目配置不保存数据源编号。
 - 无请求头时由 MCP 使用默认数据源；密钥未分配默认数据源时工具调用会失败。
 - MCP 库和本地开发库是两套环境：MCP 后续独立部署，不要求库名/实例一致；本地 SQL 只执行到项目开发库。
-- 配置 `sqlRulesPath` 时，模块必须已登记在 `modules`；JSON 缺失/非法、模块未登记或号段用尽时停止写入。未配置时回退全局最大编号 +1 并提示。新模块先用 `scripts/register_module.py` 在本工作区登记号段与错误码区间；默认 dry-run，确认后再 `--apply`。号段由各线自行维护，脚本不绑定分支名。
+- 配置 `sqlRulesPath` 时，模块必须已登记在 `modules`；JSON 缺失/非法、模块未登记或号段用尽时停止写入。未配置时 CLI 在 `preflight` 拒绝落盘并提示登记号段；`ensure_parent_menu` 的函数级 `sort=10`/全局最大编号回退只用于直接调用与单测，不作为 CLI 可观察行为。新模块先用 `scripts/register_module.py` 在本工作区登记号段与错误码区间；默认 dry-run，确认后再 `--apply`。号段由各线自行维护，脚本不绑定分支名。
 - 密钥表里的“无数据源”实际是“仅默认数据源 0”，不是 `[]`。
 - 显式传 `dataSourceConfigId` 时必须等于当前 `X-Mcp-DataSource` 上下文，否则拒绝。
 - 表重命名只影响物理表名和 `codegen.tableName`；独立本地库需要单独执行本地 `RENAME TO` 并更新 SQL。
@@ -130,7 +130,7 @@ python3 ~/.agents/skills/f-base-codegen-mcp/scripts/apply_bundle.py \
 - 菜单记录合并到 `moduleName` 对应的 `{sqlModulePrefix}{module}.sql`（默认 `fan-module-`）；文件不存在时新建。
 - Job 种子行统一在 `fan-module-infra.sql`：`infra_job` 的 DDL 与全部 job 行都在该文件；跨模块 handler（如 system 的 `TokenCleanJob`）在行上方注释标注；job id 按 handler 所属模块号段，`QRTZ_*`/`infra_job_log` 不写种子行。
 - 技能当前不写 job 行；不要从 `infra_job` 反推或自动生成 job。
-- 菜单编号按 `sqlRulesPath` 的模块号段取号：段内 `{sqlModulePrefix}*.sql` 最大编号 +1，传 `--db-name` 时并入目标库同段最大值；`--menu-start-id` / `menuStartId` 只作下限，不得 ≥ 段上界。未配置时回退全局最大编号 +1，并提示未使用号段规则。
+- 菜单编号按 `sqlRulesPath` 的模块号段取号：段内 `{sqlModulePrefix}*.sql` 最大编号 +1，传 `--db-name` 时并入目标库同段最大值；`--menu-start-id` / `menuStartId` 只作下限，不得 ≥ 段上界。未配置时 CLI 拒绝落盘；函数级回退只用于直接调用与单测。
 - 父菜单先查 SQL/数据库；没有则创建一级菜单，不写死 `/system`。
 - 导入/建表后必须 `codegen_update` 显式设置 `moduleName`；`demo` 是合法模块，不做特殊拦截。
 - 按 `moduleScaffold` 建骨架：`parent`、`jar`、已配置的 starter、根 pom 的 `<module>` 行、server 依赖（不写 version）、BOM 里带 `${revision}` 的登记，以及调用 `openApiMethod` 的 `*WebConfiguration`。模块 pom.xml 已存在则不改；只有目录或扁平构建文件时补齐缺失的 pom、分组配置、空错误码接口和三处登记；已有源文件和已有登记行不覆盖。缺键脚本停止。不需要改服务端 `module-names`，也不需要重启 MCP。
