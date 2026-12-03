@@ -1296,6 +1296,8 @@ def apply_sql(config: ProjectConfig, manifest: dict, workdir: Path,
                     print(f"skip dict type {dict_type}")
                 else:
                     fresh.append(item)
+            for item in fresh:
+                _require_dict_create_name(item, item["dictType"])
             if fresh:
                 dict_sql = render_dict_sql(fresh, sql, base, upper)
     if not (new_ddl or menu_sql or dict_sql):
@@ -1524,6 +1526,15 @@ def _dict_prefix_ok(module: str, dict_type: str, action: str,
     return False
 
 
+def _require_dict_create_name(item: dict, dict_type: str) -> str:
+    name = item.get("name")
+    if not isinstance(name, str) or not re.fullmatch(r"[\u4e00-\u9fff]{2,8}", name):
+        raise ConfigError(f"creates[{dict_type}] name 必须是 2–8 个汉字")
+    if name == dict_type:
+        raise ConfigError(f"creates[{dict_type}] name 不能等于 dictType")
+    return name
+
+
 def _validate_dict_decision(config: ProjectConfig, decision: dict,
                             module: str) -> tuple[list[dict], dict[str, dict]]:
     """校验 dict-decision 全文；全部通过后才允许落盘。返回 (columns, creates_by_type)。"""
@@ -1554,11 +1565,7 @@ def _validate_dict_decision(config: ProjectConfig, decision: dict,
         values = item.get("values")
         if not isinstance(values, list) or not values:
             raise ConfigError(f"creates 缺少 values: {dict_type}")
-        name = item.get("name")
-        if not isinstance(name, str) or not re.fullmatch(r"[\u4e00-\u9fff]{2,8}", name):
-            raise ConfigError(f"creates[{dict_type}] name 必须是 2–8 个汉字")
-        if name == dict_type:
-            raise ConfigError(f"creates[{dict_type}] name 不能等于 dictType")
+        _require_dict_create_name(item, dict_type)
         constants: list[str] = []
         for index, entry in enumerate(values):
             if not isinstance(entry, dict):

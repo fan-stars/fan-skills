@@ -2119,6 +2119,37 @@ export function useGridColumns() {
         self.assertIn(", 1, 10, 0, '/demo'", row)
         self.assertIn("'1', CURRENT_TIMESTAMP, '1'", row)
 
+    def test_apply_sql_dry_run_rejects_missing_dict_name(self) -> None:
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            rules = root / "README.md"
+            rules.write_text(
+                "<!-- sql-id-segments:start -->\n```json\n"
+                '{"modules":{"demo":4001},"nextModuleBase":5001,'
+                '"autoIncrement":{"default":10001,"shared":{"system_menu":100001}}}\n'
+                "```\n<!-- sql-id-segments:end -->\n"
+                "| demo | [4001, 5001) | 4001 | 4001 | 4001 | 4001 |\n",
+                encoding="utf-8")
+            config = make_config()
+            config.sql_rules_path = rules
+            config.boot_root = root / "repo"
+            config.sql_dir = root / "sql"
+            config.sql_dir.mkdir()
+            workdir = root / "bundle"
+            workdir.mkdir()
+            decision = root / "dict-decision.json"
+            decision.write_text(
+                '{"columns":[],"creates":[{"dictType":"demo_status","values":'
+                '[{"value":"0","label":"开启","constant":"ENABLE"}]}]}',
+                encoding="utf-8")
+            ddl = root / "demo.sql"
+            ddl.write_text("CREATE TABLE `demo_sql_probe` (`id` bigint NOT NULL AUTO_INCREMENT);",
+                           encoding="utf-8")
+            with self.assertRaises(ConfigError) as caught:
+                apply_sql(config, {"moduleName": "demo", "businessName": "sql"},
+                          workdir, [ddl], True, dict_decision=decision)
+            self.assertIn("name 必须是 2–8 个汉字", str(caught.exception))
+
 
 if __name__ == "__main__":
     unittest.main()
