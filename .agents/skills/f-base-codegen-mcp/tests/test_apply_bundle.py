@@ -1419,6 +1419,7 @@ export function useGridColumns() {
                 "columns": [{"column": "flag", "action": "create", "dictType": "demo_flag"}],
                 "creates": [{
                     "dictType": "demo_flag",
+                    "name": "演示标记",
                     "values": [
                         {"value": "0", "label": "开启", "constant": "ENABLE"},
                         {"value": "1", "label": "关闭", "constant": "DISABLE"},
@@ -1471,6 +1472,7 @@ export function useGridColumns() {
                 "columns": [{"column": "flag", "action": "create", "dictType": "common_flag"}],
                 "creates": [{
                     "dictType": "common_flag",
+                    "name": "公共标记",
                     "values": [{"value": "0", "label": "开", "constant": "ON"}],
                 }],
             }, module="demo")
@@ -1481,6 +1483,7 @@ export function useGridColumns() {
             ],
             "creates": [{
                 "dictType": "demo_flag",
+                "name": "演示标记",
                 "values": [{"value": "0", "label": "开", "constant": "ON"}],
             }],
         }, module="demo")
@@ -1524,6 +1527,7 @@ export function useGridColumns() {
                              "dictType": "system_user_sex"}],
                 "creates": [{
                     "dictType": "system_user_sex",
+                    "name": "用户性别",
                     "values": [{"value": "0", "label": "男", "constant": "MALE"}],
                 }],
             }, module="demo")
@@ -1666,6 +1670,7 @@ export function useGridColumns() {
                 "columns": [{"column": "flag", "action": "create", "dictType": "demo_flag"}],
                 "creates": [{
                     "dictType": "demo_flag",
+                    "name": "演示标记",
                     "values": [
                         {"value": "0", "label": "开启"},
                         {"value": "1", "label": "关闭", "constant": "DISABLE"},
@@ -1817,12 +1822,40 @@ export function useGridColumns() {
             finally:
                 os.chmod(sql_dir, 0o755)
 
+    def test_dict_create_requires_chinese_name(self) -> None:
+        from scripts.project_config import ConfigError
+        config = make_config()
+        with self.assertRaises(ConfigError):
+            apply_bundle._validate_dict_decision(config, {
+                "columns": [],
+                "creates": [{"dictType": "demo_status", "values": [
+                    {"value": "0", "label": "开启", "constant": "ENABLE"}]}],
+            }, "demo")
+        with self.assertRaises(ConfigError):
+            apply_bundle._validate_dict_decision(config, {
+                "columns": [],
+                "creates": [{"dictType": "demo_status", "name": "demo_status", "values": [
+                    {"value": "0", "label": "开启", "constant": "ENABLE"}]}],
+            }, "demo")
+        columns, creates = apply_bundle._validate_dict_decision(config, {
+            "columns": [],
+            "creates": [{"dictType": "demo_status", "name": "演示状态", "values": [
+                {"value": "0", "label": "开启", "constant": "ENABLE"}]}],
+        }, "demo")
+        self.assertEqual(creates["demo_status"]["name"], "演示状态")
+        line = render_dict_sql(
+            [{"dictType": "demo_status", "name": "演示状态", "values": [
+                {"value": "0", "label": "开启", "constant": "ENABLE"}]}],
+            "", 4001, 5001)[0]
+        self.assertIn("'演示状态', 'demo_status'", line)
+
     def test_dict_create_allows_empty_value(self) -> None:
         config = make_config()
         columns, creates = apply_bundle._validate_dict_decision(config, {
             "columns": [{"column": "kind", "action": "create", "dictType": "demo_kind"}],
             "creates": [{
                 "dictType": "demo_kind",
+                "name": "演示种类",
                 "values": [
                     {"value": "", "label": "空", "constant": "EMPTY"},
                     {"value": "1", "label": "甲", "constant": "ONE"},
@@ -1839,6 +1872,7 @@ export function useGridColumns() {
                 "columns": [{"column": "kind", "action": "create", "dictType": "demo_kind"}],
                 "creates": [{
                     "dictType": "demo_kind",
+                    "name": "演示种类",
                     "values": [{"value": "", "label": "", "constant": "EMPTY"}],
                 }],
             }, module="demo")

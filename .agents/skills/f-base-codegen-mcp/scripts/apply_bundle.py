@@ -949,7 +949,7 @@ def render_dict_sql(creates: list[dict], sql: str, base: int, upper: int) -> lis
     lines: list[str] = []
     for item in creates:
         dict_type = item["dictType"]
-        name = item.get("name") or dict_type
+        name = item["name"]
         lines.append(
             f"INSERT INTO `system_dict_type` (`id`, `name`, `type`, `status`, `remark`, "
             f"`creator`, `create_time`, `updater`, `update_time`, `deleted`, `deleted_time`) "
@@ -1554,6 +1554,11 @@ def _validate_dict_decision(config: ProjectConfig, decision: dict,
         values = item.get("values")
         if not isinstance(values, list) or not values:
             raise ConfigError(f"creates 缺少 values: {dict_type}")
+        name = item.get("name")
+        if not isinstance(name, str) or not re.fullmatch(r"[\u4e00-\u9fff]{2,8}", name):
+            raise ConfigError(f"creates[{dict_type}] name 必须是 2–8 个汉字")
+        if name == dict_type:
+            raise ConfigError(f"creates[{dict_type}] name 不能等于 dictType")
         constants: list[str] = []
         for index, entry in enumerate(values):
             if not isinstance(entry, dict):
