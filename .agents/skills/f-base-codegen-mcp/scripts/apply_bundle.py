@@ -1420,7 +1420,7 @@ def ensure_frontend_dict_key(vben_root: Path, module: str, dict_type: str,
             lines[last] = (
                 f"{member.group(1)}{member.group(2)}{member.group(3)}"
                 f"'{member.group(4)}'," + (f" {comment}" if comment else ""))
-        lines.append(f"  {constant} = '{dict_type}', // 生成")
+        lines.append(f"  {constant} = '{dict_type}' // 生成")
         path.write_text(text[:match.start(2)] + "\n".join(lines) + text[match.end(2):],
                         encoding="utf-8")
         return

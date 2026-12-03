@@ -1,5 +1,6 @@
 import io
 import os
+import re
 import sys
 import unittest
 from contextlib import redirect_stdout
@@ -1942,7 +1943,8 @@ class FrontendDictKeyVue3Test(unittest.TestCase):
                                      "member_status", self._config(root))
             text = path.read_text(encoding="utf-8")
             self.assertIn("  LAST = 'last',\n", text)
-            self.assertIn("  MEMBER_STATUS = 'member_status', // 生成\n", text)
+            self.assertIn("  MEMBER_STATUS = 'member_status' // 生成\n", text)
+            self.assertNotIn("  MEMBER_STATUS = 'member_status',\n", text)
 
     def test_inline_comment_keeps_position(self) -> None:
         with TemporaryDirectory() as tmp:
@@ -1979,8 +1981,9 @@ class FrontendDictKeyVue3Test(unittest.TestCase):
             path = self._write(root, "")
             ensure_frontend_dict_key(root / "yudao-ui-admin-vue3", "member",
                                      "member_status", self._config(root))
-            self.assertIn("  MEMBER_STATUS = 'member_status', // 生成",
+            self.assertIn("  MEMBER_STATUS = 'member_status' // 生成",
                           path.read_text(encoding="utf-8"))
+            self.assertNotIn("member_status',", path.read_text(encoding="utf-8"))
 
     def test_missing_enum_raises_config_error(self) -> None:
         with TemporaryDirectory() as tmp:
@@ -2000,3 +2003,19 @@ class FrontendDictKeyVue3Test(unittest.TestCase):
                 ensure_frontend_dict_key(root / "yudao-ui-admin-vue3", "member",
                                          "member_status", self._config(root))
             self.assertIn('  LAST = "last"', path.read_text(encoding="utf-8"))
+
+    def test_second_key_is_the_only_member_without_comma(self) -> None:
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            path = self._write(root, "  LAST = 'last'")
+            config = self._config(root)
+            vue3 = root / "yudao-ui-admin-vue3"
+            ensure_frontend_dict_key(vue3, "member", "member_status", config)
+            ensure_frontend_dict_key(vue3, "member", "member_kind", config)
+            text = path.read_text(encoding="utf-8")
+            self.assertIn("  MEMBER_STATUS = 'member_status', // 生成\n", text)
+            self.assertIn("  MEMBER_KIND = 'member_kind' // 生成\n", text)
+            self.assertIsNone(re.search(r",\s*// 生成\n\}", text))
+            again = text
+            ensure_frontend_dict_key(vue3, "member", "member_kind", config)
+            self.assertEqual(again, path.read_text(encoding="utf-8"))
