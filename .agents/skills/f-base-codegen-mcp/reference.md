@@ -32,6 +32,8 @@
 | `build.boot` | 否 | 无 | 后端构建命令 |
 | `build.vben` | 否 | 无 | 前端构建命令（vue3 工程，键名保留） |
 
+`frontType` 不是 `20` 时（仅用户显式要求 `40`），ZIP 前端不落盘，但后端、SQL 与 `dict.ts` 仍更新；`40` 只是兼容入口，vben 已停止维护。
+
 配置 `sqlRulesPath` 时，模块必须已登记在 `modules`；JSON 缺失/非法、模块未登记或号段用尽时停止写入。未登记时运行 `scripts/register_module.py --module <名> --readme <sqlRulesPath> --java <ServiceErrorCodeRange>`（先看 diff，再加 `--apply`）。号段写在当前工作区文件里，不检查分支名。
 
 配置文件不能保存 MCP 密钥。

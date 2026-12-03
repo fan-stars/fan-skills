@@ -27,7 +27,7 @@ class ProjectConfig:
     parent_menu_path: str
     front_type: int = 20
     frontend_dict_file: str = ""
-    frontend_dict_flavor: str = "vben"
+    frontend_dict_flavor: str = "vue3"
     menu_start_id: int | None = None
     module_scaffold: dict = field(default_factory=dict)
     enums: dict[str, str] = field(default_factory=dict)
