@@ -33,7 +33,7 @@ Spring Boot、Fan 后端与 Java 重构
 
 #### 主要覆盖内容
 
-十二份结论与 prompts.md 列宽定稿、字典 bind/create/none 与 .tmp 结论文件、单表/树表/主子表判定、三字段切段与人工覆盖、register_module 号段登记、apply_bundle 按基线/当前文件/新结果三方合并、菜单种子与字典 SQL 及按表事务与号段取号排序、同父级同 path 跳过与同名异 path 停止、前端字典两种形态（vben dict-enum.ts 保留但停用、vue3 dict.ts 生效）、manifest 非 20 只跳前端、frontendFormatCommand 落盘前格式化、148 项脚本单测覆盖。
+十二份结论与 prompts.md 列宽定稿、字典 bind/create/none 与 .tmp 结论文件、单表/树表/主子表判定、三字段切段与人工覆盖、register_module 号段登记、apply_bundle 按基线/当前文件/新结果三方合并、菜单种子与字典 SQL 及按表事务与号段取号排序、同父级同 path 跳过与同名异 path 停止、前端字典两种形态（vben dict-enum.ts 保留但停用、vue3 dict.ts 生效）、manifest 非 20 只跳前端、frontendFormatCommand 落盘前格式化、148 项脚本单测 + 1 项 MCP 源码检查（需 MCP_WS）覆盖。
 
 #### 注意事项
 
