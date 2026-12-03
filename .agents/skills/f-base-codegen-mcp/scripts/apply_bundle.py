@@ -354,13 +354,17 @@ def is_frontend_crud_index(logical: str) -> bool:
 
 
 def zip_front_type(manifest: dict) -> int | None:
+    """只接受 int 类型的 frontType；缺省或非 int 返回 None。"""
     value = manifest.get("frontType")
     return value if isinstance(value, int) else None
 
 
 def check_frontend_index_owners(manifest: dict, workdir: Path,
                                 config: ProjectConfig) -> None:
-    """目标 index 已属于另一个 className 时停写，避免同 businessName 互盖。"""
+    """目标 index 已属于另一个 className 时停写，避免同 businessName 互盖。
+
+    非 20 清单在此跳过并打印，不检查 owner；owner 检查只在 vue3 清单发生。
+    """
     class_name = manifest.get("className")
     if not class_name:
         return

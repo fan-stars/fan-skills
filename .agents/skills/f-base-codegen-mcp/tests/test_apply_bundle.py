@@ -96,14 +96,18 @@ class TestApplyBundle(unittest.TestCase):
                     {"kind": "frontend", "path": "yudao-ui-admin-vben/src/views/demo/index.vue"},
                 ],
             }
-            copy_sources(manifest, workdir, config, dry_run=False, workspace=root)
-            self.assertTrue((config.boot_root / "yudao-module-demo/Demo.java").is_file())
+            backend_target = config.boot_root / "yudao-module-demo/Demo.java"
+            copied = copy_sources(manifest, workdir, config, dry_run=False, workspace=root)
+            self.assertIn(backend_target, [target for _source, target in copied])
+            self.assertTrue(backend_target.is_file())
             self.assertFalse(any(config.vben_root.rglob("index.vue")))
             manifest["frontType"] = 40
-            copy_sources(manifest, workdir, config, dry_run=False, workspace=root)
+            copied = copy_sources(manifest, workdir, config, dry_run=False, workspace=root)
+            self.assertIn(backend_target, [target for _source, target in copied])
             self.assertFalse(any(config.vben_root.rglob("index.vue")))
             manifest["frontType"] = "20"
-            copy_sources(manifest, workdir, config, dry_run=False, workspace=root)
+            copied = copy_sources(manifest, workdir, config, dry_run=False, workspace=root)
+            self.assertIn(backend_target, [target for _source, target in copied])
             self.assertFalse(any(config.vben_root.rglob("index.vue")))
             manifest["frontType"] = 20
             copy_sources(manifest, workdir, config, dry_run=False, workspace=root)
