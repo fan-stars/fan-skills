@@ -10,13 +10,13 @@
 | `basePackageKey` | 否 | `base-package` | yaml 里包名属性路径（点分隔全路径或叶子键名） |
 | `applicationConfig` | 否 | boot 下自动查找 | 供 `basePackageKey` 读取包名的 application.yaml |
 | `bootRoot` | 是 | 无 | 后端仓库目录 |
-| `vbenRoot` | 是 | 无 | 前端仓库目录 |
-| `frontType` | 否 | `40` | Vben5 Ant Design |
+| `vbenRoot` | 是 | 无 | 前端工程根目录（vue3；键名保留） |
+| `frontType` | 否 | `20` | 前端类型：`20` 为 vue3（默认）；`40` 仅显式传入时保留（vben 已停止维护） |
 | `backendPathPrefix` | 是 | 无 | 清单后端路径前缀 |
 | `frontendPathPrefix` | 是 | 无 | 清单前端路径前缀 |
-| `frontendAppRoot` | 否 | `apps/web-antd/src` | 前端子应用 src |
-| `frontendDictFlavor` | 否 | 按 `frontType` 推导（20→`vue3`，其余 `vben`） | 前端字典常量文件形态：`vben`（`packages/constants/src/dict-enum.ts` 的 `*_DICT` 分组）或 `vue3`（`src/utils/dict.ts` 的 `DICT_TYPE` 枚举） |
-| `frontendDictFile` | 否 | 按形态取默认 | 覆盖前端字典常量文件路径（相对 `vbenRoot`）；两种形态都生效 |
+| `frontendAppRoot` | 否 | `src` | 前端工程内源码根；MCP 线默认 vue3，通常就是 `src` |
+| `frontendDictFlavor` | 是 | 无 | 必须是 `vue3`：写入 `src/utils/dict.ts` 的 `DICT_TYPE` 枚举；vben 已停止维护 |
+| `frontendDictFile` | 否 | `src/utils/dict.ts` | 覆盖前端字典常量文件路径（相对 `vbenRoot`） |
 | `sqlDir` | 是 | 无 | 模块 SQL 目录 |
 | `sqlModulePrefix` | 是 | 无 | 模块 SQL 文件名前缀 |
 | `sqlRulesPath` | 否 | 无 | SQL 规则文件路径（含 `sql-id-segments` JSON），配置后按模块号段取号 |
@@ -30,7 +30,7 @@
 | `frontendFormatCommand` | 否 | `pnpm exec prettier --write` | 落盘前格式化本次解压出的前端文件；`vbenRoot` 无 `node_modules` 或命令失败时警告并跳过；命令失败时 warning 带上命令和退出码 |
 | `frontendPrettierConfig` | 否 | `prettier.config.js` | 落盘格式化时，若命令还没有 `--config`/`-c` 且该文件存在，则追加其绝对路径。空字符串表示不追加。Prettier 从被格式化文件的路径向上找配置，不从 cwd 找 |
 | `build.boot` | 否 | 无 | 后端构建命令 |
-| `build.vben` | 否 | 无 | 前端构建命令 |
+| `build.vben` | 否 | 无 | 前端构建命令（vue3 工程，键名保留） |
 
 配置 `sqlRulesPath` 时，模块必须已登记在 `modules`；JSON 缺失/非法、模块未登记或号段用尽时停止写入。未登记时运行 `scripts/register_module.py --module <名> --readme <sqlRulesPath> --java <ServiceErrorCodeRange>`（先看 diff，再加 `--apply`）。号段写在当前工作区文件里，不检查分支名。
 
@@ -82,7 +82,7 @@
 
 示例表名使用 `demo_*`，不得用 `system_*` 作为默认库示例。
 
-vue3 默认管理端（frontType=20）时，逻辑前缀与仓库同名：
+vue3 默认管理端（frontType=20）时，`frontendAppRoot` 为 `src`，逻辑前缀与仓库同名：
 
 ```text
 {frontendPathPrefix}src/views/demo/demo/index.vue
@@ -90,13 +90,7 @@ vue3 默认管理端（frontType=20）时，逻辑前缀与仓库同名：
 例：yudao-ui-admin-vue3/ + src/ → <工作区>/yudao-ui-admin-vue3/src/views/demo/demo/index.vue
 ```
 
-
-路径示例：
-
-```text
-{vbenRoot}/src/views/demo/demo/index.vue
-→ {vbenRoot}/apps/web-antd/src/views/demo/demo/index.vue
-```
+vben 已停止维护，前端路径不再走 vben 子应用；`vbenRoot` 只是前端工程根的字段名。
 
 `frontendPathPrefix` 与 `vbenRoot` 独立：逻辑前缀不一定等于实际仓库目录。
 
@@ -185,23 +179,24 @@ docker exec -i -e MYSQL_PWD="$MYSQL_PWD" mysql8 \
 
 ## 前端 API 的 Dayjs 导入（技能后处理）
 
-- 生成模板会无条件写入 `import type { Dayjs } from 'dayjs';`（`vue3_vben5_ele/schema/api/api.ts.vm`；antd 只 `#parse`）。**不改模板**，由技能在 `apply_bundle` 落盘后收尾。
-- 处理对象：本次写入的 `apps/web-antd`（或配置的前端根）下对应业务 API `.ts`。
+- 生成模板会无条件写入 `import type { Dayjs } from 'dayjs';`（`codegen/vue3/api/api.ts.vm`）。**不改模板**，由技能在 `apply_bundle` 落盘后收尾。
+- 处理对象：本次写入的 vue3 `src/`（由 `frontendAppRoot` 定位）下对应业务 API `.ts`。
 - 判定：文件中若存在 `| Dayjs` 或字段类型 `: Dayjs`（含 `string | Dayjs`），保留 import；否则删除整行 `import type { Dayjs } from 'dayjs';`（含前后空行只留一处合理空白）。
 - 日期列范围与模板一致：Java 类型为 `date` / `LocalDate` / `LocalDateTime` 且出现在 create 或 update 契约中时才会用到 `Dayjs`。
 - 实现位置：后续可做成 `apply_bundle` 的确定性后处理函数；在此之前由执行技能的 Agent 按上列规则手工改落盘文件并纳入基线。
 
 ## 枚举与字典结论
 
-- `dict-decision.json`（`--dict-decision`）是建枚举、消字典 TODO、补前端 `dict-enum.ts` 键的**唯一**输入；不以 ZIP `dicts` 猜常量名，也不写字符串形式的 `@DictFormat("…")`。
+- `dict-decision.json`（`--dict-decision`）是建枚举、消字典 TODO、补 vue3 `src/utils/dict.ts` 的 `DICT_TYPE` 键的**唯一**输入；不以 ZIP `dicts` 猜常量名，也不写字符串形式的 `@DictFormat("…")`。
+- `creates[].name` 必填：2–8 个汉字，不能等于 `dictType`，不要把列注释原样当作 `name`；它写入 `system_dict_type.name`，vue3 `dict.ts` 的注释也用这个中文名，新枚举成员无尾逗号。
 - 未传 `--dict-decision` 时：跳过枚举与 TODO 处理（不猜测、不落盘常量/枚举）；技能流程在 `apply_bundle` 前必须写好 `.tmp/dict-decision.json` 并传入该参数。SQL 字典 INSERT 同样只认该文件的 `creates`。
 - `enums` 是「已有字典类型 → 已有枚举全名」对照表，不是列名规则；`{basePackage}` 替换为配置包名。绑定且对照表有类名时：`{@link TODO}` 换成该类名，`@DictFormat` 改成 `DictTypeConstants` 常量并补模块 import；非白名单绑定在 `enums` 对照表没有类名时停止，不编类名。绑定还要求类型名以 `common_` 或当前模块名加下划线开头，或属于 `dictBindWhitelist` 只读白名单；`{@link}` 不写另一个业务模块的枚举类。
 - 跨模块字典只读绑定：`dictBindWhitelist` 的键是字典类型，每项必须 `referenceOnly: true`。白名单只放行 bind，不放行 create；绑定时只写本模块 `DictTypeConstants` 常量，不写对方模块的 `{@link}`，也不要求 `enums` 对照表。白名单类型一律走只读路径，`enums` 里的链接只对非白名单 bind 生效。
 - `creates[].values[].value` 允许空串（表示空选项），`label` 与 `constant` 仍必填。取值不全是数字时枚举字段是 `String`，不实现 `ArrayValuable`。
 - 配置示例把 `common_status` 接到 `CommonStatusEnum`；白名单类型（如 `system_user_sex`）不写 `enums` 链接，走只读路径。类型链接只写完整类名，不向业务模块 import 另一个业务模块的枚举。
-- `create`：按结论常量名在 `{basePackage}.module.{module}.enums.{首段}` 新建枚举（数字 → `ArrayValuable<Integer>`；非数字 → `String` 且无该接口）；常量名用结论中的大写标识符，不因值 `1` 命名为 `DISABLE`；并在前端 `packages/constants/src/dict-enum.ts` 的 `{MODULE}_DICT` 分组补同名键（已存在则跳过）。
+- `create`：按结论常量名在 `{basePackage}.module.{module}.enums.{首段}` 新建枚举（数字 → `ArrayValuable<Integer>`；非数字 → `String` 且无该接口）；常量名用结论中的大写标识符，不因值 `1` 命名为 `DISABLE`；并在 vue3 `src/utils/dict.ts` 的 `DICT_TYPE` 枚举末尾补同名键（已存在则跳过），注释用 `creates[].name` 的中文名。
 - Javadoc 链接写完整类名，例如 `{@link cn.fanstars.framework.common.enums.CommonStatusEnum}`。
-- 字典类型与字典数据 INSERT 编号分别按各自表段内最大值加 1。
+- 字典类型与字典数据 INSERT 编号分别按各自表段内最大值加 1；`system_dict_type.name` 取 `creates[].name`。
 
 ## 改表
 
