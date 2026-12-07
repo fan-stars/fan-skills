@@ -1,11 +1,13 @@
 #!/usr/bin/env bash
-# record-release.sh 失败用例：坏 version、路径穿越、缺 gates、缺 manifest、台账已存在、非法 manifest。
+# record-release.sh 用例：成功生成（旧 8 参数缺省“无” / 三参数 / 空串归一化 / SQL 已 amend 进 merge）、
+# --help，以及失败用例：坏 version、路径穿越、缺必填参数、缺 gates、缺 manifest、台账已存在、非法 manifest。
 set -uo pipefail
 SKILL="$(cd "$(dirname "$0")/.." && pwd)"
 TMP="$(mktemp -d)"
 cleanup(){ local rc=$?; if [[ "$rc" -eq 0 ]]; then rm -rf "$TMP"; else echo "logs kept: $TMP" >&2; fi; }
 trap cleanup EXIT
 fail=0
+command -v shasum >/dev/null 2>&1 || { echo "FAIL missing command: shasum" >&2; exit 1; }
 SCRIPT="$SKILL/scripts/record-release.sh"
 ARGS=(--backend-commit aaaa --frontend-commit cccc --backend-diff '1 file changed' --frontend-diff '2 files changed' --backend-conflicts '1/0' --frontend-conflicts '2/1')
 LAST_CODE=0; LAST_LOG="$TMP/last.log"
@@ -34,9 +36,17 @@ expect_fail(){
 
 ws="$TMP/ok"; mk "$ws"
 run "$ws" v2026.12 "$ws/gates.tsv" "${ARGS[@]}"
-if [[ "$LAST_CODE" == 0 && -f "$ws/.fan-skills/f-yudao-upstream-upgrade/v2026.12.md" ]] \
-  && grep -q '^## 门禁' "$ws/.fan-skills/f-yudao-upstream-upgrade/v2026.12.md" \
-  && grep -q '| 静态 | PASS |' "$ws/.fan-skills/f-yudao-upstream-upgrade/v2026.12.md" \
+ok_ledger="$ws/.fan-skills/f-yudao-upstream-upgrade/v2026.12.md"
+if [[ "$LAST_CODE" == 0 && -f "$ok_ledger" ]] \
+  && grep -q '^## 门禁' "$ok_ledger" \
+  && grep -q '| 静态 | PASS |' "$ok_ledger" \
+  && grep -q '^## fan SQL 跟随' "$ok_ledger" \
+  && grep -qxF '| 提交 | aaaa | cccc |' "$ok_ledger" \
+  && grep -qxF '| fan SQL 提交 | 无 | - |' "$ok_ledger" \
+  && grep -qxF '| fan SQL diff | 无 | - |' "$ok_ledger" \
+  && grep -qxF '| SQL 报告 | 无 | - |' "$ok_ledger" \
+  && grep -qxF '| 报告 | 无 |' "$ok_ledger" \
+  && grep -qxF '| 提交 | 无 |' "$ok_ledger" \
   && [[ "$(jq -r '.lastRelease' "$ws/.fan-skills/f-yudao-upstream-upgrade/manifest.json")" == v2026.12 ]] \
   && wrote; then
   echo "PASS good release writes ledger + lastRelease"
@@ -44,8 +54,79 @@ else
   echo "FAIL good release (exit=$LAST_CODE)"; sed -n 1,10p "$LAST_LOG"; fail=1
 fi
 
+# 显式传三个可选参数：fan SQL 提交 / diff / 报告落进事实表与 fan SQL 跟随节。
+ws="$TMP/sql"; mk "$ws"
+SQLARGS=(--backend-sql-commit beef --backend-sql-diff '3 files changed, 10 insertions(+), 2 deletions(-)' --sql-report '.fan-skills/f-yudao-upstream-upgrade/sql/v2026.12.md')
+run "$ws" v2026.12 "$ws/gates.tsv" "${ARGS[@]}" "${SQLARGS[@]}"
+sql_ledger="$ws/.fan-skills/f-yudao-upstream-upgrade/v2026.12.md"
+if [[ "$LAST_CODE" == 0 && -f "$sql_ledger" ]] \
+  && grep -q '^## fan SQL 跟随' "$sql_ledger" \
+  && grep -qxF '| fan SQL 提交 | beef | - |' "$sql_ledger" \
+  && grep -qxF '| fan SQL diff | 3 files changed, 10 insertions(+), 2 deletions(-) | - |' "$sql_ledger" \
+  && grep -qxF '| SQL 报告 | .fan-skills/f-yudao-upstream-upgrade/sql/v2026.12.md | - |' "$sql_ledger" \
+  && grep -qxF '| 报告 | .fan-skills/f-yudao-upstream-upgrade/sql/v2026.12.md |' "$sql_ledger" \
+  && grep -qxF '| 提交 | beef |' "$sql_ledger" \
+  && [[ "$(jq -r '.lastRelease' "$ws/.fan-skills/f-yudao-upstream-upgrade/manifest.json")" == v2026.12 ]] \
+  && wrote; then
+  echo "PASS fan SQL flags written to ledger"
+else
+  echo "FAIL fan SQL flags (exit=$LAST_CODE)"; sed -n 1,12p "$LAST_LOG"; fail=1
+fi
+
+# 显式传空串：归一化为“无”，三行事实都写“无”。
+ws="$TMP/empty-sql"; mk "$ws"
+run "$ws" v2026.12 "$ws/gates.tsv" "${ARGS[@]}" --backend-sql-commit "" --backend-sql-diff "" --sql-report ""
+empty_ledger="$ws/.fan-skills/f-yudao-upstream-upgrade/v2026.12.md"
+if [[ "$LAST_CODE" == 0 && -f "$empty_ledger" ]] \
+  && grep -qxF '| fan SQL 提交 | 无 | - |' "$empty_ledger" \
+  && grep -qxF '| fan SQL diff | 无 | - |' "$empty_ledger" \
+  && grep -qxF '| SQL 报告 | 无 | - |' "$empty_ledger"; then
+  echo "PASS empty fan SQL flags normalized to 无"
+else
+  echo "FAIL empty fan SQL flags (exit=$LAST_CODE)"; sed -n 1,12p "$LAST_LOG"; fail=1
+fi
+
+# SQL 已 amend 进 merge：只传 --sql-report，台账 fan SQL 提交/diff 记“无”，报告保留路径。
+ws="$TMP/sql-in-merge"; mk "$ws"
+run "$ws" v2026.12 "$ws/gates.tsv" "${ARGS[@]}" --sql-report '.fan-skills/f-yudao-upstream-upgrade/sql/v2026.12.md'
+merge_ledger="$ws/.fan-skills/f-yudao-upstream-upgrade/v2026.12.md"
+if [[ "$LAST_CODE" == 0 && -f "$merge_ledger" ]] \
+  && grep -qxF '| fan SQL 提交 | 无 | - |' "$merge_ledger" \
+  && grep -qxF '| fan SQL diff | 无 | - |' "$merge_ledger" \
+  && grep -qxF '| SQL 报告 | .fan-skills/f-yudao-upstream-upgrade/sql/v2026.12.md | - |' "$merge_ledger" \
+  && grep -qxF '| 报告 | .fan-skills/f-yudao-upstream-upgrade/sql/v2026.12.md |' "$merge_ledger"; then
+  echo "PASS SQL amended into merge keeps report path"
+else
+  echo "FAIL SQL amended into merge (exit=$LAST_CODE)"; sed -n 1,12p "$LAST_LOG"; fail=1
+fi
+
+# --help 必须列出三个可选参数；退出码 0。
+help_log="$TMP/help.log"; help_code=0
+bash "$SCRIPT" --help >"$help_log" 2>&1 || help_code=$?
+if [[ "$help_code" == 0 ]] \
+  && grep -q -- '--backend-sql-commit' "$help_log" \
+  && grep -q -- '--backend-sql-diff' "$help_log" \
+  && grep -q -- '--sql-report' "$help_log"; then
+  echo "PASS help lists optional fan SQL flags"
+else
+  echo "FAIL help lists optional fan SQL flags (exit=$help_code)"; sed -n 1,6p "$help_log"; fail=1
+fi
+
 ws="$TMP/bad-version"; mk "$ws"; expect_fail "reject v2026.1" "$ws" v2026.1 "$ws/gates.tsv" "${ARGS[@]}"
 ws="$TMP/no-v"; mk "$ws"; expect_fail "reject 2026.12" "$ws" 2026.12 "$ws/gates.tsv" "${ARGS[@]}"
+
+# 缺一个必填参数（--backend-diff）：exit 1、manifest 不变、无临时文件残留。
+ws="$TMP/no-backend-diff"; mk "$ws"
+h="$(hashm "$ws")"; LAST_CODE=0
+bash "$SCRIPT" --workspace "$ws" --version v2026.12 --gates-file "$ws/gates.tsv" \
+  --backend-commit aaaa --frontend-commit cccc --frontend-diff '2 files changed' \
+  --backend-conflicts '1/0' --frontend-conflicts '2/1' >"$LAST_LOG" 2>&1 || LAST_CODE=$?
+if [[ "$LAST_CODE" == 1 && "$(hashm "$ws")" == "$h" && -z "$(leftovers "$ws")" ]] \
+  && ! wrote && grep -q -- '--backend-diff required' "$LAST_LOG"; then
+  echo "PASS missing required --backend-diff"
+else
+  echo "FAIL missing required --backend-diff (exit=$LAST_CODE)"; sed -n 1,6p "$LAST_LOG"; fail=1
+fi
 ws="$TMP/traversal"; mk "$ws"; expect_fail "reject path traversal" "$ws" 'v2026.12/../../etc' "$ws/gates.tsv" "${ARGS[@]}"
 ws="$TMP/dotdot"; mk "$ws"; expect_fail "reject dotdot" "$ws" 'v2026.12/..' "$ws/gates.tsv" "${ARGS[@]}"
 ws="$TMP/no-gates"; mk "$ws"; expect_fail "missing gates" "$ws" v2026.12 "$ws/nope.tsv" "${ARGS[@]}"

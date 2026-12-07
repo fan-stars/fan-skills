@@ -1,6 +1,11 @@
 #!/usr/bin/env bash
 set -euo pipefail
 source "$(dirname "$0")/lib.sh"
+# 三种形态：SQL 已 amend 进 merge（不传 --backend-sql-commit/--backend-sql-diff，只传 --sql-report）；
+# 完全无 SQL 差异（三者都不传）；有独立 fan SQL 提交（--backend-sql-commit=HEAD、
+# --backend-sql-diff=merge..HEAD、--sql-report=<path>）。
+# 提交语义：--backend-commit 取 merge 提交（有独立 fan SQL 提交时为 HEAD~1）；
+# --backend-diff 为 baseline..merge，--backend-sql-diff 为 merge..fan SQL。
 WORKSPACE="${WORKSPACE:-$PWD}"; V=""; BC=""; FC=""; BD=""; FD=""; BCF=""; FCF=""; GATES=""
 while [[ $# -gt 0 ]]; do case "$1" in
   --workspace) WORKSPACE="$2"; shift 2;;
@@ -12,9 +17,14 @@ while [[ $# -gt 0 ]]; do case "$1" in
   --backend-conflicts) BCF="$2"; shift 2;;
   --frontend-conflicts) FCF="$2"; shift 2;;
   --gates-file) GATES="$2"; shift 2;;
-  --help) echo "usage: record-release.sh [--workspace DIR] --version vYYYY.MM --backend-commit SHA --frontend-commit SHA --backend-diff TEXT --frontend-diff TEXT --backend-conflicts N/N --frontend-conflicts N/N --gates-file TSV"; exit 0;;
+  --backend-sql-commit) BSC="$2"; shift 2;;
+  --backend-sql-diff) BSD="$2"; shift 2;;
+  --sql-report) SR="$2"; shift 2;;
+  --help) echo "usage: record-release.sh [--workspace DIR] --version vYYYY.MM --backend-commit SHA --frontend-commit SHA --backend-diff TEXT --frontend-diff TEXT --backend-conflicts N/N --frontend-conflicts N/N --gates-file TSV [--backend-sql-commit SHA|无] [--backend-sql-diff TEXT|无] [--sql-report PATH|无]"; exit 0;;
   *) die "unknown arg $1";;
 esac; done
+# 三个可选参数未传（或传空）时统一写“无”，不产生独立 fan SQL 提交。
+BSC="${BSC:-无}"; BSD="${BSD:-无}"; SR="${SR:-无}"
 export WORKSPACE
 for v in V BC FC BD FD BCF FCF GATES; do
   if [[ -n "${!v}" ]]; then continue; fi
@@ -60,12 +70,23 @@ cat > "$tmp_o" <<MD || die "write failed: $tmp_o"
 | diff 统计 | $BD | $FD |
 | 冲突（裁剪前/后） | $BCF | $FCF |
 | 提交 | $BC | $FC |
+| fan SQL 提交 | $BSC | - |
+| fan SQL diff | $BSD | - |
+| SQL 报告 | $SR | - |
 
 ## 门禁
 
 | 门 | 结果 | 证据 |
 |---|---|---|
 $gates_table
+
+## fan SQL 跟随
+
+| 项 | 值 |
+|---|---|
+| 报告 | $SR |
+| 决策 | 全部不补 / 已补历史 N 项（事实） |
+| 提交 | $BSC |
 
 ## 增量决策
 

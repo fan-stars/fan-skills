@@ -11,9 +11,11 @@ done
 SRC="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 for dst in "$HOME/.agents/skills/f-yudao-upstream-upgrade" "$HOME/.cursor/skills/f-yudao-upstream-upgrade"; do
   mkdir -p "$dst"
-  rsync -a --delete "$SRC/" "$dst/"
-  a=$(shasum -a 256 "$SRC/SKILL.md" | awk '{print $1}')
-  b=$(shasum -a 256 "$dst/SKILL.md" | awk '{print $1}')
-  [[ "$a" == "$b" ]] || { echo "hash mismatch: $dst"; exit 1; }
+  rsync -a --delete --exclude=.git --exclude=.backup "$SRC/" "$dst/"
+  for f in SKILL.md scripts/sql-diff.py scripts/sql-gate.sh; do
+    a=$(shasum -a 256 "$SRC/$f" | awk '{print $1}')
+    b=$(shasum -a 256 "$dst/$f" | awk '{print $1}')
+    [[ "$a" == "$b" ]] || { echo "hash mismatch: $dst/$f"; exit 1; }
+  done
 done
 echo "installed to 2 skill dirs"

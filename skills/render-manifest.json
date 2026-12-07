@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "generatedAt": "2026-12-03T18:12:36Z",
+  "generatedAt": "2026-12-07T01:31:20Z",
   "skills": {
     "agent-browser": {
       "contentHash": "ecc7641aea05f85ca3b11e7759d32aaf52fe05946ab4b63739c7bf78a41237a2",
@@ -103,7 +103,7 @@
       "copyCount": 1
     },
     "f-yudao-upstream-upgrade": {
-      "contentHash": "7f483731c99e4edbe42bf7ba7b736ee384d3a1aeb9c5bb98bc1ecdeb2cae25ff",
+      "contentHash": "520706b295019b1fcf7fe5c6edbc69fe4a0aa4ecb775bda09e227a12f3ffafa8",
       "copyCount": 1
     },
     "f-zjmf-addon-plugin": {

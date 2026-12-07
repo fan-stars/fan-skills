@@ -2,7 +2,7 @@
 
 顺序固定：静态 → 编译 → 构建 → 冒烟 → UI。任一门失败即停，不提交、不推送。
 
-命令在工作区根执行；`scripts/...` 指技能目录 `docs/skills/f-yudao-upstream-upgrade/scripts/`（安装后为 `~/.agents/skills/` 与 `~/.cursor/skills/` 两份副本，与本文件同属技能源码）。旧位置 `scripts/upgrade/` 已删除，历史见 git 与旧计划。
+命令在工作区根执行；`scripts/...` 指技能目录 `~/.agents/skills/f-yudao-upstream-upgrade/scripts/`（安装后另有 `~/.cursor/skills/f-yudao-upstream-upgrade/` 一份副本，与本文件同属技能源码）。旧位置 `scripts/upgrade/` 已删除，历史见 git 与旧计划。
 
 | 门 | 命令 | 通过 | 失败 |
 |---|---|---|---|
@@ -12,10 +12,27 @@
 | 4 冒烟 | `scripts/smoke-api.sh` | 9 项 PASS + `SMOKE PASSED` | `SMOKE FAILED`，退出 1 |
 | 5 UI | `python3 scripts/ui-smoke.py` | 每页 PASS + `UI RESULT: PASS`，截图落盘 | `UI RESULT: FAIL`，退出 1 |
 
+fan SQL 门（`scripts/sql-gate.sh`）独立于五道门：先做报告结构前置（确认块完整、确认编号覆盖决策与 baseline 的 `B-xx`、baseline 4 列且编号唯一、人读表编号等于决策 TSV、`do_check` 允许 `PASS/MANUAL`），再校验临时库 schema/种子/QRTZ/drop/编码，并只跑邮件接口（`mail-account/simple-list`、`mail-template/page`、`mail-log/page`）。`no_diff: true` 不做 baseline 逐条反向匹配，这是历史回填例外；baseline 编号仍须被确认块覆盖。未设置 `SMOKE_PASSWORD` 且未传 `--skip-mail` 时判 `BLOCKED`；`--skip-mail` 只用于明确不跑邮件接口的本地/夹具场景。五道门的口径不变——冒烟仍是 9 项、UI 仍是 4 个路由，SQL 门不替代它们。
+
+`sql-diff.py` 的 row expected 是 `field=<URL 编码值>&field2=<URL 编码值>`（`-` 保持）；`sql-gate.sh` 按 `&` 拆分后对 key/value 做 percent 解码，SQL 字面量仍走参数/转义，`A&B`、`A; B`、`100%` 都能原样比较。`system_menu` / `system_dept` 的 row 决策还校验 `parent_chain`：先按除 `parent_chain` 外的自然键取候选行，再从 `parent_id` 逐级查 `id,parent_id,name,path` 拼 `name/path` 链；同名不同父必须命中正确父链，循环或超过 20 层直接失败。
+
+可选 `--check-do`：传了就跑 `scripts/check-do.py`，解析 `yudao-boot-mini` 的 system/infra `*DO.java` 的 `@TableName` 与字段（跳过 `@TableField(exist=false)`、static、`serialVersionUID`、`BaseDO`/`TenantBaseDO` 字段），查临时库 `information_schema.COLUMNS`；有缺失列 exit 1，并强制报告 meta `do_check: PASS`。不传时沿用 `do_check: MANUAL`（`## 例外` 需保留操作员查询输出）。
+
+```bash
+TARGET_COMMIT="${TARGET_COMMIT:?set TARGET_COMMIT}"
+MYSQL_PWD=... SMOKE_PASSWORD=... bash "$HOME/.agents/skills/f-yudao-upstream-upgrade/scripts/sql-gate.sh" \
+  --workspace "$PWD" \
+  --report .fan-skills/f-yudao-upstream-upgrade/sql/vYYYY.MM.md \
+  --baseline .fan-skills/f-yudao-upstream-upgrade/sql/baseline.md \
+  --target-commit "$TARGET_COMMIT" --check-do
+```
+
+`TARGET_COMMIT` 取 manifest `.repos.backend.target` 指向的实际 sha；报告 meta 的 `target_commit` 由 `sql-diff.py --target-commit` 写入，未传时为 `unknown`。
+
 ## 1 静态
 
 ```bash
-bash docs/skills/f-yudao-upstream-upgrade/scripts/check-trim.sh --workspace "$PWD"
+bash "$HOME/.agents/skills/f-yudao-upstream-upgrade/scripts/check-trim.sh" --workspace "$PWD"
 ```
 
 期望：13 行 `PASS`，最后 `CHECK-TRIM PASSED`。覆盖两仓：无未合并、无冲突标记（boot 的 java/xml）、无 `script/`、根 pom 只剩 `yudao-module-system`/`yudao-module-infra`、`revisionPattern` 命中、无 generator/velocity、web-rest 登记在、无 codegen/demo/db、vue views/api 白名单、无业务组件、无 `@/(views|api)/ai1` 引用。
@@ -71,7 +88,7 @@ bash scripts/runtime/macos/yudao-server-start.sh
 bash scripts/runtime/macos/yudao-server-status.sh     # running，端口 48080
 export SMOKE_PASSWORD='<从环境或密码管理器取，不写进仓库>'
 BASE_URL=http://127.0.0.1:48080 TENANT_ID=1 USERNAME=admin \
-  bash docs/skills/f-yudao-upstream-upgrade/scripts/smoke-api.sh
+  bash "$HOME/.agents/skills/f-yudao-upstream-upgrade/scripts/smoke-api.sh"
 ```
 
 期望：9 项 PASS，最后 `SMOKE PASSED`：登录、字典分页、字典详情、任务分页、任务详情、任务 `paramShape`、机器人 Webhook 分页、文件配置分页、初始化守卫错误码。
@@ -89,7 +106,7 @@ BASE_URL=http://127.0.0.1:48080 TENANT_ID=1 USERNAME=admin \
 ```bash
 bash scripts/runtime/macos/yudao-ui-admin-vue3-start.sh
 export SMOKE_PASSWORD='<同上>'
-python3 docs/skills/f-yudao-upstream-upgrade/scripts/ui-smoke.py \
+python3 "$HOME/.agents/skills/f-yudao-upstream-upgrade/scripts/ui-smoke.py" \
   --base-url http://127.0.0.1:3666 \
   --username admin \
   --routes /system/dict,/infra/job,/system/messages/robot-group/webhook,/infra/file/file \
@@ -116,6 +133,25 @@ comm -12 \
 
 输出即双方都改过的文件。逐个 `git -C "$b" diff --cached HEAD -- <文件>`，确认本仓适配与自有功能还在。它不是五道门之一，但漏做会让门全绿却丢本地行为；判定细则见 `pitfalls.md#阶段-5-双改清单可执行`。
 
+## 阶段 8 提交形状
+
+按 fan SQL 的四种形态记台账（`<backup>` 是本轮 `prepare-merge.sh` 建的备份 ref）：
+
+- **SQL 已 amend 进 merge、无独立 fan SQL 提交**：不传 `--backend-sql-commit`、不传 `--backend-sql-diff`、只传 `--sql-report <path>`；台账 `fan SQL 提交=无`、`fan SQL diff=无`、`SQL 报告=<path>`，`## fan SQL 跟随` 的决策写“已补历史 N 项（事实）”。
+- **完全无 SQL 差异**：三个可选 flag 都不传，台账三行都写 `无`。
+- **独立 fan SQL 提交就是 `HEAD` 且其后无 merge**：`--backend-sql-commit=HEAD`、`--backend-sql-diff=merge..HEAD`、`--sql-report=<path>`；此时 `--backend-commit` 取 merge 提交 `HEAD~1`，`--backend-diff` 为 baseline..HEAD~1。
+- **独立 fan SQL 提交后又有 merge/普通提交**：`--backend-sql-commit=<实际 SQL sha>`、`--backend-commit=<实际 merge sha>`、`--backend-sql-diff=父 merge..SQL 提交`（v2026.11 为 `f07d305235..91da6e52cf`）、`--backend-diff=<baseline>..44e96d67f3`；first-parent 记录实际值（v2026.11=7，docs 提交后），不套 `HEAD~1`/`=2`。
+
+提交数（`rev-list --count --first-parent <backup>..HEAD`）的通用规则：阶段 7 =1；阶段 8 的 =2 只对「SQL 提交就是 `HEAD`」成立，否则记录实际 first-parent（独立提交后又有 merge，v2026.11=7，docs 提交后）；历史轮次若 first-parent >2，记录实际值并在台账说明原因，不套 2。
+
+```bash
+b=yudao-boot-mini; backup="backup/<stamp>-pre-upgrade"   # 改用本轮 prepare-merge.sh 建的 backup
+git -C "$b" rev-list --count --first-parent "$backup"..HEAD
+git -C "$b" log --format='%h %p %s' -2
+```
+
+独立 fan SQL 提交就是 `HEAD` 时，`HEAD~1` 是 merge 提交（2 parents），`HEAD` 是普通提交（1 parent）；已同步，按实际提交形状取 merge/SQL 提交。
+
 ## 失败与 `BLOCKED`
 
 | 判定 | 含义 | 例子 | 处置 |
@@ -125,7 +161,7 @@ comm -12 \
 
 台账里“门禁”写 `PASS`/`FAIL`/`BLOCKED`，原因写进 `## 例外`。`BLOCKED` 在环境补齐后可重跑；失败必须改东西才能重跑。
 
-## 推送 lease 检查（阶段 9，不是第六道门）
+## 推送 lease 检查（阶段 9，不是五道门之一）
 
 推送是人工门：没有明确授权不推。授权后逐仓执行：
 
@@ -140,13 +176,14 @@ git -C yudao-boot-mini rev-list --left-right --count HEAD...origin/master   # �
 
 ## 夹具边界
 
-- 夹具只验流程（`K-10`）：`tests/make-fixture.sh` 造两仓 + bare remote + manifest；`tests/fixture-checks.sh` 验备份、裁剪、单提交、未推送、台账、无标记；`tests/fixture-gates.sh` 验 `prepare-merge.sh` 的退出码与错误信息。
+- 夹具只验流程（`K-10`）：`tests/make-fixture.sh` 造两仓 + bare remote + manifest；`tests/fixture-checks.sh` 验备份、裁剪、单提交、未推送、台账、无标记；`tests/fixture-gates.sh` 验 `prepare-merge.sh` 的退出码与错误信息，并串跑 `tests/record-release-checks.sh`、`tests/sql-diff-checks.sh`、`tests/sql-gate-checks.sh`、`tests/sql-followup-checks.sh`。
+- `fixture-gates.sh` 的 sql-gate 组依赖 docker/mysql8/`MYSQL_PWD`；缺前置时该测试失败，本轮按 `BLOCKED` 记录，不要跳过；sql-diff/record-release 两组不依赖。
 - 夹具期望是 `FIXTURE CHECKS PASSED`、`FIXTURE GATES PASSED`；它没有完整 pom、Java 依赖和 Node 应用，五道门全部只在真工作区跑。
 - `fixture-checks.sh` 的 34/34 只在本轮技能流程（`prepare-merge` + 解冲突 + 单提交 + `record-release`，见计划 Task 6.1）真正跑完 fixture 后成立；只跑 `make-fixture.sh` 后直接断言会出现 15 条 FAIL，属预期。
 - 改动 `SKILL.md`/`pitfalls.md` 后按 Task 6.1 在 fresh 夹具上跑一遍技能，再断言；`fixture-gates.sh` 可独立回归 `prepare-merge.sh`：
 
 ```bash
-cd docs/skills/f-yudao-upstream-upgrade
+cd "$HOME/.agents/skills/f-yudao-upstream-upgrade"
 bash tests/make-fixture.sh /tmp/yudao-upgrade-fixture
 # 先在夹具上按 Task 6.1 跑 prepare-merge + 解冲突 + 单提交 + record-release
 bash tests/fixture-checks.sh /tmp/yudao-upgrade-fixture   # 期望 FIXTURE CHECKS PASSED（34/34）
@@ -157,18 +194,23 @@ bash tests/fixture-gates.sh                              # 期望 FIXTURE GATES 
 
 ## 记录
 
-台账由 `record-release.sh` 生成，结构契约见 `references/release-template.md`。八个 flag 全给：
+台账由 `record-release.sh` 生成，结构契约见 `references/release-template.md`。8 个必填 + 3 个可选：
 
 | flag | 取值 |
 |---|---|
 | `--version` | `vYYYY.MM` |
-| `--backend-commit` | `git -C yudao-boot-mini rev-parse HEAD` |
+| `--backend-commit` | `git -C yudao-boot-mini rev-parse HEAD`；有独立 fan SQL 提交时，若 SQL 提交就是 `HEAD` 取 `HEAD~1`；若其后又有 merge（v2026.11），取实际升级 merge `44e96d67f3` |
 | `--frontend-commit` | `git -C yudao-ui-admin-vue3 rev-parse HEAD` |
-| `--backend-diff` | `git -C yudao-boot-mini diff --shortstat <baseline>..HEAD` |
+| `--backend-diff` | `git -C yudao-boot-mini diff --shortstat <baseline>..HEAD`；有独立 fan SQL 提交时若 SQL 提交就是 `HEAD` 为 `<baseline>..HEAD~1`；若其后又有 merge（v2026.11）为 `<baseline>..44e96d67f3`，不要把 `HEAD~1`/chore 算入 |
 | `--frontend-diff` | `git -C yudao-ui-admin-vue3 diff --shortstat <baseline>..HEAD` |
 | `--backend-conflicts` | `<裁剪前>/<裁剪后>`；裁剪前=`preview-merge.sh` 的 `conflicts_before_trim=N`，裁剪后=`prepare-merge.sh` 的 `unmerged=N` |
 | `--frontend-conflicts` | 同上，取 frontend 的两次输出 |
 | `--gates-file` | 下面的 5 行 TSV（门、结果、证据） |
+| `--backend-sql-commit`（可选） | 独立 fan SQL 提交就是 `HEAD` 时取 `HEAD`；其后又有 merge 时取实际 SQL sha（v2026.11 为 `91da6e52cf`）。SQL 已 amend 进 merge 或完全无差异时不传，台账记 `无` |
+| `--backend-sql-diff`（可选） | 独立 fan SQL 提交就是 `HEAD` 时 `git -C yudao-boot-mini diff --shortstat HEAD~1..HEAD`（merge..fan SQL）；其后又有 merge 时取 `父 merge..SQL 提交`（v2026.11 为 `f07d305235..91da6e52cf`）。其余形态不传，记 `无` |
+| `--sql-report`（可选） | fan SQL 跟随报告路径（如 `.fan-skills/f-yudao-upstream-upgrade/sql/vYYYY.MM.md`）；无报告不传，记 `无`。传路径时脚本只记录、不校验存在性，路径不存在由人工核对 |
+
+三个可选 flag 缺省值为 `无`，不影响旧 8 参数调用；四种形态的取值见上面「阶段 8 提交形状」。完全无 SQL 差异时三行事实都写 `无`。
 
 ```bash
 BBASE="$(jq -r '.repos.backend.baseline' .fan-skills/f-yudao-upstream-upgrade/manifest.json)"
@@ -179,6 +221,12 @@ BD="$(git -C yudao-boot-mini diff --shortstat "$BBASE"..HEAD)"
 FD="$(git -C yudao-ui-admin-vue3 diff --shortstat "$FBASE"..HEAD)"
 BCF='<backend 裁剪前/后，如 n/n>'
 FCF='<frontend 裁剪前/后，如 n/n>'
+# 四种形态：有独立 fan SQL 提交时 BC=HEAD~1、BSC=HEAD、BD=baseline..HEAD~1、BSD=HEAD~1..HEAD；
+# SQL 已 amend 进 merge 时只传 SR；完全无差异时三者都记“无”
+# 独立提交后又有 merge/普通提交时，BSC/SR 取实际 SQL sha，BC 取实际 merge sha，BD/BSD 取实际范围
+BSC='无'
+BSD='无'
+SR='无'
 
 GATES="$(mktemp)"
 printf '%s\t%s\t%s\n' \
@@ -188,12 +236,13 @@ printf '%s\t%s\t%s\n' \
   冒烟 PASS 'smoke-api：9/9 + SMOKE PASSED' \
   UI PASS 'ui-smoke：登录 + 4 路由，UI RESULT: PASS' > "$GATES"
 
-bash docs/skills/f-yudao-upstream-upgrade/scripts/record-release.sh --workspace "$PWD" \
+bash "$HOME/.agents/skills/f-yudao-upstream-upgrade/scripts/record-release.sh" --workspace "$PWD" \
   --version vYYYY.MM --gates-file "$GATES" \
   --backend-commit "$BC" --frontend-commit "$FC" \
   --backend-diff "$BD" --frontend-diff "$FD" \
-  --backend-conflicts "$BCF" --frontend-conflicts "$FCF"
+  --backend-conflicts "$BCF" --frontend-conflicts "$FCF" \
+  --backend-sql-commit "$BSC" --backend-sql-diff "$BSD" --sql-report "$SR"
 rm -f "$GATES"
 ```
 
-缺任一 flag 脚本退出 1；台账已存在时脚本也会退出 1，重生成办法见 `references/release-template.md`。
+缺任一必填 flag 脚本退出 1；三个可选 flag 未传时台账写 `无`；台账已存在时脚本也会退出 1，重生成办法见 `references/release-template.md`。
