@@ -9,6 +9,7 @@ Spring Boot、Fan 后端与 Java 重构
 | Skill 名称 | 路径 | 简介 | skills.sh | GitHub |
 | --- | --- | --- | --- | --- |
 | `f-base-codegen-mcp` | `skills/java/f-base-codegen-mcp/` | 远程 MCP 把库表生成 Fan boot/vue3 基础 CRUD，字典中文名必填，菜单与字典种子按 SQL 规范与号段落盘。 | 暂无 | [GitHub](https://github.com/fan-stars/fan-skills/blob/master/.agents/skills/f-base-codegen-mcp/SKILL.md) |
+| `f-fan-base-backend` | `skills/java/f-fan-base-backend/` | fan-base 派生项目共用的 Java 与后端细则，含分层、租户、异常与错误码、注释规则。 | 暂无 | [本仓库](../../.agents/skills/f-fan-base-backend/SKILL.md) |
 | `f-java-springboot` | `skills/java/f-java-springboot/` | Fan 后端 Spring Boot 硬性约定：MyBatis-Plus、Lombok 日志与仓库外本地配置。 | 暂无 | [GitHub](https://github.com/fan-stars/fan-skills/blob/master/.agents/skills/f-java-springboot/SKILL.md) |
 | `f-springboot-native` | `skills/java/f-springboot-native/` | Spring Boot 应用 GraalVM Native Image 落地指南。 | 暂无 | [GitHub](https://github.com/fan-stars/fan-skills/blob/master/.agents/skills/f-springboot-native/SKILL.md) |
 | `f-yudao-boot-mini-graalvm` | `skills/java/f-yudao-boot-mini-graalvm/` | 芋道 boot-mini 场景下的 GraalVM 原生构建经验。 | 暂无 | [GitHub](https://github.com/fan-stars/fan-skills/blob/master/.agents/skills/f-yudao-boot-mini-graalvm/SKILL.md) |
@@ -38,6 +39,26 @@ Spring Boot、Fan 后端与 Java 重构
 #### 注意事项
 
 每列都要给出字典结论：绑定、新建或不绑，不按列名猜。仅用 Streamable HTTP /mcp。未登记的模块先跑 register_module。用户没点名时三字段不偏离 SQL README 切段；不说树表或主子表就用 templateType=1。缺一份结论、漏列或出现「其余不要」立即停止。不展示的列 colWidth 传 null。.tmp 结论与基线不提交；不删表、不写密钥。frontendDictFlavor 必填 vue3；vbenRoot 仍是 vue3 工程根的字段名；vben 模板保留但不维护。codegen/sql/sql.vm 的参考 SQL 本页菜单仍拼「管理」（5 处），技能只读 menu.plan.json，以菜单计划为准；该缺口已记入 GAPS，本轮不改模板。CLI 必须配置 sqlRulesPath，未配置时拒绝落盘；函数级 sort=10 与全局最大编号回退只用于直接调用与单测。
+
+### `f-fan-base-backend`
+
+**路径**：`skills/java/f-fan-base-backend/`
+
+#### 核心能力
+
+覆盖模块依赖、包结构、入站与出站契约、数据访问、Multi-Tenant、事务、MQ、Job、Cache、日志、安全、性能与生成物核对。
+
+#### 适用场景
+
+写 Java 代码、加模块、改表、接出站 HTTP、写错误码、审注释时启用；配合工作区 profile 取包名与目录。
+
+#### 主要覆盖内容
+
+承接原 backend.md 全部 STD 编号，正反例放 references/examples.md，存量例外表按项目跳过。
+
+#### 注意事项
+
+必须与 f-fan-base-vue3、f-fan-base-workflow 同时安装；缺 profile 时停止并报键名，不套用默认包名。
 
 ### `f-java-springboot`
 

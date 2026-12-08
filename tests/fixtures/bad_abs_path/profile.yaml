@@ -1,0 +1,42 @@
+version: 1
+
+paths:
+  backendRoot: yudao-boot-mini
+  frontendRoot: yudao-ui-admin-vue3
+  referenceRoot: reference/yudao-ui-admin-vben
+  sqlReadme: /root/x/sql.md
+  fmtDir: scripts/fmt
+
+java:
+  basePackage: cn.iocoder.yudao
+  groupId: cn.iocoder.boot
+
+vue3:
+  catalogFile: yudao-ui-admin-vue3/pnpm-workspace.yaml
+
+git:
+  commit:
+    ancestor: 'type(boot-mini): 中文摘要'
+    child: 'type(scope): 中文摘要'
+  branches:
+    devLine: master
+    testLine: master-test
+    featurePattern: 'feature/<YYYYMM>/<DD>-<NNN>_<slug>'
+    testBranchPattern: 'feature/<YYYYMM>/<DD>-<NNN>_<slug>-test'
+    excluded: []
+  merges:
+    allow:
+      - { from: master, to: master-test }
+      - { from: master, to: 'feature/X' }
+      - { from: 'feature/X', to: 'feature/X-test' }
+      - { from: master-test, to: 'feature/X-test' }
+      - { from: 'feature/X-test', to: master-test }
+    deny:
+      - { from: 'feature/X-test', to: 'feature/X' }
+      - { from: 'feature/X-test', to: master }
+      - { from: master-test, to: master }
+      - { from: master-test, to: 'feature/X' }
+  forbiddenOps: []
+  notes:
+    - 每个子仓一条测试线
+    - 祖先仓的规划提交不受合并表约束

@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "generatedAt": "2026-12-03T18:12:36Z",
+  "generatedAt": "2026-12-08T01:27:00Z",
   "skills": {
     "agent-browser": {
       "contentHash": "ecc7641aea05f85ca3b11e7759d32aaf52fe05946ab4b63739c7bf78a41237a2",
@@ -47,7 +47,7 @@
       "copyCount": 2
     },
     "f-base-codegen-mcp": {
-      "contentHash": "5596affdddc39428594c287fb449c77f97fdc701407d1f12a2b90f0ad143780f",
+      "contentHash": "b7ed0a9c6225204229cb0b451bd6ac753cd8ec573b1a68446a327241abfcc207",
       "copyCount": 3
     },
     "f-base-project-initializer": {
@@ -61,6 +61,18 @@
     "f-enterprise-source-reverse-engineering": {
       "contentHash": "a1a027cd7ff754f01c030508bb849cd5bff3c6a5a94f520b01a800e92d4d6ef3",
       "copyCount": 3
+    },
+    "f-fan-base-backend": {
+      "contentHash": "8f04d4602488f3e2fb1f3e6ece332e570c4a18e71c59d898f6d755b253de6110",
+      "copyCount": 2
+    },
+    "f-fan-base-vue3": {
+      "contentHash": "9b14d51e23217e8cf136a4bacf8aaff506917f523a354c3d790eca356c9f6be2",
+      "copyCount": 2
+    },
+    "f-fan-base-workflow": {
+      "contentHash": "8ebc47031394d7c9a93f7a11a8311e944ca08a2c18b5ff1aa9b702302dc4c499",
+      "copyCount": 1
     },
     "f-git-origin-doc": {
       "contentHash": "e3b079b349a8d343cdcd830b41d641afa8286eecf0e2453d6cb728fefb66ca09",

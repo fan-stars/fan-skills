@@ -1,0 +1,114 @@
+---
+name: f-fan-base-workflow
+description: fan-base 派生项目的分支、提交、格式化与 codegen 核对细则。仅当工作区存在 `.fan-skills/f-fan-base/profile.yaml` 时使用；从 profile 取分支、提交前缀、目录与 SQL 指针，不猜默认值。
+---
+
+# fan-base 工作流细则
+
+## 先决条件
+
+没有 `.fan-skills/f-fan-base/profile.yaml` 就停止并说明本仓没有 fan-base profile。有 profile 时先读它；声明了 `localRules` 再读那个文件。缺键即停，说出键名。
+
+必填键见 `references/profile.md`，缺键即停。
+
+## 必须
+
+- `RED-GIT-01` 格式化只处理本次改动文本；新开发 import 要格式化，上游文件不重排、不删除原有 import。
+- `RED-GIT-02` 祖先仓提交用 `git.commit.ancestor` 模板；未点名不 push。
+- `RED-TEST-01` 开发分支与 `git.branches.devLine` 不写测试，测试只写 `git.branches.testBranchPattern` 匹配的分支。
+- `RED-CODEGEN-01` 基础 CRUD 只用 `f-base-codegen-mcp` 生成，生成后按本文 8 项核对。
+- `RED-DB-02` DDL、号段、自增以 `paths.sqlReadme` 为准。
+- `RED-READ-01` 写 Spec、计划或改代码前先读红线与对应细则。
+
+## 占位符
+
+| 占位符 | 来源 |
+|---|---|
+| `<devLine>` | `git.branches.devLine` |
+| `<testLine>` | `git.branches.testLine` |
+| `<featurePattern>` | `git.branches.featurePattern` |
+| `<testBranchPattern>` | `git.branches.testBranchPattern` |
+| `<excluded>` | `git.branches.excluded`，可为空 |
+| `<commitAncestor>` | `git.commit.ancestor` |
+| `<commitChild>` | `git.commit.child` |
+| `<backendRoot>` | `paths.backendRoot` |
+| `<sqlReadme>` | `paths.sqlReadme` |
+| `<fmtDir>` | `paths.fmtDir` |
+| `<bomPom>` | 后端仓版本管理 pom，`dependencyManagement` 的宿主，位置见 `references/workflow-details.md` |
+
+## 分支拓扑
+
+    <devLine> ──────────────┬──────────────> <testLine>
+                            │
+                            └──> <featurePattern>
+                                     │
+                                     └──> <testBranchPattern> <── <testLine>
+                                               │
+                                               └──merge──> <testLine>
+
+合并方向以 profile 为准：`git.merges.allow` 列出的才允许，`git.merges.deny` 与 `git.forbiddenOps` 列出的操作一律禁止。<excluded> 里的分支不在本政策内。
+
+`<featurePattern>` 不写测试源码，不新增 `src/test` 下的 `*Test.java`。测试只写在 `<testBranchPattern>`。`<devLine>` 不接收任何 test 分支的内容。每个子仓各自一条 `<testLine>`。祖先仓的规划提交不受这张表约束。
+
+分支名按 `<featurePattern>`，slug 内部只用 `-`。测试分支按 `<testBranchPattern>`。合入时机由当次决定，仓库不提供自动合并。具体方向的示例表见 `references/workflow-details.md`。
+
+## 提交
+
+祖先仓用 `<commitAncestor>`，形如 `type(scope): 中文摘要`。子仓用 `<commitChild>`，scope 跟该仓已有钩子。未点名不 push。口令不进提交。
+
+## OpenSpec 与 superpowers
+
+两套技能互不感知。当次用哪一套由用户决定。同时使用时遵守这六条：
+
+1. 可观察行为只写 OpenSpec。没有行为变化时 `skip_specs: true`。
+2. superpowers 计划头部写对应变更、需求依据、设计依据、边界例外。需求依据没有时写「无」。
+3. 计划引用设计决策编号，不把规范正文再抄一遍。
+4. `tasks.md` 是任务完成状态。计划里的复选框只是步骤痕迹。
+5. 变更建立之后，`design.md` 是决策来源。`docs/superpowers/specs/` 只保留预研，并注明已经并入哪一份 design。
+6. 归档是完成信号。计划不要求必须使用某一套技能。
+
+Native 规格若要 TDD，测试写在 `<testBranchPattern>` 匹配的分支，不写在开发分支。
+
+## 格式化与 import
+
+精确格式化在 IDE 里做：`⌘⌥⇧L`（Windows/Linux 为 `Ctrl+Alt+Shift+L`）。只格式化本次改动的文本。
+
+- 新开发的 Java 勾选 `Only VCS changed text` 和 `Optimize imports`。import 要排序，并去掉无用 import。
+- 上游文件只勾选 `Only VCS changed text`。不勾 `Optimize imports`。只手工补本次需要的 import，不重排、不删除原有 import。
+
+上游文件是子仓上游主线分支上已经存在的同路径文件（分支名见 `references/workflow-details.md`）。本仓新写的文件，包括之后再次修改，都按新开发处理。
+
+IDEA 命令行 `format` 会格式化整文件，不用于写回仓库。无 IDEA 时用 `<fmtDir>/format-changed.sh`（google-java-format 1.28.0，AOSP）。本次新增的文件全量格式化。已经入库的新开发文件只格式化改动行，同时整理 import。上游文件加 `--lines`、`--skip-sorting-imports`、`--skip-removing-unused-imports`。本地没有上游主线时，已入库文件按上游处理。脚本从自己旁边读 `.env`。当前 Git 根是祖先仓时，Java 的检查和格式化改在 `<backendRoot>` 里做。输出与 IDEA 不一致，差异写在 `<fmtDir>/README.md`。
+
+`<fmtDir>/check-changed.sh` 只检查改动范围里的换行、UTF-8、tab、行尾空格和连续空行。新开发的 Java 检查 import 分组和排序。上游文件只报告新增的通配 import，以及删除或重排了原有 import。它不读 `.env`，不改仓库，也不比较 IDEA 与 GJF。
+
+空行在改动文本内最多连续一行。样式文件的路径见 `references/workflow-details.md`。
+
+## codegen 核对
+
+见仓根 `AGENTS.md` 协作关系。
+
+基础类生成使用技能 `f-base-codegen-mcp`。生成后人工核对：
+
+1. 有 `tenant_id` 的 DO 继承 `TenantBaseDO`。
+2. `moduleName` 是显式写入的，不是从表名前缀猜的。
+3. 错误码第二段等于 `ServiceErrorCodeRange` 为该模块登记的号。空常量文件不得停在既有已占编号上，示例见 `references/workflow-details.md`。
+4. 菜单号落在 `<sqlReadme>` 的模块号段内。
+5. 新模块有 `*WebConfiguration` 的 GroupedOpenApi。
+6. 新模块出现在 `<bomPom>` 的 `dependencyManagement`（版本管理 pom 的位置见 `references/workflow-details.md`）。
+7. 建表前表名按 `<sqlReadme>`：一段（如 `member`）、二段（如 `member_level`）或三段及以上（如 `system_sms_channel`、`system_robot_group_webhook`）均可。建表前不写 `moduleName`、`businessName`、`className`。建表后先按默认切段核对详情：一段时模块与业务同名、`className` 为该段 Pascal；二段时模块为第一段、业务与 `className` 为第二段；三段及以上时 `moduleName` 是第一段，`businessName` 是接下来的一段或两段（`sms`、`robot.group` 或 `robot/group`），剩下的段是实体，`className` 是业务各段与实体各段各自 Pascal 后的拼接。特例（如 `order_info` / `order_item` 要同落业务 `order` 且类名为 `OrderInfo` / `OrderItem`）由人用 `codegen_update`（或管理端）覆盖三名字段，工具不猜；覆盖不算违规。覆盖后再拉详情，以人指定值为准核对，不再要求等于自动切段。
+8. 下载 bundle 前主键 `id.updateOperation` 保持开启。不需要更新接口时，下载后再删该接口，不把这个开关改回关闭。
+
+codegen 的已知缺口不在本仓修，记录在对应工作区的 `docs/standards/codegen-gaps.md`（该工作区有这份文件时）。
+
+## 完成与回滚
+
+完成前跑过该任务写明的命令。文档用 Git 还原。子仓注释改动单独提交，便于单独还原。不产生运行时数据变更。
+
+## 参考
+
+| 文件 | 内容 |
+|---|---|
+| `references/profile.md` | profile 契约与必填键 |
+| `references/workflow-details.md` | 合并方向示例、上游分支、样式文件、错误码示例 |
+| `references/redlines.md` | 红线指纹 |

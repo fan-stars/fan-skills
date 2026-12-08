@@ -166,6 +166,29 @@
       "skillsShUrl": null,
       "githubUrl": "https://github.com/fan-stars/fan-skills/blob/master/.agents/skills/f-enterprise-source-reverse-engineering/SKILL.md"
     },
+    "f-fan-base-backend": {
+      "categories": [
+        "fan",
+        "java"
+      ],
+      "skillsShUrl": null,
+      "githubUrl": null
+    },
+    "f-fan-base-vue3": {
+      "categories": [
+        "fan",
+        "web/vue"
+      ],
+      "skillsShUrl": null,
+      "githubUrl": null
+    },
+    "f-fan-base-workflow": {
+      "categories": [
+        "fan"
+      ],
+      "skillsShUrl": null,
+      "githubUrl": null
+    },
     "f-git-origin-doc": {
       "categories": [
         "fan"

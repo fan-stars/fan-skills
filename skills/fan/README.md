@@ -13,6 +13,9 @@ Fan 团队自行编写、非来自公开开源项目的 skills
 | `f-base-project-initializer` | `skills/fan/f-base-project-initializer/` | 从固定 fan-base / fan-base-vben 模板克隆并重命名，生成可运行的 Fan 全栈新项目。 | 暂无 | [GitHub](https://github.com/fan-stars/fan-skills/blob/master/.agents/skills/f-base-project-initializer/SKILL.md) |
 | `f-base-project-initializer-cn` | `skills/fan/f-base-project-initializer-cn/` | 中文指引：从固定 fan-base / fan-base-vben 模板初始化并重命名 Fan 全栈项目。 | 暂无 | [GitHub](https://github.com/fan-stars/fan-skills/blob/master/.agents/skills/f-base-project-initializer-cn/SKILL.md) |
 | `f-enterprise-source-reverse-engineering` | `skills/fan/f-enterprise-source-reverse-engineering/` | 面向双 PHP 遗留系统的项目强隔离、增量证据索引、可恢复运行与失败关闭质量门禁技能。 | 暂无 | [GitHub](https://github.com/fan-stars/fan-skills/blob/master/.agents/skills/f-enterprise-source-reverse-engineering/SKILL.md) |
+| `f-fan-base-backend` | `skills/fan/f-fan-base-backend/` | fan-base 派生项目共用的 Java 与后端细则，含分层、租户、异常与错误码、注释规则。 | 暂无 | [本仓库](../../.agents/skills/f-fan-base-backend/SKILL.md) |
+| `f-fan-base-vue3` | `skills/fan/f-fan-base-vue3/` | fan-base 派生项目共用的 Vue3 前端细则，含目录契约、接口调用、页面结构与列表布局。 | 暂无 | [本仓库](../../.agents/skills/f-fan-base-vue3/SKILL.md) |
+| `f-fan-base-workflow` | `skills/fan/f-fan-base-workflow/` | fan-base 派生项目的分支、提交、格式化与 codegen 核对细则，含 OpenSpec 与 superpowers 同用约束。 | 暂无 | [本仓库](../../.agents/skills/f-fan-base-workflow/SKILL.md) |
 | `f-git-origin-doc` | `skills/fan/f-git-origin-doc/` | 读旧机器块与本机盘点合并后覆盖写回工作区 .git-origin/README.md。 | 暂无 | [GitHub](https://github.com/fan-stars/fan-skills/blob/master/.agents/skills/f-git-origin-doc/SKILL.md) |
 | `f-git-origin-pull` | `skills/fan/f-git-origin-pull/` | 按 .git-origin 机器块 clone 或 fetch 独立仓，不合并不切换分支。 | 暂无 | [GitHub](https://github.com/fan-stars/fan-skills/blob/master/.agents/skills/f-git-origin-pull/SKILL.md) |
 | `f-java-springboot` | `skills/fan/f-java-springboot/` | Fan 后端 Spring Boot 硬性约定：MyBatis-Plus、Lombok 日志与仓库外本地配置。 | 暂无 | [GitHub](https://github.com/fan-stars/fan-skills/blob/master/.agents/skills/f-java-springboot/SKILL.md) |
@@ -23,7 +26,7 @@ Fan 团队自行编写、非来自公开开源项目的 skills
 | `f-springboot-native` | `skills/fan/f-springboot-native/` | Spring Boot 应用 GraalVM Native Image 落地指南。 | 暂无 | [GitHub](https://github.com/fan-stars/fan-skills/blob/master/.agents/skills/f-springboot-native/SKILL.md) |
 | `f-yudao-boot-mini-graalvm` | `skills/fan/f-yudao-boot-mini-graalvm/` | 芋道 boot-mini 场景下的 GraalVM 原生构建经验。 | 暂无 | [GitHub](https://github.com/fan-stars/fan-skills/blob/master/.agents/skills/f-yudao-boot-mini-graalvm/SKILL.md) |
 | `f-yudao-mcp-upgrade` | `skills/fan/f-yudao-mcp-upgrade/` | 把已升好的 origin/master 合入 Fan MCP 线 release/mcp/master，按阶段解冲突、过门禁并回填升级台账。 | 暂无 | [本仓库](../../.agents/skills/f-yudao-mcp-upgrade/SKILL.md) |
-| `f-yudao-upstream-upgrade` | `skills/fan/f-yudao-upstream-upgrade/` | 把 Fan master 线的 yudao-boot-mini 与 yudao-ui-admin-vue3 升到上游新版本，按白名单裁剪后过五道门并生成升级台账。 | 暂无 | [本仓库](../../.agents/skills/f-yudao-upstream-upgrade/SKILL.md) |
+| `f-yudao-upstream-upgrade` | `skills/fan/f-yudao-upstream-upgrade/` | 把 Fan master 线的 yudao-boot-mini 与 yudao-ui-admin-vue3 升到上游新版本，按白名单裁剪、过五道门，再补一轮 fan SQL 跟随并生成升级台账。 | 暂无 | [本仓库](../../.agents/skills/f-yudao-upstream-upgrade/SKILL.md) |
 | `f-zjmf-addon-plugin` | `skills/fan/f-zjmf-addon-plugin/` | 魔方云/ZJMF 插件后台开发约定与约束。。用于目录浏览与选型。 | 暂无 | [GitHub](https://github.com/fan-stars/fan-skills/blob/master/.agents/skills/f-zjmf-addon-plugin/SKILL.md) |
 
 ## 详细介绍
@@ -127,6 +130,66 @@ Ant Design 6 项目出现间距混乱、迁移或 PR 审计时使用。也可在
 #### 注意事项
 
 核心脚本仅依赖 Python 标准库并兼容 Windows 与 Linux，Schema 和平台格式测试需安装测试依赖。外部 SQL 必须位于分析工作区内，不能用范围标记绕过文件存在、SHA-256、扩展名和行号检查；源码可信快照也不豁免这些检查。独立门禁只产生候选结果，补证后必须使用同一运行 ID 的 --finalize 完成最终提交。PHP 解析仍是保守候选解析，动态调用、复杂语法、非 HTTP 入口及是否真正不适用仍需人工补证。
+
+### `f-fan-base-backend`
+
+**路径**：`skills/fan/f-fan-base-backend/`
+
+#### 核心能力
+
+覆盖模块依赖、包结构、入站与出站契约、数据访问、Multi-Tenant、事务、MQ、Job、Cache、日志、安全、性能与生成物核对。
+
+#### 适用场景
+
+写 Java 代码、加模块、改表、接出站 HTTP、写错误码、审注释时启用；配合工作区 profile 取包名与目录。
+
+#### 主要覆盖内容
+
+承接原 backend.md 全部 STD 编号，正反例放 references/examples.md，存量例外表按项目跳过。
+
+#### 注意事项
+
+必须与 f-fan-base-vue3、f-fan-base-workflow 同时安装；缺 profile 时停止并报键名，不套用默认包名。
+
+### `f-fan-base-vue3`
+
+**路径**：`skills/fan/f-fan-base-vue3/`
+
+#### 核心能力
+
+覆盖版本以 catalog 为准、src/api 接口与 request 调用、页面目录与菜单挂载、命名与注释、Prettier 与 ESLint 格式化、令牌安全，以及 SearchForm 列表布局与页面级操作位置。
+
+#### 适用场景
+
+写 Vue3 页面、加接口、改列表查询区、挂菜单组件、跑前端格式化与 ts:check 时启用；配合工作区 profile 取前端根与 catalog 文件。
+
+#### 主要覆盖内容
+
+承接原 frontend.md 全部 STD-FE 编号，正反例放 references/examples.md，红线指纹放 references/redlines.md。
+
+#### 注意事项
+
+必须与 f-fan-base-backend、f-fan-base-workflow 同时安装；缺 profile 时停止并报键名，不套用默认目录或组件名。
+
+### `f-fan-base-workflow`
+
+**路径**：`skills/fan/f-fan-base-workflow/`
+
+#### 核心能力
+
+覆盖分支拓扑与合并方向、提交前缀、按 VCS 改动范围的格式化与 import 规则、codegen 生成后的 8 项核对、SQL 号段指针，以及 OpenSpec 与 superpowers 的六条绑定规则。
+
+#### 适用场景
+
+建分支、写提交、跑格式化脚本、生成基础 CRUD 后核对、同时使用 OpenSpec 与 superpowers 时启用；配合工作区 profile 取分支与目录。
+
+#### 主要覆盖内容
+
+承接原 workflow.md 的提交、格式化与 codegen 核对口径，细节示例放 references/workflow-details.md，红线指纹放 references/redlines.md。
+
+#### 注意事项
+
+必须与 f-fan-base-backend、f-fan-base-vue3 同时安装；缺 profile 时停止并报键名，分支名与提交前缀不套用默认值。
 
 ### `f-git-origin-doc`
 
@@ -334,19 +397,19 @@ init 完成后逐模块迁移页面/数据时使用。也可在用户明确点�
 
 #### 核心能力
 
-首步四个确认定界后按九个阶段推进：preflight.sh 预检环境、preview-merge.sh 预演并给出裁剪前冲突数、prepare-merge.sh 先建 backup/<时间戳>-pre-upgrade 再合并并按 manifest 的 deletePaths 裁剪、逐条解冲突（framework 只解 hunk 不整目录 checkout）、阶段 5 用 comm -12 找双方都改过的文件再逐文件复核、五道门（check-trim.sh 13 项静态 + 编译 + 前端构建 + smoke-api.sh 9 项 + ui-smoke.py）、单提交且 --first-parent 计数为 1、record-release.sh 按模板生成 vYYYY.MM.md 台账、最后按 lease 推送；另带 tests/ 夹具回归流程。
+首步四个确认定界后按九个阶段推进：preflight.sh 预检环境、preview-merge.sh 预演并给出裁剪前冲突数、prepare-merge.sh 先建 backup/<时间戳>-pre-upgrade 再合并并按 manifest 的 deletePaths 裁剪、逐条解冲突（framework 只解 hunk 不整目录 checkout）、阶段 5 用 comm -12 找双方都改过的文件再逐文件复核、五道门（check-trim.sh 13 项静态 + 编译 + 前端构建 + smoke-api.sh 9 项 + ui-smoke.py）、单提交且 --first-parent 计数符合本轮形态、record-release.sh 按模板生成 vYYYY.MM.md 台账、最后按 lease 推送。merge 提交后、阶段 8 回填前再走「fan SQL 跟随」：sql-diff.py 生成报告与 baseline、人工确认块与决策块、执行 sql-gate.sh（含 --check-do 的 DO 列校验、parent_chain 校验与邮件接口冒烟）、单独提交 fan SQL；另带 tests/ 夹具回归流程。
 
 #### 适用场景
 
-用户明确要求把 master 线升级到上游 vYYYY.MM、合并上游 yudao 或同步新版本时使用；也用于排查裁剪漏删、冲突遗漏、夹具回归失败与推送 lease 不符。不适用于 MCP 线 release/mcp/*，也不适用于 fan-base 模板仓。
+用户明确要求把 master 线升级到上游 vYYYY.MM、合并上游 yudao 或同步新版本时使用；也用于排查裁剪漏删、冲突遗漏、fan SQL 报告缺确认、do_check 失败、SQL 门 BLOCKED、夹具回归失败与推送 lease 不符。不适用于 MCP 线 release/mcp/*，也不适用于 fan-base 模板仓。
 
 #### 主要覆盖内容
 
-workspace manifest 与 deletePaths 唯一来源、清单外 DU 的三条处理分支、冲突优先级（裁剪 > 本仓自有 > 上游逻辑 > 文案）、14 条踩坑（staged 文件删除、ConfigApi 保留实现、自动合并双写、rename 冲突、单提交校验、Node engines、验证码、lease 推送、台账命名等）、阶段 5 双改清单、五道门与失败/BLOCKED 判定、夹具边界与 tests/fixture-checks.sh 34/34、fixture-gates.sh。
+workspace manifest 与 deletePaths 唯一来源、清单外 DU 的三条处理分支、冲突优先级（裁剪 > 本仓自有 > 上游逻辑 > 文案）、踩坑清单（staged 文件删除、ConfigApi 保留实现、自动合并双写、rename 冲突、单提交校验、Node engines、验证码、lease 推送、台账命名等）、阶段 5 双改清单、五道门与失败/BLOCKED 判定；fan SQL 门覆盖报告结构前置（确认块完整、编号覆盖决策与 baseline、baseline 四列且编号唯一、人读表编号等于决策 TSV、do_check 允许 PASS/MANUAL）、临时库 schema/种子/QRTZ/drop/编码、邮件接口三项冒烟、no_diff 历史回填例外、parent_chain 同名不同父与循环超 20 层校验；另含 tests/fixture-checks.sh 34/34、fixture-gates.sh 与 sql 系列夹具。
 
 #### 注意事项
 
-首步四个确认缺一不开始；默认只在本地提交，推送须用户授权并用 --force-with-lease，origin/master tip 与阶段 0 记录不一致就停。framework 冲突只解 hunk，语义取舍先拿 RED-FW-01 同意。口令只从 SMOKE_PASSWORD 读，验证码临时关闭且不入库。改 SKILL/pitfalls 后必须重跑夹具并执行 scripts/install.sh 同步两份安装副本；台账由 record-release.sh 生成，不手写。
+首步四个确认缺一不开始；默认只在本地提交，推送须用户授权并用 --force-with-lease，origin/master tip 与阶段 0 记录不一致就停。framework 冲突只解 hunk，语义取舍先拿 RED-FW-01 同意。口令只从 SMOKE_PASSWORD 读，验证码临时关闭且不入库。SQL 门独立于五道门：MYSQL_PWD 必需，缺 SMOKE_PASSWORD 且未显式 --skip-mail 判 BLOCKED，--skip-mail 只用于夹具场景；SQL 报告未确认、编号不一致或 do_check 为 FAIL 即停，不要在报告或脚本里改口径。改 SKILL/pitfalls 后必须重跑夹具并执行 scripts/install.sh 同步两份安装副本；台账由 record-release.sh 生成，不手写。
 
 ### `f-zjmf-addon-plugin`
 

@@ -1,0 +1,93 @@
+---
+name: f-fan-base-vue3
+description: fan-base 派生项目的 Vue3 前端细则。仅当工作区存在 `.fan-skills/f-fan-base/profile.yaml` 时使用；从 profile 取目录、catalog 与分支，不猜默认值。
+---
+
+# fan-base Vue3 前端细则
+
+## 先决条件
+
+没有 `.fan-skills/f-fan-base/profile.yaml` 就停止并说明本仓没有 fan-base profile。有 profile 时先读它；声明了 `localRules` 再读那个文件。缺键即停，说出键名。
+
+必填键见 `references/profile.md`，缺键即停。
+
+## 必须
+
+- `RED-FE-01` 前端只改 `paths.frontendRoot`，未点名不改 `paths.referenceRoot`。
+- `RED-FE-02` 页面使用 vue3 现有 Element Plus 与仓内自定义组件；业务页由菜单 `component` 挂载；列表页查询区用 `SearchForm`，页面级操作放表格上方靠右。
+- `RED-TEST-01` 开发分支与开发主线不写测试，测试只写 `git.branches.testBranchPattern` 匹配的分支。
+- `RED-READ-01` 写 Spec、计划或改代码前先读红线与对应细则。
+
+## 占位符
+
+| 占位符 | 来源 |
+|---|---|
+| `<frontendRoot>` | `paths.frontendRoot` |
+| `<referenceRoot>` | `paths.referenceRoot`，只读 |
+| `<catalogFile>` | `vue3.catalogFile` |
+
+默认应用是 `<frontendRoot>`（单应用，源码在 `src/`）。示例见 `references/examples.md`，都以 profile 为准。
+
+## 栈
+
+`STD-FE-01` 必须。Vue 3、Vite、Element Plus、TypeScript 与工具的版本以 `<catalogFile>` 的 `catalog:` 为准。本文不另写版本号。
+
+正例、反例、检查见 `references/examples.md` 的 `STD-FE-01`。
+
+## 目录与 API
+
+`STD-FE-02` 必须。接口放在 `src/api/<domain>/index.ts`，通过 `@/config/axios` 的 `request` 发请求。成功码是 `0`。分页请求字段是 `pageNo` 与 `pageSize`，结果对应后端 `PageResult`。
+
+页面使用拦截器解开后的 `data`，不再判断 `code`。
+
+正例、反例、检查见 `references/examples.md` 的 `STD-FE-02`。
+
+## 页面
+
+`STD-FE-03` 必须。页面目录使用 `src/views/<page>/index.vue` 与同级 `*Form.vue`、`components/`。业务页由菜单 `component` 挂载，形如 `<domain>/<page>/index`，对应 `src/views` 下的 `index.vue`。不新增业务静态路由。页面使用现有 `ContentWrap`、`SearchForm`、`el-table`、`Pagination`、`Dialog`、`DictTag`、`Icon`、`v-hasPermi` 与 Element Plus 组件，不引入第二套表格框架。
+
+正例、反例、检查见 `references/examples.md` 的 `STD-FE-03`。
+
+## 命名与注释
+
+`STD-FE-04` 必须。组件文件使用 PascalCase。组合式函数以 `use` 开头。导出符号使用多行块注释。函数体内只用 `//`，并且只注释复杂条件。
+
+正例、反例、检查见 `references/examples.md` 的 `STD-FE-04`。
+
+## 格式化
+
+`STD-FE-05` 必须。格式器是 Prettier 与 ESLint。只把命令作用在本次改动的文件上。
+
+在 `<frontendRoot>/` 执行：
+
+    pnpm exec prettier --write <files>
+    pnpm exec eslint <files>
+    pnpm ts:check
+
+正例、反例、检查见 `references/examples.md` 的 `STD-FE-05`。
+
+## 安全
+
+`STD-FE-06` 必须。令牌放在现有鉴权存储里。不把令牌、口令写进仓库或日志。请求走现有 `@/config/axios`。
+
+正例、反例、检查见 `references/examples.md` 的 `STD-FE-06`。
+
+## 测试与完成
+
+`STD-FE-07` 必须。开发分支不新增前端测试源码。开发分支的验收是 `pnpm ts:check` 与生产构建。测试只写在 `git.branches.testBranchPattern` 匹配的分支。
+
+正例、反例、检查见 `references/examples.md` 的 `STD-FE-07`。
+
+## 列表布局
+
+`STD-FE-08` 必须。多行查询区用 `SearchForm`：查询字段平铺在默认插槽，搜索与重置放 `#actions`，页面不再写 `:inline` 与 `-mb-15px`。页面级操作（新增、导入、导出、批量删除、树表展开/折叠）放在表格卡片内、表格上方，整体靠右；查询区只保留字段、搜索、重置与展开/收起。`queryFormRef` 继续指向组件实例，`resetFields()` 由组件转发。列数默认按容器宽度增加；只有弹框内的窄查询（选用户弹框、导入表弹框）用 `:max-columns` 限定上限，页面级列表不设上限，也不写 `:max-columns`。
+
+正例、反例、检查见 `references/examples.md` 的 `STD-FE-08`。
+
+## 参考
+
+| 文件 | 内容 |
+|---|---|
+| `references/examples.md` | 各 `STD-FE-*` 的正例、反例、检查 |
+| `references/redlines.md` | 红线指纹 |
+| `references/profile.md` | profile 契约与必填键 |
