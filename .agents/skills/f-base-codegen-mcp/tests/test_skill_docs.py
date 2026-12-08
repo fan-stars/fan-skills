@@ -48,6 +48,7 @@ class SkillDocTest(unittest.TestCase):
         import sys
         sys.path.insert(0, str(ROOT))
         from scripts.project_config import CONFIG_RELATIVE
+        legacy = "scripts/config" + "/f-base-codegen-mcp.json"
         self.assertEqual(
             CONFIG_RELATIVE,
             Path(".fan-skills/f-base-codegen-mcp/config.json"))
@@ -55,4 +56,4 @@ class SkillDocTest(unittest.TestCase):
             text = (ROOT / name).read_text(encoding="utf-8")
             with self.subTest(doc=name):
                 self.assertIn(".fan-skills/f-base-codegen-mcp/config.json", text)
-                self.assertNotIn("scripts/config/f-base-codegen-mcp.json", text)
+                self.assertNotIn(legacy, text)
