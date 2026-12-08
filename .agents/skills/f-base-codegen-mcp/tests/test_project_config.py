@@ -22,6 +22,27 @@ class TestProjectConfig(unittest.TestCase):
             with self.assertRaises(ConfigError):
                 load_project_config(Path(tmp))
 
+    def test_legacy_config_path_is_ignored(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            workspace = Path(tmp)
+            legacy = workspace / "scripts" / "config"
+            legacy.mkdir(parents=True)
+            (legacy / "f-base-codegen-mcp.json").write_text(
+                json.dumps({
+                    "basePackage": "cn.fanstars",
+                    "bootRoot": "boot",
+                    "vbenRoot": "vben",
+                    "frontendPathPrefix": "vben/",
+                    "backendPathPrefix": "module-",
+                    "sqlDir": "sql",
+                    "sqlModulePrefix": "module-",
+                    "frontendDictFlavor": "vue3",
+                }),
+                encoding="utf-8",
+            )
+            with self.assertRaises(ConfigError):
+                load_project_config(workspace)
+
     def test_base_package_falls_back_to_application_yaml(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             workspace = Path(tmp)
