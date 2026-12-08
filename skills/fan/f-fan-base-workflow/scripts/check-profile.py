@@ -32,6 +32,20 @@ TIGHTEN_RE = re.compile(r"加严：\s*(RED-[A-Z]+-\d+)")
 ALLOWED_OPS = {"merge", "pull", "rebase", "fast-forward"}
 
 
+def agents_redline_ids(lines: list[str]) -> list[str]:
+    return [m.group(1) for ln in lines if ln.startswith("- `RED-") for m in [re.match(r"- `(RED-[A-Z]+-\d+)`", ln)] if m]
+
+
+def parse_range(text: str) -> tuple[tuple[int, ...], tuple[int, ...]] | None:
+    m = re.search(r"版本区间：`>=\s*([\d.]+)\s*<\s*([\d.]+)`", text)
+    if not m:
+        return None
+    return (
+        tuple(int(x) for x in m.group(1).split(".")),
+        tuple(int(x) for x in m.group(2).split(".")),
+    )
+
+
 def load_yaml(path: Path) -> dict:
     text = path.read_text(encoding="utf-8")
     if yaml is not None:
@@ -126,6 +140,8 @@ def check(profile_path: Path, agents_path: Path | None, redlines_path: Path | No
             if agents_path and agents_path.is_file():
                 registered = set(RED_RE.findall(agents_path.read_text(encoding="utf-8")))
             for lineno, line in enumerate(local_path.read_text(encoding="utf-8").splitlines(), 1):
+                if any(lit.upper() in line.upper() for lit in SECRET_LITERALS):
+                    errors.append(f"local.md 第 {lineno} 行疑似口令或令牌")
                 if not line.lstrip().startswith(("-", "*")):
                     continue
                 for rid in RED_RE.findall(line):
@@ -142,15 +158,25 @@ def check(profile_path: Path, agents_path: Path | None, redlines_path: Path | No
         if agents_path and agents_path.is_file():
             agents_text = agents_path.read_text(encoding="utf-8")
             agents_lines = agents_text.splitlines()
+            declared = parse_range(redlines_path.read_text(encoding="utf-8"))
+            version = re.search(r"规范版本：v([\d.]+)", agents_text)
+            if declared is None or version is None:
+                errors.append("redlines.md 未声明版本区间或 AGENTS.md 未写规范版本")
+            else:
+                cur = tuple(int(x) for x in version.group(1).split("."))
+                if not (declared[0] <= cur < declared[1]):
+                    errors.append(f"redlines.md 版本区间不含 AGENTS.md v{version.group(1)}")
+            table_ids = []
             for row in rows:
                 cells = [c.strip() for c in row.strip().strip("|").split("|")]
                 if len(cells) < 3:
                     continue
                 rid, summary, digest = cells[0], cells[1], cells[2]
+                table_ids.append(rid)
                 if digest in ("（填入）", "", "-"):
                     errors.append(f"redlines.md 的 {rid} 未填 sha256")
                     continue
-                sentence = next((ln for ln in agents_lines if f"`{rid}`" in ln), None)
+                sentence = next((ln for ln in agents_lines if ln.startswith(f"- `{rid}`")), None)
                 if sentence is None:
                     errors.append(f"redlines.md 的 {rid} 在本仓 AGENTS.md 找不到")
                     continue
@@ -159,6 +185,10 @@ def check(profile_path: Path, agents_path: Path | None, redlines_path: Path | No
                 actual = hashlib.sha256(sentence.strip().encode("utf-8")).hexdigest()
                 if actual != digest:
                     errors.append(f"redlines.md 的 {rid} sha256 不匹配")
+            missing = [r for r in agents_redline_ids(agents_lines) if r not in table_ids]
+            extra = [r for r in table_ids if r not in agents_redline_ids(agents_lines)]
+            if missing or extra:
+                errors.append(f"redlines.md 的 id 集合与 AGENTS.md 不一致：缺 {missing}，多 {extra}")
     return errors
 
 

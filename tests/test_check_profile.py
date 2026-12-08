@@ -102,6 +102,57 @@ class BadFixtureTest(unittest.TestCase):
         self.assertIn("未登记", result.stdout)
         self.assertIn("RED-ERR-01", result.stdout)
 
+    def test_bad_missing_localrules(self):
+        result = run_fixture("bad_missing_localrules")
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("localRules 指向的文件不存在", result.stdout)
+
+
+class RedlineDriftTest(unittest.TestCase):
+    """红线互见：id 集合、summary、sha256 与版本区间。"""
+
+    AGENTS = "规范版本：v1.3.0\n\n- `RED-MOD-01` 新 module 只依赖 starter 与 common。\n"
+
+    def run_redlines(self, redlines: str, agents: str = AGENTS):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            shutil.copy(FIXTURES / "ok_demo" / "profile.yaml", root / "profile.yaml")
+            (root / "AGENTS.md").write_text(agents, encoding="utf-8")
+            (root / "redlines.md").write_text(redlines, encoding="utf-8")
+            return subprocess.run(
+                [
+                    sys.executable,
+                    str(SCRIPT),
+                    str(root / "profile.yaml"),
+                    f"--agents={root / 'AGENTS.md'}",
+                    f"--redlines={root / 'redlines.md'}",
+                ],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+
+    def header(self, lower="1.3.0", upper="2.0.0"):
+        return f"# 红线指纹\n\n适用 `AGENTS.md` 版本区间：`>={lower} <{upper}`\n\n| id | summary | sha256 |\n|---|---|---|\n"
+
+    def test_summary_mismatch(self):
+        import hashlib
+
+        digest = hashlib.sha256("- `RED-MOD-01` 新 module 只依赖 starter 与 common。".encode()).hexdigest()
+        result = self.run_redlines(self.header() + f"| RED-MOD-01 | 别的摘要 | {digest} |\n")
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("summary 与 AGENTS.md 不一致", result.stdout)
+
+    def test_missing_id_in_table(self):
+        result = self.run_redlines(self.header() + "| RED-MOD-02 | 新模块登记 | " + "0" * 64 + " |\n")
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("id 集合与 AGENTS.md 不一致", result.stdout)
+
+    def test_version_out_of_range(self):
+        result = self.run_redlines(self.header("1.4.0", "2.0.0") + "| RED-MOD-01 | 新 module 只依赖 starter 与 common | " + "0" * 64 + " |\n")
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("版本区间不含 AGENTS.md", result.stdout)
+
 
 class SecretHeuristicTest(unittest.TestCase):
     def test_legal_values_are_not_secrets(self):

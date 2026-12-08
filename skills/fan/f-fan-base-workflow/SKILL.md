@@ -99,7 +99,7 @@ IDEA 命令行 `format` 会格式化整文件，不用于写回仓库。无 IDEA
 7. 建表前表名按 `<sqlReadme>`：一段（如 `member`）、二段（如 `member_level`）或三段及以上（如 `system_sms_channel`、`system_robot_group_webhook`）均可。建表前不写 `moduleName`、`businessName`、`className`。建表后先按默认切段核对详情：一段时模块与业务同名、`className` 为该段 Pascal；二段时模块为第一段、业务与 `className` 为第二段；三段及以上时 `moduleName` 是第一段，`businessName` 是接下来的一段或两段（`sms`、`robot.group` 或 `robot/group`），剩下的段是实体，`className` 是业务各段与实体各段各自 Pascal 后的拼接。特例（如 `order_info` / `order_item` 要同落业务 `order` 且类名为 `OrderInfo` / `OrderItem`）由人用 `codegen_update`（或管理端）覆盖三名字段，工具不猜；覆盖不算违规。覆盖后再拉详情，以人指定值为准核对，不再要求等于自动切段。
 8. 下载 bundle 前主键 `id.updateOperation` 保持开启。不需要更新接口时，下载后再删该接口，不把这个开关改回关闭。
 
-codegen 的已知缺口不在本仓修，记录在对应工作区的 `docs/standards/codegen-gaps.md`（该工作区有这份文件时）。
+codegen 的已知缺口不在本仓修，记录在对应工作区的 `.fan-skills/f-fan-base/gaps.md`。
 
 ## 完成与回滚
 

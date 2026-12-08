@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "generatedAt": "2026-12-08T01:35:29Z",
+  "generatedAt": "2026-12-08T03:22:23Z",
   "skills": {
     "agent-browser": {
       "contentHash": "ecc7641aea05f85ca3b11e7759d32aaf52fe05946ab4b63739c7bf78a41237a2",
@@ -63,15 +63,15 @@
       "copyCount": 3
     },
     "f-fan-base-backend": {
-      "contentHash": "8f04d4602488f3e2fb1f3e6ece332e570c4a18e71c59d898f6d755b253de6110",
+      "contentHash": "4e3d8b79cfe67d9cde998cc9d795bf2fd989cc1232bfcd8a813cddb5c3c0ced2",
       "copyCount": 2
     },
     "f-fan-base-vue3": {
-      "contentHash": "9b14d51e23217e8cf136a4bacf8aaff506917f523a354c3d790eca356c9f6be2",
+      "contentHash": "3f78e7ce55470ecefeceb3778d9ec68159be0a5da666755ae6fb21b4395b5def",
       "copyCount": 2
     },
     "f-fan-base-workflow": {
-      "contentHash": "8ebc47031394d7c9a93f7a11a8311e944ca08a2c18b5ff1aa9b702302dc4c499",
+      "contentHash": "8a1bff66c48dfa8f03574eaf11c4f4b882f7cd35f94117c5792e64cac9fec3fd",
       "copyCount": 1
     },
     "f-git-origin-doc": {
