@@ -2,7 +2,7 @@
 
 ## 配置文件
 
-`scripts/config/f-base-codegen-mcp.json`
+`.fan-skills/f-base-codegen-mcp/config.json`
 
 | 字段 | 必填 | 默认 | 说明 |
 |---|---|---|---|

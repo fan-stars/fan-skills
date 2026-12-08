@@ -5,7 +5,7 @@ import re
 from dataclasses import dataclass, field
 from pathlib import Path
 
-CONFIG_RELATIVE = Path("scripts/config/f-base-codegen-mcp.json")
+CONFIG_RELATIVE = Path(".fan-skills/f-base-codegen-mcp/config.json")
 PACKAGE_PATTERN = re.compile(r"^[a-z_][a-z0-9_]*(\.[a-z_][a-z0-9_]*)*$")
 
 
@@ -41,7 +41,9 @@ class ProjectConfig:
 
 def _read_json(path: Path) -> dict:
     if not path.exists():
-        raise ConfigError(f"missing config: {path}")
+        raise ConfigError(
+            f"missing config: {path}；"
+            "从 config.example.json 复制到 .fan-skills/f-base-codegen-mcp/config.json")
     return json.loads(path.read_text(encoding="utf-8"))
 
 

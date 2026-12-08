@@ -2681,8 +2681,8 @@ class FrontendDictKeyVue3Test(unittest.TestCase):
     def test_missing_dict_flavor_raises(self) -> None:
         with TemporaryDirectory() as tmp:
             workspace = Path(tmp)
-            (workspace / "scripts/config").mkdir(parents=True)
-            (workspace / "scripts/config/f-base-codegen-mcp.json").write_text(
+            (workspace / ".fan-skills/f-base-codegen-mcp").mkdir(parents=True)
+            (workspace / ".fan-skills/f-base-codegen-mcp/config.json").write_text(
                 json.dumps({
                     "basePackage": "cn.fanstars",
                     "bootRoot": "boot",
