@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "generatedAt": "2026-12-08T03:22:23Z",
+  "generatedAt": "2026-12-08T06:38:33Z",
   "skills": {
     "agent-browser": {
       "contentHash": "ecc7641aea05f85ca3b11e7759d32aaf52fe05946ab4b63739c7bf78a41237a2",
@@ -63,7 +63,7 @@
       "copyCount": 3
     },
     "f-fan-base-backend": {
-      "contentHash": "4e3d8b79cfe67d9cde998cc9d795bf2fd989cc1232bfcd8a813cddb5c3c0ced2",
+      "contentHash": "0359288bf556f5ce5808ef18c3665c37bb04f1072a5ca0c259edb6b18602f93b",
       "copyCount": 2
     },
     "f-fan-base-vue3": {

@@ -1,6 +1,6 @@
 ---
 name: f-fan-base-backend
-description: fan-base 派生项目的 Java 与后端细则。仅当工作区存在 `.fan-skills/f-fan-base/profile.yaml` 时使用；从 profile 取包名、目录、分支与提交前缀，错误码活号只看 `ServiceErrorCodeRange`，不猜默认值。
+description: fan-base 派生项目的 Java 与后端细则。仅当工作区存在 `.fan-skills/f-fan-base/profile.yaml` 时使用；从 profile 取包名、目录与 SQL 指针，错误码活号只看 `ServiceErrorCodeRange`，不猜默认值。
 ---
 
 # fan-base 后端细则
