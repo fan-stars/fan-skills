@@ -43,4 +43,13 @@ bash "$SKILL/scripts/prepare-merge.sh" --workspace "$FX5" --repo frontend >"$TMP
 
 bash "$SKILL/tests/record-release-checks.sh"
 
+echo "== sql-diff =="
+bash "$SKILL/tests/sql-diff-checks.sh"
+
+echo "== sql-gate =="
+bash "$SKILL/tests/sql-gate-checks.sh"
+
+echo "== sql-followup =="
+bash "$SKILL/tests/sql-followup-checks.sh"
+
 echo "FIXTURE GATES PASSED"

@@ -14,6 +14,9 @@
 | diff 统计 | | |
 | 冲突（裁剪前/后） | | |
 | 提交 | | |
+| fan SQL 提交 | | - |
+| fan SQL diff | | - |
+| SQL 报告 | | - |
 
 ## 门禁
 
@@ -24,6 +27,14 @@
 | 构建 | | |
 | 冒烟 | | |
 | UI | | |
+
+## fan SQL 跟随
+
+| 项 | 值 |
+|---|---|
+| 报告 | |
+| 决策 | 全部不补 / 已补历史 N 项（事实） |
+| 提交 | |
 
 ## 增量决策
 
@@ -45,12 +56,15 @@
 
 ```bash
 mv .fan-skills/f-yudao-upstream-upgrade/vYYYY.MM.md /tmp/vYYYY.MM.md.bak
-# 变量 BC/FC/BD/FD/BCF/FCF/GATES 的定义见 gates.md 「记录」一节，先执行那一段
-bash docs/skills/f-yudao-upstream-upgrade/scripts/record-release.sh --workspace "$PWD" --version vYYYY.MM --gates-file "$GATES" \
+# 变量 BC/FC/BD/FD/BCF/FCF/BSC/BSD/SR/GATES 的定义见 gates.md 「记录」一节，先执行那一段
+bash "$HOME/.agents/skills/f-yudao-upstream-upgrade/scripts/record-release.sh" --workspace "$PWD" --version vYYYY.MM --gates-file "$GATES" \
   --backend-commit "$BC" --frontend-commit "$FC" \
   --backend-diff "$BD" --frontend-diff "$FD" \
-  --backend-conflicts "$BCF" --frontend-conflicts "$FCF"
+  --backend-conflicts "$BCF" --frontend-conflicts "$FCF" \
+  --backend-sql-commit "$BSC" --backend-sql-diff "$BSD" --sql-report "$SR"
 diff /tmp/vYYYY.MM.md.bak .fan-skills/f-yudao-upstream-upgrade/vYYYY.MM.md
 ```
 
-重生成只刷新「事实」「门禁」与 manifest 的 `lastRelease`，不动 `baseline`/`target`/`trim`；确认 diff 后再删备份。
+重生成只刷新「事实」「门禁」「fan SQL 跟随」与 manifest 的 `lastRelease`，不动 `baseline`/`target`/`trim`；确认 diff 后再删备份。
+
+历史台账若已存在且不重生成，按此格式补三行事实（`| fan SQL 提交 | <sha|无> | - |`、`| fan SQL diff | <shortstat|无> | - |`、`| SQL 报告 | <path|无> | - |`）与 `## fan SQL 跟随` 节，保留原有「增量决策」「新踩坑」「例外」；未来轮次走重生成。`--sql-report` 只记录路径、不校验存在性，路径不存在由人工核对。
