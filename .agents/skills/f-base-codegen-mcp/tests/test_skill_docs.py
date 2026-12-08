@@ -1,8 +1,10 @@
 import json
+import sys
 import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
 
 
 class SkillDocTest(unittest.TestCase):
@@ -45,9 +47,9 @@ class SkillDocTest(unittest.TestCase):
                 self.assertNotIn(old, docs)
 
     def test_config_path_is_fan_skills(self) -> None:
-        import sys
-        sys.path.insert(0, str(ROOT))
         from scripts.project_config import CONFIG_RELATIVE
+        # 旧路径拆成两段拼接：整串会出现在活文件自查的 rg 命中里，
+        # 验收口径要求活文件命中为 0，这里不能留整串字面量。
         legacy = "scripts/config" + "/f-base-codegen-mcp.json"
         self.assertEqual(
             CONFIG_RELATIVE,

@@ -42,8 +42,7 @@ class ProjectConfig:
 def _read_json(path: Path) -> dict:
     if not path.exists():
         raise ConfigError(
-            f"missing config: {path}；"
-            "从 config.example.json 复制到 .fan-skills/f-base-codegen-mcp/config.json")
+            f"missing config: {path}；从 config.example.json 复制到 {CONFIG_RELATIVE}")
     return json.loads(path.read_text(encoding="utf-8"))
 
 
