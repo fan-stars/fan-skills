@@ -43,3 +43,16 @@ class SkillDocTest(unittest.TestCase):
         for old in ("按 frontType 推导", "模板侧待落地", "apps/web-antd", "boot/vben"):
             with self.subTest(old=old):
                 self.assertNotIn(old, docs)
+
+    def test_config_path_is_fan_skills(self) -> None:
+        import sys
+        sys.path.insert(0, str(ROOT))
+        from scripts.project_config import CONFIG_RELATIVE
+        self.assertEqual(
+            CONFIG_RELATIVE,
+            Path(".fan-skills/f-base-codegen-mcp/config.json"))
+        for name in ("SKILL.md", "reference.md"):
+            text = (ROOT / name).read_text(encoding="utf-8")
+            with self.subTest(doc=name):
+                self.assertIn(".fan-skills/f-base-codegen-mcp/config.json", text)
+                self.assertNotIn("scripts/config/f-base-codegen-mcp.json", text)

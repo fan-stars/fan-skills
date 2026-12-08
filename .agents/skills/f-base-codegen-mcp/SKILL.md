@@ -14,13 +14,13 @@ vben 已停止维护。vben Velocity 模板保留，但技能后处理不再调�
 
 ## 前置检查（必须先做）
 
-以下命令都在**工作区根目录**执行；脚本从当前目录读取 `scripts/config/f-base-codegen-mcp.json`。
+以下命令都在**工作区根目录**执行；脚本从当前目录读取 `.fan-skills/f-base-codegen-mcp/config.json`。
 
 在写任何文件前：
 
 1. 调用 `current_time`，确认 MCP 可达；若返回 discovery/auth 错误，先让用户完成 MCP 客户端认证（如 `mcp_auth`），再重试。
 2. 确认 `codegen_bundle`、`codegen_list`、`codegen_detail`、`codegen_update`、`codegen_capabilities` 可用。
-3. 读取工作区 `scripts/config/f-base-codegen-mcp.json`。
+3. 读取工作区 `.fan-skills/f-base-codegen-mcp/config.json`。
 4. 校验 `basePackage`、`bootRoot`、`vbenRoot`（vue3 工程根）、`sqlDir`。
 5. 若配置了 `sqlRulesPath`，校验文件存在、`sql-id-segments` JSON 含必需键且可解析。
 
