@@ -11,7 +11,6 @@
 | `paths.frontendRoot` | 前端仓目录 | `RED-FE-01` |
 | `paths.referenceRoot` | 参考前端目录，只读 | `RED-FE-01` |
 | `paths.sqlReadme` | DDL、号段、自增说明 | `RED-DB-02` |
-| `paths.fmtDir` | 格式化脚本目录 | workflow 格式化节 |
 | `java.basePackage` | Java 基础包名 | 包路径示例 |
 | `java.groupId` | Maven groupId | `RED-MOD-02` 登记 |
 | `vue3.catalogFile` | pnpm catalog 文件 | 前端版本 |
@@ -29,7 +28,7 @@
 
 ## 禁止
 
-- 键：`errorCode`、`nextNumber`
+- 键：`errorCode`、`nextNumber`、`paths.fmtDir`（退役；格式化脚本在本 skill `scripts/`，不再用仓内 `fmtDir`）
 - 值：口令、令牌、以 `/` 或 `~` 或盘符开头的路径、含 `..` 的路径
 - 任何错误码活号（所有者是 `ServiceErrorCodeRange`）
 

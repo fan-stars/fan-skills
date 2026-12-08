@@ -77,7 +77,19 @@ class BadFixtureTest(unittest.TestCase):
     def test_bad_missing_key(self):
         result = run_fixture("bad_missing_key")
         self.assertEqual(result.returncode, 1)
-        self.assertIn("缺少必填键：paths.fmtDir", result.stdout)
+        self.assertIn("缺少必填键：paths.sqlReadme", result.stdout)
+
+    def test_profile_with_fmtDir_forbidden(self):
+        """退役键 paths.fmtDir 残留必须失败。"""
+        result = subprocess.run(
+            [sys.executable, str(SCRIPT), str(FIXTURES / "profile-with-fmtDir.yaml")],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        self.assertEqual(result.returncode, 1)
+        combined = result.stdout + result.stderr
+        self.assertIn("fmtDir", combined)
 
     def test_bad_errorcode_nested(self):
         """回归点：嵌套形 errorCode 必须被捕获，不能只看末级键名。"""

@@ -4,7 +4,6 @@ paths:
   backendRoot: yudao-boot-mini
   frontendRoot: yudao-ui-admin-vue3
   referenceRoot: reference/yudao-ui-admin-vben
-  sqlReadme: yudao-boot-mini/sql/mysql/README.md
 
 java:
   basePackage: cn.iocoder.yudao

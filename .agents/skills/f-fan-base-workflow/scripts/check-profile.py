@@ -17,12 +17,12 @@ except ImportError:  # 兜底：降级为极简 key: value 解析，仅覆盖本
     yaml = None
 
 REQUIRED = {
-    "paths": ["backendRoot", "frontendRoot", "referenceRoot", "sqlReadme", "fmtDir"],
+    "paths": ["backendRoot", "frontendRoot", "referenceRoot", "sqlReadme"],
     "java": ["basePackage", "groupId"],
     "vue3": ["catalogFile"],
     "git": ["commit", "branches"],
 }
-FORBIDDEN_KEYS = {"errorCode", "nextNumber"}
+FORBIDDEN_KEYS = {"errorCode", "nextNumber", "fmtDir"}
 SECRET_LITERALS = ("SECRET", "TOKEN", "PASSWORD", "AKIA", "ghp_", "github_pat_")
 SAFE_VALUE_RE = re.compile(r"^type\([a-z-]+\): .+$|^(release/)?[a-z0-9/_.<>-]+$")
 HEX_RE = re.compile(r"^[0-9a-f]{32,}$")

@@ -1,6 +1,6 @@
 ---
 name: f-fan-base-workflow
-description: fan-base 派生项目的分支、提交、格式化与 codegen 核对细则。仅当工作区存在 `.fan-skills/f-fan-base/profile.yaml` 时使用；从 profile 取分支、提交前缀、目录与 SQL 指针，不猜默认值。
+description: fan-base 派生项目的分支、提交、格式化与 codegen 核对细则。仅当工作区存在 `.fan-skills/f-fan-base/profile.yaml` 时使用；从 profile 取分支、提交前缀、目录与 SQL 指针，不猜默认值。触发：format、GJF、google-java-format、idea-codestyle、工作区无 scripts/fmt、format-changed、check-changed。
 ---
 
 # fan-base 工作流细则
@@ -33,7 +33,6 @@ description: fan-base 派生项目的分支、提交、格式化与 codegen 核�
 | `<commitChild>` | `git.commit.child` |
 | `<backendRoot>` | `paths.backendRoot` |
 | `<sqlReadme>` | `paths.sqlReadme` |
-| `<fmtDir>` | `paths.fmtDir` |
 | `<bomPom>` | 后端仓版本管理 pom，`dependencyManagement` 的宿主，位置见 `references/workflow-details.md` |
 
 ## 分支拓扑
@@ -67,6 +66,8 @@ description: fan-base 派生项目的分支、提交、格式化与 codegen 核�
 5. 变更建立之后，`design.md` 是决策来源。`docs/superpowers/specs/` 只保留预研，并注明已经并入哪一份 design。
 6. 归档是完成信号。计划不要求必须使用某一套技能。
 
+声明句与文档链接（D12）：工作区内用相对本文件的 markdown 链接；全局 skill 默认只写名称，若必须链安装副本只用 `~/…`；禁止裸路径充作已读、禁止 `/` 开头本机绝对路径。正反例见 `references/doc-links.md`。
+
 Native 规格若要 TDD，测试写在 `<testBranchPattern>` 匹配的分支，不写在开发分支。
 
 ## 格式化与 import
@@ -78,11 +79,17 @@ Native 规格若要 TDD，测试写在 `<testBranchPattern>` 匹配的分支，�
 
 上游文件是子仓上游主线分支上已经存在的同路径文件（分支名见 `references/workflow-details.md`）。本仓新写的文件，包括之后再次修改，都按新开发处理。
 
-IDEA 命令行 `format` 会格式化整文件，不用于写回仓库。无 IDEA 时用 `<fmtDir>/format-changed.sh`（google-java-format 1.28.0，AOSP）。本次新增的文件全量格式化。已经入库的新开发文件只格式化改动行，同时整理 import。上游文件加 `--lines`、`--skip-sorting-imports`、`--skip-removing-unused-imports`。本地没有上游主线时，已入库文件按上游处理。脚本从自己旁边读 `.env`。当前 Git 根是祖先仓时，Java 的检查和格式化改在 `<backendRoot>` 里做。输出与 IDEA 不一致，差异写在 `<fmtDir>/README.md`。
+IDEA 命令行 `format` 会格式化整文件，不用于写回仓库。无 IDEA 时只用**本 skill** 的 `scripts/format-changed.sh`（google-java-format 1.28.0，AOSP）。工作区根按 D13：从 cwd 向上找最近的含 `.fan-skills/f-fan-base/profile.yaml` 的目录（`scripts/resolve-workspace.sh`）。skill 根按 D6：`scripts/resolve-skill-root.sh`（当前脚本目录优先，再 `FAN_BASE_WORKFLOW_ROOT`，再 DEFAULT_ROOTS）。GJF jar 由 `scripts/ensure-gjf.sh` 缓存/校验（契约见 `references/fmt.md`）。Java git 根取 profile 的 `paths.backendRoot`，禁止字面写死某个后端目录名。
 
-`<fmtDir>/check-changed.sh` 只检查改动范围里的换行、UTF-8、tab、行尾空格和连续空行。新开发的 Java 检查 import 分组和排序。上游文件只报告新增的通配 import，以及删除或重排了原有 import。它不读 `.env`，不改仓库，也不比较 IDEA 与 GJF。
+- 本次新增的文件全量格式化。
+- 已经入库的新开发文件只格式化改动行，同时整理 import。
+- 上游文件加 `--lines`、`--skip-sorting-imports`、`--skip-removing-unused-imports`。本地没有上游主线时，已入库文件按上游处理。
 
-空行在改动文本内最多连续一行。样式文件的路径见 `references/workflow-details.md`。
+只读检查用本 skill 的 `scripts/check-changed.sh`：只检查改动范围里的换行、UTF-8、tab、行尾空格和连续空行；新开发的 Java 检查 import 分组和排序；上游文件只报告新增的通配 import，以及删除或重排了原有 import。它不启动 jar，不改仓库，也不比较 IDEA 与 GJF。
+
+**禁止**把仓内 `scripts/fmt/**` 或 `docs/standards/idea-codestyle.xml` 当权威——即使目录仍在、用户催着 format，也只调本 skill 脚本与 `references/idea-codestyle.xml`（路径形状见 `references/fmt.md` 的 `~/…/f-fan-base-workflow/references/`）。`paths.fmtDir` 是退役键，残留则 `scripts/check-profile.py` 失败。
+
+空行在改动文本内最多连续一行。样式与差异细节见 `references/fmt.md`、`references/workflow-details.md`。
 
 ## codegen 核对
 
@@ -110,5 +117,7 @@ codegen 的已知缺口不在本仓修，记录在对应工作区的 `.fan-skill
 | 文件 | 内容 |
 |---|---|
 | `references/profile.md` | profile 契约与必填键 |
+| `references/fmt.md` | GJF 版本、SHA、缓存、IDEA 样式路径 |
+| `references/doc-links.md` | D12 声明句相对链接正反例 |
 | `references/workflow-details.md` | 合并方向示例、上游分支、样式文件、错误码示例 |
 | `references/redlines.md` | 红线指纹 |

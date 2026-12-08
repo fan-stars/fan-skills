@@ -5,7 +5,6 @@ paths:
   frontendRoot: yudao-ui-admin-vue3
   referenceRoot: reference/yudao-ui-admin-vben
   sqlReadme: /root/x/sql.md
-  fmtDir: scripts/fmt
 
 java:
   basePackage: cn.iocoder.yudao
