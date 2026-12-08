@@ -46,9 +46,9 @@ class TestProjectConfig(unittest.TestCase):
     def test_base_package_falls_back_to_application_yaml(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             workspace = Path(tmp)
-            config_dir = workspace / "scripts" / "config"
+            config_dir = workspace / ".fan-skills" / "f-base-codegen-mcp"
             config_dir.mkdir(parents=True)
-            (config_dir / "f-base-codegen-mcp.json").write_text(
+            (config_dir / "config.json").write_text(
                 json.dumps({
                     "bootRoot": "fan-base",
                     "vbenRoot": "fan-base-vben",
@@ -77,9 +77,9 @@ class TestProjectConfig(unittest.TestCase):
     def test_enum_placeholder_uses_base_package(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             workspace = Path(tmp)
-            config_dir = workspace / "scripts" / "config"
+            config_dir = workspace / ".fan-skills" / "f-base-codegen-mcp"
             config_dir.mkdir(parents=True)
-            (config_dir / "f-base-codegen-mcp.json").write_text(
+            (config_dir / "config.json").write_text(
                 json.dumps({
                     "basePackage": "cn.fanstars",
                     "bootRoot": "fan-base",
@@ -105,8 +105,8 @@ class TestProjectConfig(unittest.TestCase):
     def test_sql_rules_path_is_loaded(self) -> None:
         with TemporaryDirectory() as tmp:
             workspace = Path(tmp)
-            (workspace / "scripts/config").mkdir(parents=True)
-            (workspace / "scripts/config/f-base-codegen-mcp.json").write_text(
+            (workspace / ".fan-skills/f-base-codegen-mcp").mkdir(parents=True)
+            (workspace / ".fan-skills/f-base-codegen-mcp/config.json").write_text(
                 json.dumps({
                     "basePackage": "cn.iocoder.yudao",
                     "bootRoot": "boot",
@@ -126,8 +126,8 @@ class TestProjectConfig(unittest.TestCase):
     def test_sql_rules_path_defaults_to_none(self) -> None:
         with TemporaryDirectory() as tmp:
             workspace = Path(tmp)
-            (workspace / "scripts/config").mkdir(parents=True)
-            (workspace / "scripts/config/f-base-codegen-mcp.json").write_text(
+            (workspace / ".fan-skills/f-base-codegen-mcp").mkdir(parents=True)
+            (workspace / ".fan-skills/f-base-codegen-mcp/config.json").write_text(
                 json.dumps({
                     "basePackage": "cn.iocoder.yudao",
                     "bootRoot": "boot",
@@ -146,8 +146,8 @@ class TestProjectConfig(unittest.TestCase):
     def test_dict_bind_whitelist_and_format_command_loaded(self) -> None:
         with TemporaryDirectory() as tmp:
             workspace = Path(tmp)
-            (workspace / "scripts/config").mkdir(parents=True)
-            (workspace / "scripts/config/f-base-codegen-mcp.json").write_text(
+            (workspace / ".fan-skills/f-base-codegen-mcp").mkdir(parents=True)
+            (workspace / ".fan-skills/f-base-codegen-mcp/config.json").write_text(
                 json.dumps({
                     "basePackage": "cn.iocoder.yudao",
                     "bootRoot": "boot",
@@ -179,8 +179,8 @@ class TestProjectConfig(unittest.TestCase):
             with self.subTest(whitelist=whitelist):
                 with TemporaryDirectory() as tmp:
                     workspace = Path(tmp)
-                    (workspace / "scripts/config").mkdir(parents=True)
-                    (workspace / "scripts/config/f-base-codegen-mcp.json").write_text(
+                    (workspace / ".fan-skills/f-base-codegen-mcp").mkdir(parents=True)
+                    (workspace / ".fan-skills/f-base-codegen-mcp/config.json").write_text(
                         json.dumps({
                             "basePackage": "cn.iocoder.yudao",
                             "bootRoot": "boot",
@@ -206,7 +206,7 @@ class TestFrontendDictFlavor(unittest.TestCase):
 
     def _workspace(self, tmp: str, extra: dict) -> Path:
         workspace = Path(tmp)
-        config_dir = workspace / "scripts" / "config"
+        config_dir = workspace / ".fan-skills" / "f-base-codegen-mcp"
         config_dir.mkdir(parents=True)
         raw = {
             "basePackage": "cn.fanstars",
@@ -218,7 +218,7 @@ class TestFrontendDictFlavor(unittest.TestCase):
             "sqlModulePrefix": "fan-module-",
         }
         raw.update(extra)
-        (config_dir / "f-base-codegen-mcp.json").write_text(
+        (config_dir / "config.json").write_text(
             json.dumps(raw), encoding="utf-8")
         return workspace
 
