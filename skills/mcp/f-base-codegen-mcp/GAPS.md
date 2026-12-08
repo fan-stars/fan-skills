@@ -1,6 +1,6 @@
 # f-base-codegen-mcp 缺口
 
-记录日期 2026-11-15。这里记未修缺口与已修状态（含模板侧），不改 `SKILL.md`、`reference.md` 和 `scripts/apply_bundle.py` 的行为。远程模板的对应条目在 MCP 工作区 `.fan-skills/f-fan-base/gaps.md`。
+记录日期 2026-11-15。这里记未修缺口与已修状态（含模板侧），不改 `SKILL.md`、`reference.md` 和 `scripts/apply_bundle.py` 的行为。远程模板的对应条目在 MCP 工作区 `.fan-skills/f-fan-base/gaps.md`（路径基准：`.fan-skills/…` 相对工作区，见 `f-yudao-upstream-upgrade/SKILL.md`；该文件目前只在 MCP 工作区存在）。
 
 vben 已停止维护：vben Velocity 模板保留，但技能后处理不再调用 vben 写入分支；`vbenRoot` 仍是 vue3 工程根的字段名。
 
