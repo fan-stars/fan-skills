@@ -2,7 +2,7 @@
 
 适用 `AGENTS.md` 版本区间：`>=1.2.0 <2.0.0`
 
-本表只镜像编号、摘要与句子的 sha256，不抄红线正文。正文所有者是各仓 `AGENTS.md`。区间同时覆盖 demo v1.3.0 与 mcp v1.2.0；越界即拒用。
+本表只镜像编号、摘要与句子的 sha256，不抄红线正文。正文所有者是各仓 `AGENTS.md`。区间同时覆盖 demo v1.4.0 与 mcp v1.3.0；越界即拒用。
 
 | id | summary | sha256 |
 |---|---|---|
@@ -29,7 +29,7 @@
 | RED-SEC-02 | 不在业务代码里关闭 XSS、加密、Actuator 或 Druid 防护来绕过问题 | c30ccde95c8d50073069eae364cf616f217bcbfa29fe1232dbae44aa8079f1dd |
 | RED-LOG-01 | 使用 SLF4J | ecf35162f1fb9c38589dbc04b513d8ece059a7f606a26a5efd9aa3c403b3c258 |
 | RED-GIT-01 | 格式化只处理本次改动文本 | 31b27a7c3f7ddb68dda8056c8131e2e3436701a21f1167a6e95fdc37cb1e3c56 |
-| RED-GIT-02 | 祖先仓提交使用 profile 的 git.commit.ancestor 模板 | d2935c134ba9ac4daee4e5a28fe7504c9bebe5774afc2345cea18773e1ff0772 |
+| RED-GIT-02 | 祖先仓提交使用 profile 的 git.commit.ancestor 模板；合并提交除外，保留 git 默认信息 | c7280b7241d99502a56f4ad8b3516953585d4284f70ac2ae55d596ac157d5853 |
 | RED-TEST-01 | 开发分支和 profile 的 git.branches.devLine 不写测试源码 | 959f18af16480413f9560e951e4d8bd052f4e40c8ac4bacd15291d1c76a4ed8e |
 | RED-CODEGEN-01 | 基础 CRUD 类只用 f-base-codegen-mcp 生成，生成后按 f-fan-base-workflow 的「生成后 8 项核对」节人工核对 | 1bf61f7413ceb9b88ab0808abd36fa9419a0cb09fcd784a1576273f1f2dbe7c8 |
 | RED-FE-01 | 前端只改 profile 的 paths.frontendRoot | 455e77f1ce8509f2994f7eaa813ad4ccc8b01db8a74cb8a3dddc7ed47834418c |

@@ -177,7 +177,7 @@ Ant Design 6 项目出现间距混乱、迁移或 PR 审计时使用。也可在
 
 #### 核心能力
 
-覆盖分支拓扑与合并方向、提交前缀、按 VCS 改动范围的格式化与 import 排序、用 Eclipse JDT 3.41.0 + impsort 1.13.0 做写回与只读检查（format-changed/check-changed，jar 逐行校验 SHA，失败统一 `reason=parse|write`）、写回档对非语句改动、超长区间与符号链接按 `skip:` 跳过而不算失败（`check` 不跳过符号链接）、codegen 生成后 8 项核对、SQL 号段指针，以及 OpenSpec 与 superpowers 的六条绑定与声明句链接规则。
+覆盖分支拓扑与合并方向、提交前缀（合并提交保留 git 默认信息、不加 -m）、按 VCS 改动范围的格式化与 import 排序、用 Eclipse JDT 3.41.0 + impsort 1.13.0 做写回与只读检查（format-changed/check-changed，jar 逐行校验 SHA，失败统一 `reason=parse|write`）、写回档对非语句改动、超长区间与符号链接按 `skip:` 跳过而不算失败（`check` 不跳过符号链接）、codegen 生成后 8 项核对、SQL 号段指针，以及 OpenSpec 与 superpowers 的六条绑定与声明句链接规则。
 
 #### 适用场景
 
@@ -377,7 +377,7 @@ init 完成后逐模块迁移页面/数据时使用。也可在用户明确点�
 
 #### 核心能力
 
-首步四项确认与硬前置后按阶段推进：preflight.sh 预检 tip/version、preview-merge.sh 预演、backup 后 merge --no-commit 合入并按 MCP 保留优先解冲突、双改复核、中间门通过后提交 1（merge(mcp)）再可选提交 2 做 codegen 白名单合成、总门禁与 record-release.sh 回填台账，授权后才按 lease 推送；附带 keep/codegen/gates/pitfalls 参考与夹具回归。codegen 不变量扩到 I-11…I-14（DO 导入去重标志、api list 过滤与空值后缀、表单 datetime），门禁新增 1c golden-preview GR1 与 9 golden-e2e GG1，并要求 git、rg、jq 在 PATH 上。
+首步四项确认与硬前置后按阶段推进：preflight.sh 预检 tip/version、preview-merge.sh 预演、backup 后 merge --no-commit 合入并按 MCP 保留优先解冲突、双改复核、中间门通过后提交 1（保留 git 默认合并信息）再可选提交 2 做 codegen 白名单合成、总门禁与 record-release.sh 回填台账，授权后才按 lease 推送；附带 keep/codegen/gates/pitfalls 参考与夹具回归。codegen 不变量扩到 I-11…I-14（DO 导入去重标志、api list 过滤与空值后缀、表单 datetime），门禁新增 1c golden-preview GR1 与 9 golden-e2e GG1，并要求 git、rg、jq 在 PATH 上。
 
 #### 适用场景
 

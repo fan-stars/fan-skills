@@ -43,7 +43,7 @@ disable-model-invocation: true
 | 2 预演 | `scripts/preview-merge.sh --workspace <ws>` | 数字异常先解释 |
 | 3 合入解冲突 | `backup.sh` → 每仓 `git merge --no-commit origin/master` → 按冲突优先级解（**不 commit**） | 拿不准 |
 | 4 双改复核 | `MERGE_HEAD` 仍在；ours/theirs `M` 交集后 `git diff --cached HEAD` | 本地行为丢失 |
-| 5 中间门 + 提交 1 | compile + 纸面 keep；通过后才 `git commit`（文案 `merge(mcp): 合入 master vYYYY.MM`） | 失败不 commit、不开提交 2 |
+| 5 中间门 + 提交 1 | compile + 纸面 keep；通过后才 `git commit --no-edit`（保留 git 默认合并信息，不加 `-m`） | 失败不 commit、不开提交 2 |
 | 6 提交 2 | codegen 白名单合成；可跳过并记台账（文案 `sync(codegen): …`） | 误覆盖 MCP 扩展 |
 | 7 总门禁 | 见 `references/gates.md` | 任一失败即停 |
 | 8 回填 | `scripts/record-release.sh` → `.fan-skills/.../vYYYY.MM.md` | 台账未写 |

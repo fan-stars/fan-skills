@@ -15,8 +15,8 @@
 | `java.basePackage` | Java 基础包名 | 包路径示例 |
 | `java.groupId` | Maven groupId | `RED-MOD-02` 登记 |
 | `vue3.catalogFile` | pnpm catalog 文件 | 前端版本 |
-| `git.commit.ancestor` | 祖先仓提交前缀模板 | `RED-GIT-02` |
-| `git.commit.child` | 子仓提交前缀模板 | 子仓提交 |
+| `git.commit.ancestor` | 祖先仓非合并提交前缀模板 | `RED-GIT-02` |
+| `git.commit.child` | 子仓非合并提交前缀模板 | 子仓提交 |
 | `git.branches.devLine` | 开发主线 | `RED-TEST-01` |
 | `git.branches.testLine` | 测试主线 | 分支拓扑 |
 | `git.branches.featurePattern` | 开发分支模板 | 开分支 |

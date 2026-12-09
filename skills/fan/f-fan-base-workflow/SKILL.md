@@ -14,7 +14,7 @@ description: fan-base 派生项目的分支、提交、格式化与 codegen 核�
 ## 必须
 
 - `RED-GIT-01` 格式化只处理本次改动文本；新开发 import 要格式化，上游文件不重排、不删除原有 import。
-- `RED-GIT-02` 祖先仓提交用 `git.commit.ancestor` 模板；未点名不 push。
+- `RED-GIT-02` 祖先仓非合并提交用 `git.commit.ancestor` 模板；合并提交保留 git 默认信息；未点名不 push。
 - `RED-TEST-01` 开发分支与 `git.branches.devLine` 不写测试，测试只写 `git.branches.testBranchPattern` 匹配的分支。
 - `RED-CODEGEN-01` 基础 CRUD 只用 `f-base-codegen-mcp` 生成，生成后按本文 8 项核对。
 - `RED-DB-02` DDL、号段、自增以 `paths.sqlReadme` 为准。
@@ -53,7 +53,7 @@ description: fan-base 派生项目的分支、提交、格式化与 codegen 核�
 
 ## 提交
 
-祖先仓用 `<commitAncestor>`，形如 `type(scope): 中文摘要`。子仓用 `<commitChild>`，scope 跟该仓已有钩子。未点名不 push。口令不进提交。
+祖先仓用 `<commitAncestor>`，形如 `type(scope): 中文摘要`。子仓用 `<commitChild>`，scope 跟该仓已有钩子。合并提交不套这两个模板：不加 `-m`/`--message`，用 `git merge <ref>` 或 `git commit --no-edit` 保留 `MERGE_MSG`；远端跟踪分支如 `Merge remote-tracking branch 'origin/master'`，本地分支如 `Merge branch 'master'`；合并到非默认分支时 git 会追加 `into <当前分支>`，以 git 实际生成为准。未点名不 push。口令不进提交。
 
 ## OpenSpec 与 superpowers
 

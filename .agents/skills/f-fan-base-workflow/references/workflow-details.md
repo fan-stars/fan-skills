@@ -38,11 +38,12 @@
 
 ## 提交前缀示例
 
-| 仓 | 示例 |
+| 对象 | 示例 |
 |---|---|
 | 祖先仓 | `type(boot-mini): 中文摘要` |
 | 另线祖先仓 | `type(boot-mini-mcp): 中文摘要` |
 | 子仓 | `type(scope): 中文摘要`，scope 跟该仓已有钩子 |
+| 合并提交 | git 默认信息：本地分支 `Merge branch 'master'`，远端跟踪分支 `Merge remote-tracking branch 'origin/master'`，合并到非默认分支时追加 `into <当前分支>`；不套 `<commitAncestor>`/`<commitChild>`，不加 `-m` |
 
 ## 上游文件与样式
 
