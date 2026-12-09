@@ -47,8 +47,8 @@ fi
 status=0
 for repo in "${repos[@]}"; do
   # 有 Java 改动时才准备驱动；无改动不触碰缓存、不下载（设计 §4.8）
-  if git -C "$repo" diff HEAD -M --name-status --diff-filter=ACMR -- '*.java' | grep -q . \
-      || git -C "$repo" ls-files --others --exclude-standard -- '*.java' | grep -q .; then
+  if [[ -n "$(git -C "$repo" diff HEAD -M --name-status --diff-filter=ACMR -- '*.java')" ]] \
+      || [[ -n "$(git -C "$repo" ls-files --others --exclude-standard -- '*.java')" ]]; then
     classpath=$("$script_dir/lib/ensure-eclipse.sh"):$("$script_dir/lib/ensure-impsort.sh")
     export FAN_CHECK_CLASSPATH="$classpath"
     export FAN_FORMATTER_DIR="${FAN_BASE_FORMATTER_DIR:-$HOME/.cache/fan-base/format-driver}/$(cat "$script_dir"/lib/format/*.java | shasum -a 256 | awk '{print $1}')"

@@ -11,7 +11,7 @@ script_dir=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 workspace=$("$script_dir/resolve-workspace.sh")
 
 
-profile="$workspace/.fan-skills/f-fan-base/profile.yaml"
+workspace_profile="$workspace/.fan-skills/f-fan-base/profile.yaml"
 backendRoot=$(python3 -c '
 import sys
 from pathlib import Path
@@ -33,7 +33,7 @@ except Exception:
         if in_paths and "backendRoot:" in line:
             print(line.split(":", 1)[1].strip().strip("\"'\''"))
             break
-' "$profile")
+' "$workspace_profile")
 if [[ -z "$backendRoot" ]]; then
   echo "paths.backendRoot missing in profile" >&2
   exit 2
@@ -71,7 +71,7 @@ if [[ ! -f "$driver_dir/FormatDriver.class" ]]; then
   mkdir -p "$driver_dir"
   javac -cp "$classpath" -d "$driver_dir" "$script_dir"/lib/format/*.java || exit 2
 fi
-profile="$(cd "$script_dir/.." && pwd)/references/eclipse-formatter-profile.xml"
+formatter_profile="$(cd "$script_dir/.." && pwd)/references/eclipse-formatter-profile.xml"
 # D3：yudao/master 缺失时没有 B 档，已跟踪文件按 upstream（C）处理
 upstream_ref=0
 if git rev-parse --verify --quiet yudao/master >/dev/null 2>&1; then upstream_ref=1; fi
@@ -96,12 +96,12 @@ for entry in ${changed[@]+"${changed[@]}"}; do
       fi
       ;;
   esac
-  args=(--mode "$mode" --profile "$profile")
+  args=(--mode "$mode" --profile "$formatter_profile")
   [[ -n "$ranges" ]] && args+=(--ranges "$ranges")
   java -cp "$driver_dir:$classpath" FormatDriver "${args[@]}" "$file" || status=2
 done
 for file in ${untracked[@]+"${untracked[@]}"}; do
-  java -cp "$driver_dir:$classpath" FormatDriver --mode new --profile "$profile" "$file" || status=2
+  java -cp "$driver_dir:$classpath" FormatDriver --mode new --profile "$formatter_profile" "$file" || status=2
 done
 [[ $status -eq 0 ]] && echo format-ok
 exit $status
