@@ -12,7 +12,7 @@ public class C {
         total += Math.addExact(
                 counts.getOrDefault("a", 0),
                 counts.getOrDefault("b", 0));
-        System.out.println(total);
+        System.out.println( total );
         return total;
     }
 }

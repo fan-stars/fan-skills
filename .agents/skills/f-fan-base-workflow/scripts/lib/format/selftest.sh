@@ -8,31 +8,48 @@ set -euo pipefail
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 skill=$(cd "$here/../../.." && pwd)
 work=$(mktemp -d)
-trap 'rm -rf "$work"' EXIT
 
-# 隔离缓存，避免污染 ~/.cache；同时让离线用例有独立空缓存根。
-export FAN_BASE_CACHE_ROOT="$work/cache"
+# 隔离用户 git 配置（commit.gpgsign / core.hooksPath / 全局 hooks 等）。
+export GIT_CONFIG_GLOBAL=/dev/null
+export GIT_CONFIG_NOSYSTEM=1
+
+# 默认隔离缓存；调用方显式传入时复用（配合 FAN_BASE_OFFLINE=1 可离线跑）。
+export FAN_BASE_CACHE_ROOT="${FAN_BASE_CACHE_ROOT:-$work/cache}"
 export FAN_BASE_FORMATTER_DIR="$work/driver-cache"
 export GIT_AUTHOR_NAME=selftest
 export GIT_AUTHOR_EMAIL=selftest@example.com
 export GIT_COMMITTER_NAME=selftest
 export GIT_COMMITTER_EMAIL=selftest@example.com
 
-cp=$("$here/../ensure-eclipse.sh"):$("$here/../ensure-impsort.sh")
-mkdir -p "$work/driver"
-javac -cp "$cp" -d "$work/driver" "$here"/*.java
-profile="$here/../../../references/eclipse-formatter-profile.xml"
+keep_work=0
+cleanup() {
+  if [[ "$keep_work" == "1" ]]; then
+    echo "work dir kept: $work" >&2
+  else
+    rm -rf "$work"
+  fi
+}
+trap cleanup EXIT
 
-run() { java -cp "$work/driver:$cp" FormatDriver "$@"; }
+classpath=$("$here/../ensure-eclipse.sh"):$("$here/../ensure-impsort.sh")
+mkdir -p "$work/driver"
+javac -cp "$classpath" -d "$work/driver" "$here"/*.java
+formatter_profile="$here/../../../references/eclipse-formatter-profile.xml"
+
+run() { java -cp "$work/driver:$classpath" FormatDriver "$@"; }
 ok() { echo "PASS: $1"; }
-fail() { echo "FAIL: $1"; exit 1; }
+fail() {
+  echo "FAIL: $1" >&2
+  keep_work=1
+  exit 1
+}
 
 same() { # desc expected actual
-  if diff -u "$2" "$3" >"$work/diff.txt" 2>&1; then
+  if diff -u "$2" "$3" >"$work/diff.$1.txt" 2>&1; then
     ok "$1"
   else
     echo "--- diff for $1 ---" >&2
-    cat "$work/diff.txt" >&2
+    cat "$work/diff.$1.txt" >&2
     fail "$1"
   fi
 }
@@ -47,12 +64,16 @@ contains() { # desc needle file
   fi
 }
 
-check_rc() { # desc expected actual
+check_rc() { # desc expected actual [captured-output]
   if [[ "$2" == "$3" ]]; then
     ok "$1"
-  else
-    fail "$1 (want exit $2, got $3)"
+    return 0
   fi
+  if [[ -n "${4:-}" && -f "$4" ]]; then
+    echo "--- captured output ($4) ---" >&2
+    cat "$4" >&2
+  fi
+  fail "$1 (want exit $2, got $3)"
 }
 
 # 建一个隔离工作区：ws 为祖先仓，ws/repo 为 backendRoot 子仓。
@@ -81,35 +102,50 @@ commit_repo() {
 run_fmt() { ( cd "$1/ws/repo" && bash "$skill/scripts/format-changed.sh" ); }
 run_check() { ( cd "$1/ws/repo" && bash "$skill/scripts/check-changed.sh" ); }
 
+# ============================================================================
+# 驱动直调用：A 档 / no-change / 解析失败 / import / Java 25
+# ============================================================================
+
 # case 1：A 档，新文件全量格式化 + import 排序。
 mkdir -p "$work/case1"
 cp "$here/fixtures/A.java" "$work/case1/A.java"
-if out=$(run --mode new --profile "$profile" "$work/case1/A.java" 2>&1); then rc=0; else rc=$?; fi
+if out=$(run --mode new --profile "$formatter_profile" "$work/case1/A.java" 2>&1); then rc=0; else rc=$?; fi
 printf '%s\n' "$out" >"$work/case1.out"
-check_rc "case1 A new exit" 0 "$rc"
+check_rc "case1 A new exit" 0 "$rc" "$work/case1.out"
+contains "case1 only changed line" "$(printf 'A.java\tnew\tchanged')" "$work/case1.out"
+if grep -q 'reason=' "$work/case1.out"; then
+  fail "case1 no parse failure"
+else
+  ok "case1 no parse failure"
+fi
 same "case1 A golden" "$here/fixtures/golden/A.java" "$work/case1/A.java"
 
 # case 4：已格式化行 -> no-change，无 diff。
-if out=$(run --mode new --profile "$profile" "$work/case1/A.java" 2>&1); then rc=0; else rc=$?; fi
+if out=$(run --mode new --profile "$formatter_profile" "$work/case1/A.java" 2>&1); then rc=0; else rc=$?; fi
 printf '%s\n' "$out" >"$work/case4.out"
-check_rc "case4 no-change exit" 0 "$rc"
-contains "case4 no-change output" "no-change" "$work/case4.out"
+check_rc "case4 no-change exit" 0 "$rc" "$work/case4.out"
+contains "case4 no-change line" "$(printf 'A.java\tnew\tno-change')" "$work/case4.out"
+if grep -q 'reason=' "$work/case4.out"; then
+  fail "case4 no parse failure"
+else
+  ok "case4 no parse failure"
+fi
 same "case4 idempotent" "$here/fixtures/golden/A.java" "$work/case1/A.java"
 
 # case 5：未闭合块 -> exit 2 且 reason=parse。
 mkdir -p "$work/case5"
 cp "$here/fixtures/parse-error.java" "$work/case5/ParseError.java"
-if out=$(run --mode new --profile "$profile" "$work/case5/ParseError.java" 2>&1); then rc=0; else rc=$?; fi
+if out=$(run --mode new --profile "$formatter_profile" "$work/case5/ParseError.java" 2>&1); then rc=0; else rc=$?; fi
 printf '%s\n' "$out" >"$work/case5.out"
-check_rc "case5 unclosed block exit" 2 "$rc"
+check_rc "case5 unclosed block exit" 2 "$rc" "$work/case5.out"
 contains "case5 reason=parse" "reason=parse" "$work/case5.out"
 
 # case 16：javadoc-only import 不被 removeUnused 误删。
 mkdir -p "$work/case16"
 cp "$here/fixtures/javadoc.java" "$work/case16/Javadoc.java"
-if out=$(run --mode new --profile "$profile" "$work/case16/Javadoc.java" 2>&1); then rc=0; else rc=$?; fi
+if out=$(run --mode new --profile "$formatter_profile" "$work/case16/Javadoc.java" 2>&1); then rc=0; else rc=$?; fi
 printf '%s\n' "$out" >"$work/case16.out"
-check_rc "case16 javadoc exit" 0 "$rc"
+check_rc "case16 javadoc exit" 0 "$rc" "$work/case16.out"
 same "case16 javadoc golden" "$here/fixtures/golden/javadoc.java" "$work/case16/Javadoc.java"
 if grep -q '^import java.util.List;$' "$work/case16/Javadoc.java"; then
   ok "case16 javadoc-referenced import kept"
@@ -125,18 +161,28 @@ fi
 # case 17：Java 25 匿名 catch + impsort 排序。
 mkdir -p "$work/case17"
 cp "$here/fixtures/java25.java" "$work/case17/Java25.java"
-if out=$(run --mode new --profile "$profile" "$work/case17/Java25.java" 2>&1); then rc=0; else rc=$?; fi
+if out=$(run --mode new --profile "$formatter_profile" "$work/case17/Java25.java" 2>&1); then rc=0; else rc=$?; fi
 printf '%s\n' "$out" >"$work/case17.out"
-check_rc "case17 java25 exit" 0 "$rc"
+check_rc "case17 java25 exit" 0 "$rc" "$work/case17.out"
+contains "case17 only changed line" "$(printf 'Java25.java\tnew\tchanged')" "$work/case17.out"
 same "case17 java25 golden" "$here/fixtures/golden/java25.java" "$work/case17/Java25.java"
 if grep -q '} catch (Exception _) {' "$work/case17/Java25.java"; then
   ok "case17 anonymous catch kept"
 else
   fail "case17 anonymous catch kept"
 fi
-if out=$(run --mode check --tier a --profile "$profile" "$work/case17/Java25.java" 2>&1); then rc=0; else rc=$?; fi
+if out=$(run --mode check --tier a --profile "$formatter_profile" "$work/case17/Java25.java" 2>&1); then rc=0; else rc=$?; fi
 printf '%s\n' "$out" >"$work/case17.check.out"
-check_rc "case17 check exit" 0 "$rc"
+check_rc "case17 check exit" 0 "$rc" "$work/case17.check.out"
+if [[ -z "$out" ]]; then
+  ok "case17 check no violations"
+else
+  fail "case17 check no violations"
+fi
+
+# ============================================================================
+# 入口端到端：B 档（modified）
+# ============================================================================
 
 # case 2：B 档（无 yudao/master），只格式化改动语句，import 排序。
 root=$(new_ws case2)
@@ -145,21 +191,49 @@ commit_repo "$root"
 cp "$here/fixtures/B.java" "$root/ws/repo/src/fixture/B.java"
 if out=$(run_fmt "$root" 2>&1); then rc=0; else rc=$?; fi
 printf '%s\n' "$out" >"$work/case2.out"
-check_rc "case2 B modified exit" 0 "$rc"
+check_rc "case2 B modified exit" 0 "$rc" "$work/case2.out"
 contains "case2 format-ok" "format-ok" "$work/case2.out"
 same "case2 B golden" "$here/fixtures/golden/B.java" "$root/ws/repo/src/fixture/B.java"
-if git -C "$root/ws/repo" diff --quiet HEAD; then
-  ok "case2 back to canonical after changed statements"
+if grep -Fq 'System.out.println( total );' "$root/ws/repo/src/fixture/B.java"; then
+  ok "case2 out-of-hunk statement untouched"
 else
-  fail "case2 back to canonical after changed statements"
+  fail "case2 out-of-hunk statement untouched"
+fi
+if git -C "$root/ws/repo" diff --quiet HEAD; then
+  ok "case2 working tree equals committed baseline"
+else
+  fail "case2 working tree equals committed baseline"
+fi
+# 自检：全量格式化必须改掉 hunk 外那条非 canonical 语句，否则上面的断言没有判别力。
+cp "$here/fixtures/B.java" "$work/case2.new.java"
+if out=$(run --mode new --profile "$formatter_profile" "$work/case2.new.java" 2>&1); then rc=0; else rc=$?; fi
+check_rc "case2 new mode exit" 0 "$rc"
+if cmp -s "$here/fixtures/golden/B.java" "$work/case2.new.java"; then
+  fail "case2 new mode differs from range golden"
+else
+  ok "case2 new mode differs from range golden"
+fi
+if grep -Fq 'System.out.println(total);' "$work/case2.new.java"; then
+  ok "case2 new mode canonicalizes out-of-hunk statement"
+else
+  fail "case2 new mode canonicalizes out-of-hunk statement"
 fi
 
 # case 11：同一文件第二次运行无 diff。
 if out=$(run_fmt "$root" 2>&1); then rc=0; else rc=$?; fi
 printf '%s\n' "$out" >"$work/case11.out"
-check_rc "case11 idempotent exit" 0 "$rc"
+check_rc "case11 idempotent exit" 0 "$rc" "$work/case11.out"
 contains "case11 format-ok" "format-ok" "$work/case11.out"
 same "case11 idempotent content" "$here/fixtures/golden/B.java" "$root/ws/repo/src/fixture/B.java"
+if grep -Fq 'System.out.println( total );' "$root/ws/repo/src/fixture/B.java"; then
+  ok "case11 out-of-hunk statement still untouched"
+else
+  fail "case11 out-of-hunk statement still untouched"
+fi
+
+# ============================================================================
+# 入口端到端：C 档（upstream）
+# ============================================================================
 
 # case 3：C 档（上游文件），只格式化改动语句，import 段零改动。
 root=$(new_ws case3)
@@ -169,15 +243,29 @@ git -C "$root/ws/repo" branch yudao/master HEAD
 cp "$here/fixtures/C.java" "$root/ws/repo/src/fixture/C.java"
 if out=$(run_fmt "$root" 2>&1); then rc=0; else rc=$?; fi
 printf '%s\n' "$out" >"$work/case3.out"
-check_rc "case3 C upstream exit" 0 "$rc"
+check_rc "case3 C upstream exit" 0 "$rc" "$work/case3.out"
 contains "case3 upstream mode" "upstream" "$work/case3.out"
 same "case3 C golden" "$here/fixtures/golden/C.java" "$root/ws/repo/src/fixture/C.java"
+if grep -Fq 'System.out.println( total );' "$root/ws/repo/src/fixture/C.java"; then
+  ok "case3 out-of-hunk statement untouched"
+else
+  fail "case3 out-of-hunk statement untouched"
+fi
 if diff -u <(grep '^import ' "$here/fixtures/C.java") \
            <(grep '^import ' "$root/ws/repo/src/fixture/C.java") >"$work/case3.imports" 2>&1; then
   ok "case3 import segment untouched"
 else
   cat "$work/case3.imports" >&2
   fail "case3 import segment untouched"
+fi
+# 自检：全量格式化必须与 upstream 的范围输出不同（import 会排序、sentinel 会 canonical 化）。
+cp "$here/fixtures/C.java" "$work/case3.new.java"
+if out=$(run --mode new --profile "$formatter_profile" "$work/case3.new.java" 2>&1); then rc=0; else rc=$?; fi
+check_rc "case3 new mode exit" 0 "$rc"
+if cmp -s "$here/fixtures/golden/C.java" "$work/case3.new.java"; then
+  fail "case3 new mode differs from range golden"
+else
+  ok "case3 new mode differs from range golden"
 fi
 
 # case 6：纯删除 hunk（+c,0）跳过，退出 0。
@@ -188,9 +276,13 @@ git -C "$root/ws/repo" branch yudao/master HEAD
 cp "$here/fixtures/deletion.java" "$root/ws/repo/src/fixture/Deletion.java"
 if out=$(run_fmt "$root" 2>&1); then rc=0; else rc=$?; fi
 printf '%s\n' "$out" >"$work/case6.out"
-check_rc "case6 pure deletion exit" 0 "$rc"
+check_rc "case6 pure deletion exit" 0 "$rc" "$work/case6.out"
 contains "case6 skip message" "skip: no changed lines" "$work/case6.out"
 same "case6 deletion untouched" "$here/fixtures/deletion.java" "$root/ws/repo/src/fixture/Deletion.java"
+
+# ============================================================================
+# 入口端到端：staged / 相邻 hunk / 离线 / check
+# ============================================================================
 
 # case 7：staged 改动被识别并处理。
 root=$(new_ws case7)
@@ -200,7 +292,7 @@ cp "$here/fixtures/staged.java" "$root/ws/repo/src/fixture/Staged.java"
 git -C "$root/ws/repo" add src/fixture/Staged.java
 if out=$(run_fmt "$root" 2>&1); then rc=0; else rc=$?; fi
 printf '%s\n' "$out" >"$work/case7.out"
-check_rc "case7 staged exit" 0 "$rc"
+check_rc "case7 staged exit" 0 "$rc" "$work/case7.out"
 contains "case7 format-ok" "format-ok" "$work/case7.out"
 same "case7 staged golden" "$here/fixtures/golden/staged.java" "$root/ws/repo/src/fixture/Staged.java"
 
@@ -211,7 +303,7 @@ commit_repo "$root"
 cp "$here/fixtures/adjacent.java" "$root/ws/repo/src/fixture/Adjacent.java"
 if out=$(run_fmt "$root" 2>&1); then rc=0; else rc=$?; fi
 printf '%s\n' "$out" >"$work/case8.out"
-check_rc "case8 adjacent hunks exit" 0 "$rc"
+check_rc "case8 adjacent hunks exit" 0 "$rc" "$work/case8.out"
 contains "case8 format-ok" "format-ok" "$work/case8.out"
 same "case8 adjacent golden" "$here/fixtures/golden/adjacent.java" "$root/ws/repo/src/fixture/Adjacent.java"
 if grep -q 'Exception' "$work/case8.out"; then
@@ -227,7 +319,7 @@ cp "$here/fixtures/multi-good.java" "$root/ws/repo/src/fixture/MultiGood.java"
 if out=$(cd "$root/ws/repo" && FAN_BASE_OFFLINE=1 FAN_BASE_CACHE_ROOT="$root/empty-cache" \
     bash "$skill/scripts/format-changed.sh" 2>&1); then rc=0; else rc=$?; fi
 printf '%s\n' "$out" >"$work/case9.out"
-check_rc "case9 offline exit" 2 "$rc"
+check_rc "case9 offline exit" 2 "$rc" "$work/case9.out"
 contains "case9 cache root in message" "$root/empty-cache" "$work/case9.out"
 
 # case 10：check 正例（0 / check-ok）与反例（1 / import-sort）。
@@ -235,15 +327,19 @@ root=$(new_ws case10ok)
 seed "$root" "src/fixture/CheckOk.java" "check-ok.java"
 if out=$(run_check "$root" 2>&1); then rc=0; else rc=$?; fi
 printf '%s\n' "$out" >"$work/case10ok.out"
-check_rc "case10 check positive exit" 0 "$rc"
+check_rc "case10 check positive exit" 0 "$rc" "$work/case10ok.out"
 contains "case10 check-ok" "check-ok" "$work/case10ok.out"
 
 root=$(new_ws case10bad)
 seed "$root" "src/fixture/CheckBad.java" "check-bad.java"
 if out=$(run_check "$root" 2>&1); then rc=0; else rc=$?; fi
 printf '%s\n' "$out" >"$work/case10bad.out"
-check_rc "case10 check negative exit" 1 "$rc"
+check_rc "case10 check negative exit" 1 "$rc" "$work/case10bad.out"
 contains "case10 import-sort" "::import-sort:" "$work/case10bad.out"
+
+# ============================================================================
+# 入口端到端：rename / 多文件部分失败
+# ============================================================================
 
 # case 14：rename 改一行，不整文件重排；按旧路径判档为 upstream。
 root=$(new_ws case14)
@@ -254,29 +350,39 @@ git -C "$root/ws/repo" mv src/fixture/RenameOld.java src/fixture/RenameNew.java
 cp "$here/fixtures/rename.java" "$root/ws/repo/src/fixture/RenameNew.java"
 if out=$(run_fmt "$root" 2>&1); then rc=0; else rc=$?; fi
 printf '%s\n' "$out" >"$work/case14.out"
-check_rc "case14 rename exit" 0 "$rc"
+check_rc "case14 rename exit" 0 "$rc" "$work/case14.out"
 contains "case14 rename uses upstream tier" "upstream" "$work/case14.out"
 same "case14 rename golden" "$here/fixtures/golden/rename.java" "$root/ws/repo/src/fixture/RenameNew.java"
-if git -C "$root/ws/repo" diff HEAD -M -U0 | grep -q '^@@'; then
+if grep -Fq 'return  total ;' "$root/ws/repo/src/fixture/RenameNew.java"; then
+  ok "case14 out-of-hunk statement untouched"
+else
+  fail "case14 out-of-hunk statement untouched"
+fi
+# 纯 rename 本身也是 diff（--quiet 会返回 1），所以落盘后只断言没有内容 hunk。
+git -C "$root/ws/repo" diff HEAD -M -U0 >"$work/case14.diff" 2>&1
+if grep -q '^@@' "$work/case14.diff"; then
+  cat "$work/case14.diff" >&2
   fail "case14 rename did not reformat whole file"
 else
   ok "case14 rename did not reformat whole file"
 fi
+# 自检：全量格式化必须改掉 hunk 外那条非 canonical 语句。
+cp "$here/fixtures/rename.java" "$work/case14.new.java"
+if out=$(run --mode new --profile "$formatter_profile" "$work/case14.new.java" 2>&1); then rc=0; else rc=$?; fi
+check_rc "case14 new mode exit" 0 "$rc"
+if cmp -s "$here/fixtures/golden/rename.java" "$work/case14.new.java"; then
+  fail "case14 new mode differs from range golden"
+else
+  ok "case14 new mode differs from range golden"
+fi
 
 # case 15：多文件部分失败；第二个已写，总退出 2。
 root=$(new_ws case15)
-cat >"$root/ws/repo/src/fixture/Bad.java" <<'JAVA'
-package fixture;
-
-public class Bad {
-    static void run() {
-        if (true) {
-            System.out.println("truncated");
-JAVA
+cp "$here/fixtures/parse-error.java" "$root/ws/repo/src/fixture/Bad.java"
 cp "$here/fixtures/multi-good.java" "$root/ws/repo/src/fixture/MultiGood.java"
 if out=$(run_fmt "$root" 2>&1); then rc=0; else rc=$?; fi
 printf '%s\n' "$out" >"$work/case15.out"
-check_rc "case15 partial failure exit" 2 "$rc"
+check_rc "case15 partial failure exit" 2 "$rc" "$work/case15.out"
 contains "case15 reason=parse" "reason=parse" "$work/case15.out"
 contains "case15 second file processed" "$(printf 'MultiGood.java\tnew\tchanged')" "$work/case15.out"
 same "case15 second file written" "$here/fixtures/golden/multi-good.java" "$root/ws/repo/src/fixture/MultiGood.java"

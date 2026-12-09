@@ -1,0 +1,25 @@
+# 格式化驱动 fixtures
+
+这些文件是 `selftest.sh` 的输入模板，不是可直接 `javac fixtures/*.java` 的源码树。
+
+## 命名约定
+
+| 名字 | 含义 |
+| --- | --- |
+| `X.base.java` | 临时仓里已提交的基线版本（`git add` + `commit`） |
+| `X.java` | 工作区版本（相对基线有改动），由 `selftest.sh` 复制到临时仓 |
+| `golden/X.java` | `format-changed.sh` 在对应档位下的期望输出（逐字节比较） |
+| `parse-error.java` | 故意截断，用于断言 `reason=parse` 与退出 2 |
+
+`selftest.sh` 的 `seed` 会把模板复制成真实类名（例如 `deletion.base.java` → `Deletion.java`），
+所以文件名与 `public class` 名**不要求一致**，也不能直接批量编译。需要单文件校验时，
+按 `selftest.sh` 里的 seed 映射复制到 `fixture/` 目录后再 `javac`；`parse-error.java` 永远不可编译。
+
+## golden 的判别力
+
+- A / javadoc / java25 / multi-good 等 new 档 golden 由 IDEA 2025.2.2（`IU-252.26199.169`）
+  默认 scheme（`idea format -allowDefaults`）加 impsort 1.13.0 生成。
+- B / C / rename 的 golden 保留了一条**改动 hunk 之外**的非 canonical 语句
+  （`System.out.println( total );`、`return  total ;`）。范围模式必须原样保留它，
+  而 `--mode new` 全量格式化会改成 canonical 形式；`selftest.sh` 用这一点证明
+  「只格式化改动语句 / 不整文件重排」的断言确实可失败。
