@@ -114,6 +114,10 @@ public final class FormatDriver {
                               String mode, List<Path> files) throws Exception {
         int status = 0;
         for (Path file : files) {
+            if (Files.isSymbolicLink(file)) {
+                System.out.println("skip: symlink " + file);
+                continue;
+            }
             try {
                 String src = Files.readString(file, StandardCharsets.UTF_8);
                 List<IRegion> regions = null;
@@ -123,7 +127,8 @@ public final class FormatDriver {
                     regions = expanded.regions();
                     hasRanges = !regions.isEmpty();
                     if ("upstream".equals(mode) && !hasRanges) {
-                        System.out.println("skip: no changed lines " + file);
+                        String reason = expanded.skipped() > 0 ? "skip: not a statement " : "skip: no changed lines ";
+                        System.out.println(reason + file);
                         continue;
                     }
                 }
@@ -146,7 +151,16 @@ public final class FormatDriver {
                     System.out.print(formatted);
                     continue;
                 }
-                writeAtomic(file, formatted);
+                try {
+                    writeAtomic(file, formatted);
+                } catch (Exception e) {
+                    status = 2;
+                    if (System.getenv("FAN_FMT_DEBUG") != null) e.printStackTrace();
+                    String detail = e.getClass().getSimpleName();
+                    if (e.getMessage() != null && !e.getMessage().isEmpty()) detail += ": " + e.getMessage();
+                    System.err.println(file + "\treason=write\t" + detail);
+                    continue;
+                }
                 System.out.println(file + "\t" + mode + "\tchanged");
             } catch (Exception e) {
                 status = 2;
