@@ -23,6 +23,8 @@
   （`System.out.println( total );`、`return  total ;`）。范围模式必须原样保留它，
   而 `--mode new` 全量格式化会改成 canonical 形式；`selftest.sh` 用这一点证明
   「只格式化改动语句 / 不整文件重排」的断言确实可失败。
+- D / E 的 golden 额外保留 hunk 外的历史 tab，用于证明 B/C 档只检查改动行、
+  且 `color.diff=always` 下 `--no-color` 仍能取到区间。
 
 ## check C 档与无 ref 回归
 
@@ -33,3 +35,10 @@
 - `D.base.java` / `D.java` / `golden/D.java`：临时仓**没有** `yudao/master` 时，
   已跟踪文件必须按 upstream 处理；import 段逐字节不变，随后 `check-changed.sh` 应为
   `check-ok`。B 档用例则用「ref 存在但不含该路径」的空 tree commit 构造。
+
+## 其他回归
+
+- `annotation.base.java` / `annotation.java`：只改注解行，断言 `skip: not a statement`（不是
+  `skip: no changed lines`）。
+- `E.base.java` / `E.java` / `golden/E.java`：B 档 + `color.diff=always`，历史 tab 在改动行之外。
+- 非 ASCII/空格路径（`src/中 文/`）、符号链接、只读目录写回失败由 `selftest.sh` 内联构造。

@@ -93,11 +93,10 @@ upstream_ref = has_upstream_ref()
 def is_upstream_file(path: str) -> bool:
     if not upstream_ref:
         return True
-    try:
-        git("cat-file", "-e", f"yudao/master:{path}")
-        return True
-    except subprocess.CalledProcessError:
-        return False
+    return subprocess.run(
+        ["git", "-c", "core.quotePath=false", "cat-file", "-e", f"yudao/master:{path}"],
+        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+    ).returncode == 0
 
 status = {}
 renames = {}
@@ -132,7 +131,7 @@ def range_arg(lines):
     return ",".join(f"{n}:{n}" for n in sorted(lines)) if lines else None
 
 def import_violations(path, kind, touched):
-    tier = "a" if kind in {"A", "?"} else ("c" if is_upstream_file(path) else "b")
+    tier = "a" if kind in {"A", "?"} else ("c" if is_upstream_file(renames.get(path, path)) else "b")
     cp = os.environ["FAN_CHECK_CLASSPATH"]
     driver = os.environ["FAN_FORMATTER_DIR"]
     cmd = ["java", "-cp", f"{driver}:{cp}", "FormatDriver", "--mode", "check",

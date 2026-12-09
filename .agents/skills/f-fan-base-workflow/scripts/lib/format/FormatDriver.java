@@ -204,11 +204,6 @@ public final class FormatDriver {
         Files.move(tmp, abs, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
     }
 
-    private static boolean within(int line, List<int[]> ranges) {
-        for (int[] r : ranges) if (line >= r[0] && line <= r[1]) return true;
-        return false;
-    }
-
     private static List<int[]> parseRanges(String raw) {
         List<int[]> out = new ArrayList<>();
         if (raw == null || raw.isBlank()) return out;
@@ -232,19 +227,8 @@ public final class FormatDriver {
             String src = Files.readString(file, StandardCharsets.UTF_8);
             Path old = oldDir == null ? null : oldDir.resolve(display);
             List<Problem> problems = new ArrayList<>();
-            if (src.contains("\r\n")) problems.add(new Problem("crlf", "", "CRLF line ending"));
-            if (src.contains("\t")) problems.add(new Problem("tab", "", "tab character"));
-            if (!src.endsWith("\n") && "a".equals(tier))
-                problems.add(new Problem("eof-newline", "", "missing final newline"));
-            String[] lines = src.split("\n", -1);
-            List<int[]> changed = parseRanges(o.get("ranges"));
-            for (int i = 0; i < lines.length; i++) {
-                if (!"a".equals(tier) && !within(i + 1, changed)) continue;
-                if (lines[i].endsWith(" "))
-                    problems.add(new Problem("trailing-space", String.valueOf(i + 1), "trailing space"));
-                if (i > 0 && lines[i].isEmpty() && lines[i - 1].isEmpty())
-                    problems.add(new Problem("blank-lines", String.valueOf(i + 1), "consecutive blank lines"));
-            }
+            // 行级检查（crlf/tab/trailing-space/blank-lines/eof-newline）只在 shell/Python 侧做，
+            // 这里只负责 import，避免同一违规重复报告、并避免整文件扫描越界到历史行。
             if (!"c".equals(tier)) {
                 String sorted = ImpSorts.sort(src, "a".equals(tier));
                 if (!sorted.equals(src)) problems.add(new Problem("import-sort", "", "imports not grouped/sorted"));
