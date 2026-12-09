@@ -71,12 +71,13 @@ if [[ ! -f "$driver_dir/FormatDriver.class" ]]; then
   mkdir -p "$driver_dir"
   javac -cp "$classpath" -d "$driver_dir" "$script_dir"/lib/format/*.java || exit 2
 fi
-profile="$script_dir/references/eclipse-formatter-profile.xml"
+profile="$(cd "$script_dir/.." && pwd)/references/eclipse-formatter-profile.xml"
 # D3：yudao/master 缺失时没有 B 档，已跟踪文件按 upstream（C）处理
 upstream_ref=0
 if git rev-parse --verify --quiet yudao/master >/dev/null 2>&1; then upstream_ref=1; fi
 status=0
-for entry in "${changed[@]}"; do
+# bash 3.2 下空数组不能直接展开（set -u 报 unbound variable）
+for entry in ${changed[@]+"${changed[@]}"}; do
   IFS=$'\t' read -r st old new <<< "$entry"
   file="${new:-$old}"
   ranges=""
@@ -99,7 +100,7 @@ for entry in "${changed[@]}"; do
   [[ -n "$ranges" ]] && args+=(--ranges "$ranges")
   java -cp "$driver_dir:$classpath" FormatDriver "${args[@]}" "$file" || status=2
 done
-for file in "${untracked[@]}"; do
+for file in ${untracked[@]+"${untracked[@]}"}; do
   java -cp "$driver_dir:$classpath" FormatDriver --mode new --profile "$profile" "$file" || status=2
 done
 [[ $status -eq 0 ]] && echo format-ok

@@ -52,7 +52,7 @@ for repo in "${repos[@]}"; do
     classpath=$("$script_dir/lib/ensure-eclipse.sh"):$("$script_dir/lib/ensure-impsort.sh")
     export FAN_CHECK_CLASSPATH="$classpath"
     export FAN_FORMATTER_DIR="${FAN_BASE_FORMATTER_DIR:-$HOME/.cache/fan-base/format-driver}/$(cat "$script_dir"/lib/format/*.java | shasum -a 256 | awk '{print $1}')"
-    export FAN_FORMATTER_PROFILE="$script_dir/references/eclipse-formatter-profile.xml"
+    export FAN_FORMATTER_PROFILE="$(cd "$script_dir/.." && pwd)/references/eclipse-formatter-profile.xml"
     if [[ ! -f "$FAN_FORMATTER_DIR/FormatDriver.class" ]]; then
       mkdir -p "$FAN_FORMATTER_DIR"
       javac -cp "$classpath" -d "$FAN_FORMATTER_DIR" "$script_dir"/lib/format/*.java || exit 2
