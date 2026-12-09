@@ -4,6 +4,8 @@ set -euo pipefail
 script_dir=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 skill_root=$(cd "$script_dir/../.." && pwd)
 manifest="$skill_root/references/jdt-jars.sha256"
+[[ -f "$manifest" ]] || { echo "manifest not found: $manifest" >&2; exit 2; }
+command -v shasum >/dev/null 2>&1 || { echo "shasum not found (required for SHA-256 verification)" >&2; exit 2; }
 cache_root="${FAN_BASE_CACHE_ROOT:-$HOME/.cache/fan-base}/eclipse-jdt/3.41.0"
 mkdir -p "$cache_root"
 paths=()

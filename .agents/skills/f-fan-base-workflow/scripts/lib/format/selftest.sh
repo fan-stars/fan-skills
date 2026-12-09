@@ -171,7 +171,7 @@ if grep -q '} catch (Exception _) {' "$work/case17/Java25.java"; then
 else
   fail "case17 anonymous catch kept"
 fi
-if out=$(run --mode check --tier a --profile "$formatter_profile" "$work/case17/Java25.java" 2>&1); then rc=0; else rc=$?; fi
+if out=$(run --mode check --tier a "$work/case17/Java25.java" 2>&1); then rc=0; else rc=$?; fi
 printf '%s\n' "$out" >"$work/case17.check.out"
 check_rc "case17 check exit" 0 "$rc" "$work/case17.check.out"
 if [[ -z "$out" ]]; then
@@ -363,7 +363,7 @@ mkdir -p "$work/case3b/old/fixture" "$work/case3b/cur/fixture"
 cp "$here/fixtures/C.reordered.base.java" "$work/case3b/old/fixture/CReordered.java"
 cp "$here/fixtures/C.reordered.java" "$work/case3b/cur/fixture/CReordered.java"
 if out=$(cd "$work/case3b/cur" && run --mode check --tier c --old-dir "$work/case3b/old" \
-    --profile "$formatter_profile" fixture/CReordered.java 2>&1); then rc=0; else rc=$?; fi
+    fixture/CReordered.java 2>&1); then rc=0; else rc=$?; fi
 printf '%s\n' "$out" >"$work/case3b.out"
 check_rc "case3b import-reordered exit" 1 "$rc" "$work/case3b.out"
 contains "case3b import-reordered rule" "::import-reordered:" "$work/case3b.out"
@@ -378,7 +378,7 @@ mkdir -p "$work/case3c/old/fixture" "$work/case3c/cur/fixture"
 cp "$here/fixtures/C.removed.base.java" "$work/case3c/old/fixture/CRemoved.java"
 cp "$here/fixtures/C.removed.java" "$work/case3c/cur/fixture/CRemoved.java"
 if out=$(cd "$work/case3c/cur" && run --mode check --tier c --old-dir "$work/case3c/old" \
-    --profile "$formatter_profile" fixture/CRemoved.java 2>&1); then rc=0; else rc=$?; fi
+    fixture/CRemoved.java 2>&1); then rc=0; else rc=$?; fi
 printf '%s\n' "$out" >"$work/case3c.out"
 check_rc "case3c import-removed exit" 1 "$rc" "$work/case3c.out"
 contains "case3c import-removed rule" "::import-removed:" "$work/case3c.out"
@@ -393,7 +393,7 @@ mkdir -p "$work/case3d/old/fixture" "$work/case3d/cur/fixture"
 cp "$here/fixtures/C.added.base.java" "$work/case3d/old/fixture/CAdded.java"
 cp "$here/fixtures/C.added.java" "$work/case3d/cur/fixture/CAdded.java"
 if out=$(cd "$work/case3d/cur" && run --mode check --tier c --old-dir "$work/case3d/old" \
-    --profile "$formatter_profile" fixture/CAdded.java 2>&1); then rc=0; else rc=$?; fi
+    fixture/CAdded.java 2>&1); then rc=0; else rc=$?; fi
 printf '%s\n' "$out" >"$work/case3d.out"
 check_rc "case3d import-added exit" 0 "$rc" "$work/case3d.out"
 if [[ -z "$out" ]]; then
@@ -614,9 +614,10 @@ else
   ok "case19 check is not false green"
 fi
 
-# case 20：写回失败必须是 reason=write，而不是 reason=parse。
+# case 20：写回失败必须是 reason=write，而不是 reason=parse；原文件不能被改。
 mkdir -p "$work/case20/ro"
 cp "$here/fixtures/A.java" "$work/case20/ro/A.java"
+cp "$here/fixtures/A.java" "$work/case20/A.expected"
 chmod 555 "$work/case20/ro"
 if out=$(run --mode new --profile "$formatter_profile" "$work/case20/ro/A.java" 2>&1); then rc=0; else rc=$?; fi
 chmod 755 "$work/case20/ro"
@@ -628,5 +629,248 @@ if grep -q 'reason=parse' "$work/case20.out"; then
 else
   ok "case20 write is not parse"
 fi
+same "case20 original untouched" "$work/case20/A.expected" "$work/case20/ro/A.java"
+
+# ============================================================================
+# 回归：祖先仓隔离 / 解析门 / old-dir / 驱动缓存 / 退出码 / 驱动选项
+# ============================================================================
+
+# case 21：从 ws 根跑且两边都无 yudao/master，绝不能退回祖先仓改工作区外文件。
+root=$work/case21
+mkdir -p "$root/ws/.fan-skills/f-fan-base" "$root/ws/repo/src/fixture" "$root/other"
+printf 'paths:\n  backendRoot: repo\n' >"$root/ws/.fan-skills/f-fan-base/profile.yaml"
+git -C "$root" init -q -b master
+git -C "$root/ws/repo" init -q -b master
+cat >"$root/ws/repo/src/fixture/Backend.java" <<'JAVA'
+package fixture;
+
+public class Backend {
+    static int run() {
+        int value = 1;
+        return value;
+    }
+}
+JAVA
+git -C "$root/ws/repo" add -A
+git -C "$root/ws/repo" commit -q -m base
+cp "$root/ws/repo/src/fixture/Backend.java" "$work/case21/Backend.expected"
+python3 - "$root/ws/repo/src/fixture/Backend.java" <<'PYEOF'
+import sys
+from pathlib import Path
+p = Path(sys.argv[1])
+s = p.read_text()
+assert '        int value = 1;' in s
+p.write_text(s.replace('        int value = 1;', '        int value=1 ;'))
+PYEOF
+cat >"$root/other/Unrelated.java" <<'JAVA'
+package other;
+
+public class Unrelated {
+    static int run( ) { return  1 ; }
+}
+JAVA
+cp "$root/other/Unrelated.java" "$work/case21/Unrelated.expected"
+if out=$(cd "$root/ws" && bash "$skill/scripts/format-changed.sh" 2>&1); then rc=0; else rc=$?; fi
+printf '%s\n' "$out" >"$work/case21.out"
+check_rc "case21 backend-only exit" 0 "$rc" "$work/case21.out"
+contains "case21 backend changed" "$(printf 'Backend.java\tupstream\tchanged')" "$work/case21.out"
+same "case21 external untouched" "$work/case21/Unrelated.expected" "$root/other/Unrelated.java"
+if grep -q 'Unrelated.java' "$work/case21.out"; then
+  fail "case21 output does not mention outside file"
+else
+  ok "case21 output does not mention outside file"
+fi
+
+# case 22：new 档坏语法也必须 reason=parse exit 2。
+mkdir -p "$work/case22"
+cp "$here/fixtures/syntax-error.java" "$work/case22/SyntaxError.java"
+if out=$(run --mode new --profile "$formatter_profile" "$work/case22/SyntaxError.java" 2>&1); then rc=0; else rc=$?; fi
+printf '%s\n' "$out" >"$work/case22.out"
+check_rc "case22 new syntax exit" 2 "$rc" "$work/case22.out"
+contains "case22 reason=parse" "reason=parse" "$work/case22.out"
+same "case22 syntax file untouched" "$here/fixtures/syntax-error.java" "$work/case22/SyntaxError.java"
+
+# case 23：old-dir 创建失败不得静默 check-ok。
+root=$(new_ws case23)
+seed "$root" "src/fixture/D.java" "D.base.java"
+commit_repo "$root"
+cp "$here/fixtures/D.java" "$root/ws/repo/src/fixture/D.java"
+if out=$(cd "$root/ws/repo" && FAN_CHECK_OLD_DIR="$work/does-not-exist" bash "$skill/scripts/check-changed.sh" 2>&1); then rc=0; else rc=$?; fi
+printf '%s\n' "$out" >"$work/case23.out"
+check_rc "case23 old-dir failure exit" 2 "$rc" "$work/case23.out"
+contains "case23 old-dir message" "old-dir" "$work/case23.out"
+if grep -q '^check-ok$' "$work/case23.out"; then
+  fail "case23 not false green"
+else
+  ok "case23 not false green"
+fi
+
+# case 24：驱动缓存键含 javac -version；空目录/中断编译不能被当作已编译。
+real_javac=$(command -v javac)
+mkdir -p "$work/case24/bin" "$work/case24/cache"
+cat >"$work/case24/bin/javac" <<'SH'
+#!/usr/bin/env bash
+echo used >>"$MARKER"
+if [[ "${1:-}" == "-version" ]]; then
+  echo "javac 9.9.9-fake"
+  exit 0
+fi
+exec "$REAL_JAVAC" "$@"
+SH
+chmod +x "$work/case24/bin/javac"
+fake_version="javac 9.9.9-fake"
+expected_hash=$( { printf '%s\n' "$fake_version"; cat "$here"/*.java; } | shasum -a 256 | awk '{print $1}')
+mkdir -p "$work/case24/cache/$expected_hash"
+root=$(new_ws case24)
+cp "$here/fixtures/A.java" "$root/ws/repo/src/fixture/A.java"
+if out=$(cd "$root/ws/repo" && PATH="$work/case24/bin:$PATH" MARKER="$work/case24/marker" \
+    REAL_JAVAC="$real_javac" FAN_BASE_FORMATTER_DIR="$work/case24/cache" \
+    bash "$skill/scripts/format-changed.sh" 2>&1); then rc=0; else rc=$?; fi
+printf '%s\n' "$out" >"$work/case24.out"
+check_rc "case24 fake javac exit" 0 "$rc" "$work/case24.out"
+if [[ -f "$work/case24/cache/$expected_hash/FormatDriver.class" ]]; then
+  ok "case24 cache key includes javac version"
+else
+  cat "$work/case24.out" >&2
+  fail "case24 cache key includes javac version"
+fi
+if [[ -f "$work/case24/marker" ]]; then
+  ok "case24 compile invoked javac"
+else
+  fail "case24 compile invoked javac"
+fi
+
+# case 25：驱动返回 2 必须是环境错误 exit 2，而不是 import-check 违规 exit 1。
+root=$(new_ws case25)
+seed "$root" "src/fixture/D.java" "D.base.java"
+commit_repo "$root"
+cp "$here/fixtures/D.java" "$root/ws/repo/src/fixture/D.java"
+mkdir -p "$work/case25/bin"
+cat >"$work/case25/bin/java" <<'SH'
+#!/usr/bin/env bash
+exit 2
+SH
+chmod +x "$work/case25/bin/java"
+if out=$(cd "$root/ws/repo" && PATH="$work/case25/bin:$PATH" bash "$skill/scripts/check-changed.sh" 2>&1); then rc=0; else rc=$?; fi
+printf '%s\n' "$out" >"$work/case25.out"
+check_rc "case25 driver failure exit" 2 "$rc" "$work/case25.out"
+contains "case25 import-check message" "import-check: driver failed" "$work/case25.out"
+if grep -q '^check-ok$' "$work/case25.out"; then
+  fail "case25 driver failure not green"
+else
+  ok "case25 driver failure not green"
+fi
+
+# ============================================================================
+# 驱动选项 / 区间过大 / import 规则补齐
+# ============================================================================
+
+# case 26：--dry-run / --stdout 不写回。
+mkdir -p "$work/case26"
+cp "$here/fixtures/A.java" "$work/case26/dry.java"
+cp "$here/fixtures/A.java" "$work/case26/stdout.java"
+if out=$(run --mode new --dry-run --profile "$formatter_profile" "$work/case26/dry.java" 2>&1); then rc=0; else rc=$?; fi
+printf '%s\n' "$out" >"$work/case26.dry.out"
+check_rc "case26 dry-run exit" 0 "$rc" "$work/case26.dry.out"
+contains "case26 dry-run changed" "changed" "$work/case26.dry.out"
+same "case26 dry-run no write" "$here/fixtures/A.java" "$work/case26/dry.java"
+if out=$(run --mode new --stdout --profile "$formatter_profile" "$work/case26/stdout.java" 2>&1); then rc=0; else rc=$?; fi
+printf '%s\n' "$out" >"$work/case26.stdout.out"
+check_rc "case26 stdout exit" 0 "$rc" "$work/case26.stdout.out"
+contains "case26 stdout content" "counts.put(name, counts.getOrDefault(name, 0) + 1);" "$work/case26.stdout.out"
+same "case26 stdout no write" "$here/fixtures/A.java" "$work/case26/stdout.java"
+
+# case 27：>4000 字符区间走 skip: range too large，且文件不动。
+root=$(new_ws case27)
+cat >"$root/ws/repo/src/fixture/Huge.java" <<'JAVA'
+package fixture;
+
+public class Huge {
+    static int run() {
+        String value = "short";
+        return value;
+    }
+}
+JAVA
+commit_repo "$root"
+python3 - "$root/ws/repo/src/fixture/Huge.java" <<'PYEOF'
+import sys
+from pathlib import Path
+p = Path(sys.argv[1])
+s = p.read_text()
+assert 'String value = "short";' in s
+p.write_text(s.replace('String value = "short";', 'String value = "' + 'a' * 4100 + '";'))
+PYEOF
+cp "$root/ws/repo/src/fixture/Huge.java" "$work/case27/Huge.expected"
+if out=$(run_fmt "$root" 2>&1); then rc=0; else rc=$?; fi
+printf '%s\n' "$out" >"$work/case27.out"
+check_rc "case27 huge range exit" 0 "$rc" "$work/case27.out"
+contains "case27 range too large" "skip: range too large" "$work/case27.out"
+if grep -q 'skip: not a statement' "$work/case27.out"; then
+  fail "case27 not reported as not-a-statement"
+else
+  ok "case27 not reported as not-a-statement"
+fi
+same "case27 huge untouched" "$work/case27/Huge.expected" "$root/ws/repo/src/fixture/Huge.java"
+
+# case 28：import-duplicate。
+mkdir -p "$work/case28/fixture"
+cat >"$work/case28/fixture/Dup.java" <<'JAVA'
+package fixture;
+
+import java.util.List;
+import java.util.List;
+
+public class Dup {
+    static int run(List<String> values) {
+        return values.size();
+    }
+}
+JAVA
+if out=$(cd "$work/case28" && run --mode check --tier a fixture/Dup.java 2>&1); then rc=0; else rc=$?; fi
+printf '%s\n' "$out" >"$work/case28.out"
+check_rc "case28 duplicate exit" 1 "$rc" "$work/case28.out"
+contains "case28 import-duplicate" "::import-duplicate:" "$work/case28.out"
+
+# case 29：A/B/C 三档 import-wildcard。
+mkdir -p "$work/case29/a/fixture" "$work/case29/b/old/fixture" "$work/case29/b/cur/fixture" \
+         "$work/case29/c/old/fixture" "$work/case29/c/cur/fixture"
+cat >"$work/case29/a/fixture/W.java" <<'JAVA'
+package fixture;
+
+import java.util.*;
+
+public class W {
+    static int run(List<String> values) {
+        return values.size();
+    }
+}
+JAVA
+cat >"$work/case29/b/old/fixture/W.java" <<'JAVA'
+package fixture;
+
+import java.util.List;
+
+public class W {
+    static int run(List<String> values) {
+        return values.size();
+    }
+}
+JAVA
+cp "$work/case29/a/fixture/W.java" "$work/case29/b/cur/fixture/W.java"
+cp "$work/case29/b/old/fixture/W.java" "$work/case29/c/old/fixture/W.java"
+cp "$work/case29/a/fixture/W.java" "$work/case29/c/cur/fixture/W.java"
+if out=$(cd "$work/case29/a" && run --mode check --tier a fixture/W.java 2>&1); then rc=0; else rc=$?; fi
+printf '%s\n' "$out" >"$work/case29a.out"
+check_rc "case29 A wildcard exit" 1 "$rc" "$work/case29a.out"
+contains "case29 A import-wildcard" "::import-wildcard:" "$work/case29a.out"
+if out=$(cd "$work/case29/b/cur" && run --mode check --tier b --old-dir "$work/case29/b/old" fixture/W.java 2>&1); then rc=0; else rc=$?; fi
+printf '%s\n' "$out" >"$work/case29b.out"
+check_rc "case29 B wildcard exit" 1 "$rc" "$work/case29b.out"
+contains "case29 B import-wildcard" "::import-wildcard:" "$work/case29b.out"
+if out=$(cd "$work/case29/c/cur" && run --mode check --tier c --old-dir "$work/case29/c/old" fixture/W.java 2>&1); then rc=0; else rc=$?; fi
+printf '%s\n' "$out" >"$work/case29c.out"
+check_rc "case29 C wildcard exit" 1 "$rc" "$work/case29c.out"
+contains "case29 C import-wildcard" "::import-wildcard:" "$work/case29c.out"
 
 echo "ALL PASS"

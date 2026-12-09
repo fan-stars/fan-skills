@@ -7,6 +7,10 @@ final class EditFilter {
     private EditFilter() { }
 
     static int keepOnly(TextEdit root, List<IRegion> allowed) {
+        if (!(root instanceof MultiTextEdit)) {
+            System.err.println("warn: edit root is not MultiTextEdit");
+            return -1;
+        }
         int dropped = 0;
         // getChildren() 返回数组快照，边遍历边 removeChild 安全
         for (TextEdit child : root.getChildren()) {

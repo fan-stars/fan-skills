@@ -3,6 +3,8 @@
 # Java 的 import 校验起一次 FormatDriver（JDT + impsort）；其余检查在 shell/Python 里做。
 # 工作区：resolve-workspace（D13）；backendRoot 来自 profile，禁止字面仓名 / script_dir/../..。
 
+set -uo pipefail
+
 script_dir=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 workspace=$("$script_dir/resolve-workspace.sh")
 
@@ -45,24 +47,44 @@ if git -C "$child" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
 fi
 
 status=0
+old_dir_override=${FAN_CHECK_OLD_DIR:-}
 for repo in "${repos[@]}"; do
   # 有 Java 改动时才准备驱动；无改动不触碰缓存、不下载（设计 §4.8）
   if [[ -n "$(git -C "$repo" -c core.quotePath=false diff HEAD -M --name-status --diff-filter=ACMR -- '*.java')" ]] \
       || [[ -n "$(git -C "$repo" -c core.quotePath=false ls-files --others --exclude-standard -- '*.java')" ]]; then
     classpath=$("$script_dir/lib/ensure-eclipse.sh"):$("$script_dir/lib/ensure-impsort.sh")
     export FAN_CHECK_CLASSPATH="$classpath"
-    export FAN_FORMATTER_DIR="${FAN_BASE_FORMATTER_DIR:-$HOME/.cache/fan-base/format-driver}/$(cat "$script_dir"/lib/format/*.java | shasum -a 256 | awk '{print $1}')"
+    javac_version=$(javac -version 2>&1 || true)
+    driver_hash=$( { printf '%s\n' "$javac_version"; cat "$script_dir"/lib/format/*.java; } | shasum -a 256 | awk '{print $1}')
+    export FAN_FORMATTER_DIR="${FAN_BASE_FORMATTER_DIR:-$HOME/.cache/fan-base/format-driver}/$driver_hash"
     export FAN_FORMATTER_PROFILE="$(cd "$script_dir/.." && pwd)/references/eclipse-formatter-profile.xml"
     if [[ ! -f "$FAN_FORMATTER_DIR/FormatDriver.class" ]]; then
-      mkdir -p "$FAN_FORMATTER_DIR"
-      javac -cp "$classpath" -d "$FAN_FORMATTER_DIR" "$script_dir"/lib/format/*.java || exit 2
+      tmp_dir="$FAN_FORMATTER_DIR.tmp.$$"
+      rm -rf "$tmp_dir"
+      mkdir -p "$tmp_dir"
+      if ! javac -cp "$classpath" -d "$tmp_dir" "$script_dir"/lib/format/*.java; then
+        rm -rf "$tmp_dir"
+        exit 2
+      fi
+      rm -rf "$FAN_FORMATTER_DIR"
+      mv "$tmp_dir" "$FAN_FORMATTER_DIR" || { rm -rf "$tmp_dir"; exit 2; }
     fi
   else
     unset FAN_CHECK_CLASSPATH FAN_FORMATTER_DIR FAN_FORMATTER_PROFILE
   fi
 
   # C/B 档的 HEAD 版本镜像：路径用相对仓库根的真实层级（设计 §4.7）
-  old_dir=$(mktemp -d)
+  old_dir_owned=0
+  if [[ -n "$old_dir_override" ]]; then
+    old_dir=$old_dir_override
+  else
+    old_dir=$(mktemp -d) || { echo "cannot create old-dir for import check" >&2; exit 2; }
+    old_dir_owned=1
+  fi
+  if [[ -z "$old_dir" || ! -d "$old_dir" ]]; then
+    echo "old-dir missing for import check: $old_dir" >&2
+    exit 2
+  fi
   while IFS=$'\t' read -r st old new; do
     src_path="$old"; dst="${new:-$old}"
     [[ -z "$dst" ]] && continue
@@ -71,7 +93,7 @@ for repo in "${repos[@]}"; do
   done < <(git -C "$repo" -c core.quotePath=false diff HEAD -M --name-status --diff-filter=MR)
   export FAN_CHECK_OLD_DIR="$old_dir"
 
-if ! (cd "$repo" && python3 - <<'PY'
+( cd "$repo" && python3 - <<'PY'
 from __future__ import annotations
 import os, re, subprocess, sys
 from pathlib import Path
@@ -127,24 +149,18 @@ def changed_lines(path: str) -> set[int] | None:
         lines.update(range(start, start + count))
     return lines
 
-def range_arg(lines):
-    return ",".join(f"{n}:{n}" for n in sorted(lines)) if lines else None
-
-def import_violations(path, kind, touched):
+def import_violations(path, kind):
     tier = "a" if kind in {"A", "?"} else ("c" if is_upstream_file(renames.get(path, path)) else "b")
     cp = os.environ["FAN_CHECK_CLASSPATH"]
     driver = os.environ["FAN_FORMATTER_DIR"]
-    cmd = ["java", "-cp", f"{driver}:{cp}", "FormatDriver", "--mode", "check",
-           "--tier", tier, "--profile", os.environ["FAN_FORMATTER_PROFILE"]]
-    ranges = range_arg(touched)
-    if ranges:
-        cmd += ["--ranges", ranges]
+    cmd = ["java", "-cp", f"{driver}:{cp}", "FormatDriver", "--mode", "check", "--tier", tier]
     if tier in {"b", "c"}:
         cmd += ["--old-dir", os.environ["FAN_CHECK_OLD_DIR"]]
     cmd.append(path)
     proc = subprocess.run(cmd, capture_output=True, text=True)
     if proc.returncode == 2:
-        return [f"{path}::import-check: driver failed"]
+        print(f"{path}::import-check: driver failed", file=sys.stderr)
+        sys.exit(2)
     return [line for line in proc.stdout.splitlines() if line.strip()]
 
 problems = []
@@ -180,16 +196,22 @@ for path, kind in sorted(status.items()):
     if kind in {"A", "?"} and not text.endswith("\n"):
         problems.append(f"{path}::eof-newline: missing final newline")
     if file.suffix == ".java":
-        problems.extend(import_violations(path, kind, touched))
+        problems.extend(import_violations(path, kind))
 
 if problems:
     print("\n".join(problems))
     sys.exit(1)
 PY
-  ); then
+  )
+  py_status=$?
+  if [[ "$py_status" -eq 2 ]]; then
+    [[ "$old_dir_owned" == "1" ]] && rm -rf "$old_dir"
+    exit 2
+  fi
+  if [[ "$py_status" -ne 0 ]]; then
     status=1
   fi
-  rm -rf "$old_dir"
+  [[ "$old_dir_owned" == "1" ]] && rm -rf "$old_dir"
 done
 if [[ "$status" -ne 0 ]]; then
   exit "$status"

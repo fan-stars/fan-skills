@@ -9,7 +9,7 @@
 | `X.base.java` | 临时仓里已提交的基线版本（`git add` + `commit`） |
 | `X.java` | 工作区版本（相对基线有改动），由 `selftest.sh` 复制到临时仓 |
 | `golden/X.java` | `format-changed.sh` 在对应档位下的期望输出（逐字节比较） |
-| `parse-error.java` | 故意截断，用于断言 `reason=parse` 与退出 2 |
+| `parse-error.java` / `syntax-error.java` | 故意截断/坏语法，用于断言 `reason=parse` 与退出 2 |
 
 `selftest.sh` 的 `seed` 会把模板复制成真实类名（例如 `deletion.base.java` → `Deletion.java`），
 所以文件名与 `public class` 名**不要求一致**，也不能直接批量编译。需要单文件校验时，
@@ -42,3 +42,11 @@
   `skip: no changed lines`）。
 - `E.base.java` / `E.java` / `golden/E.java`：B 档 + `color.diff=always`，历史 tab 在改动行之外。
 - 非 ASCII/空格路径（`src/中 文/`）、符号链接、只读目录写回失败由 `selftest.sh` 内联构造。
+
+## 仓库选择 / 解析门 / 选项回归
+
+- 工作区根、祖先仓含其它项目、两边都无 `yudao/master`：`selftest.sh` 的 case21 断言只处理
+  `paths.backendRoot`，祖先仓里的 `other/Unrelated.java` 不被改动。
+- `syntax-error.java`：`new` 档也必须先过 AST 解析门（case22）。
+- `--dry-run` / `--stdout`、`>4000` 字符区间、`import-duplicate`、A/B/C 通配 import
+  由 case26–case29 内联构造。

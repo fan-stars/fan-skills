@@ -66,11 +66,20 @@ while IFS= read -r line; do [[ -n "$line" ]] && untracked+=("$line"); done \
 
 classpath=$("$script_dir/lib/ensure-eclipse.sh"):$("$script_dir/lib/ensure-impsort.sh")
 FORMATTER="${FAN_BASE_FORMATTER_DIR:-$HOME/.cache/fan-base/format-driver}"
-driver_hash=$(cat "$script_dir"/lib/format/*.java | shasum -a 256 | awk '{print $1}')
+javac_version=$(javac -version 2>&1 || true)
+driver_hash=$( { printf '%s\n' "$javac_version"; cat "$script_dir"/lib/format/*.java; } | shasum -a 256 | awk '{print $1}')
 driver_dir="$FORMATTER/$driver_hash"
 if [[ ! -f "$driver_dir/FormatDriver.class" ]]; then
-  mkdir -p "$driver_dir"
-  javac -cp "$classpath" -d "$driver_dir" "$script_dir"/lib/format/*.java || exit 2
+  # 原子编译：先写临时目录，成功后再替换，避免中断留下半成品 cache。
+  tmp_dir="$driver_dir.tmp.$$"
+  rm -rf "$tmp_dir"
+  mkdir -p "$tmp_dir"
+  if ! javac -cp "$classpath" -d "$tmp_dir" "$script_dir"/lib/format/*.java; then
+    rm -rf "$tmp_dir"
+    exit 2
+  fi
+  rm -rf "$driver_dir"
+  mv "$tmp_dir" "$driver_dir" || { rm -rf "$tmp_dir"; exit 2; }
 fi
 formatter_profile="$(cd "$script_dir/.." && pwd)/references/eclipse-formatter-profile.xml"
 # D3：yudao/master 缺失时没有 B 档，已跟踪文件按 upstream（C）处理
