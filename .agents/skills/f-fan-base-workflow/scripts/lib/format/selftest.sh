@@ -184,15 +184,30 @@ fi
 # 入口端到端：B 档（modified）
 # ============================================================================
 
-# case 2：B 档（无 yudao/master），只格式化改动语句，import 排序。
+# case 2：B 档（yudao/master 存在但不含该路径），只格式化改动语句，import 排序。
 root=$(new_ws case2)
 seed "$root" "src/fixture/B.java" "B.base.java"
 commit_repo "$root"
+# B 档需要 ref 存在、但旧路径不在其中：用空 tree 的 commit 造 yudao/master。
+empty_tree=$(git -C "$root/ws/repo" hash-object -t tree /dev/null)
+upstream_sha=$(git -C "$root/ws/repo" commit-tree "$empty_tree" -m "upstream without fixture")
+git -C "$root/ws/repo" update-ref refs/heads/yudao/master "$upstream_sha"
+if git -C "$root/ws/repo" rev-parse --verify --quiet yudao/master >/dev/null; then
+  ok "case2 yudao ref exists"
+else
+  fail "case2 yudao ref exists"
+fi
+if git -C "$root/ws/repo" cat-file -e "yudao/master:src/fixture/B.java" 2>/dev/null; then
+  fail "case2 yudao ref omits fixture path"
+else
+  ok "case2 yudao ref omits fixture path"
+fi
 cp "$here/fixtures/B.java" "$root/ws/repo/src/fixture/B.java"
 if out=$(run_fmt "$root" 2>&1); then rc=0; else rc=$?; fi
 printf '%s\n' "$out" >"$work/case2.out"
 check_rc "case2 B modified exit" 0 "$rc" "$work/case2.out"
 contains "case2 format-ok" "format-ok" "$work/case2.out"
+contains "case2 modified mode" "modified" "$work/case2.out"
 same "case2 B golden" "$here/fixtures/golden/B.java" "$root/ws/repo/src/fixture/B.java"
 if grep -Fq 'System.out.println( total );' "$root/ws/repo/src/fixture/B.java"; then
   ok "case2 out-of-hunk statement untouched"
@@ -230,6 +245,32 @@ if grep -Fq 'System.out.println( total );' "$root/ws/repo/src/fixture/B.java"; t
 else
   fail "case11 out-of-hunk statement still untouched"
 fi
+
+# ============================================================================
+# 入口端到端：无 yudao/master 的回归（已跟踪文件一律 upstream）
+# ============================================================================
+
+# case 2b：无 ref 时入口必须按 upstream 处理，import 段逐字节不变，check 立即为绿。
+root=$(new_ws case2b)
+seed "$root" "src/fixture/D.java" "D.base.java"
+commit_repo "$root"
+cp "$here/fixtures/D.java" "$root/ws/repo/src/fixture/D.java"
+if out=$(run_fmt "$root" 2>&1); then rc=0; else rc=$?; fi
+printf '%s\n' "$out" >"$work/case2b.out"
+check_rc "case2b no-ref exit" 0 "$rc" "$work/case2b.out"
+contains "case2b upstream mode" "upstream" "$work/case2b.out"
+same "case2b D golden" "$here/fixtures/golden/D.java" "$root/ws/repo/src/fixture/D.java"
+if diff -u <(grep '^import ' "$here/fixtures/D.base.java") \
+           <(grep '^import ' "$root/ws/repo/src/fixture/D.java") >"$work/case2b.imports" 2>&1; then
+  ok "case2b import segment untouched"
+else
+  cat "$work/case2b.imports" >&2
+  fail "case2b import segment untouched"
+fi
+if out=$(run_check "$root" 2>&1); then rc=0; else rc=$?; fi
+printf '%s\n' "$out" >"$work/case2b.check.out"
+check_rc "case2b check exit" 0 "$rc" "$work/case2b.check.out"
+contains "case2b check-ok" "check-ok" "$work/case2b.check.out"
 
 # ============================================================================
 # 入口端到端：C 档（upstream）

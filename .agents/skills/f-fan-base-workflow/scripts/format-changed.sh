@@ -84,10 +84,16 @@ for entry in ${changed[@]+"${changed[@]}"}; do
   case "$st" in
     A|C*) mode=new ;;
     *)
-      if [[ "$upstream_ref" == "1" ]] && git cat-file -e "yudao/master:$old" 2>/dev/null; then
-        mode=upstream
+      # D3：yudao/master 缺失时没有 B 档，已跟踪文件按 upstream（C）处理；
+      # ref 存在但该旧路径不在其中时，才是本地新文件（modified）。
+      if [[ "$upstream_ref" == "1" ]]; then
+        if git cat-file -e "yudao/master:$old" 2>/dev/null; then
+          mode=upstream
+        else
+          mode=modified
+        fi
       else
-        mode=modified
+        mode=upstream
       fi
       if [[ "$st" == R* ]]; then
         ranges=$(git diff HEAD -M -U0 -- "$old" "$new" | python3 "$script_dir/lib/hunks.py")
