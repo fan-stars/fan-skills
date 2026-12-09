@@ -2,7 +2,7 @@
 
 Java 格式化只走本 skill 的脚本：`scripts/format-changed.sh` 写回，`scripts/check-changed.sh` 只读检查。引擎是 Eclipse JDT + impsort，IDE 只用于查看，规则以本 skill 的 profile 为准。
 
-本文的 `scripts/…`、`references/…` 均相对**已安装的 skill 根**（如 `~/.agents/skills/f-fan-base-workflow/`，或以 `scripts/resolve-skill-root.sh` 检出的目录为准）。`format-changed.sh`、`check-changed.sh` 在**工作区内任意子目录**执行：
+本文的 `scripts/…`、`references/…` 均相对**已安装的 skill 根**（如 `~/.agents/skills/f-fan-base-workflow/`；`DEFAULT_ROOTS` 与 `FAN_BASE_WORKFLOW_ROOT` 见 `scripts/resolve-skill-root.sh`）。`format-changed.sh`、`check-changed.sh` 在**工作区内任意子目录**执行：
 
 ```bash
 bash ~/.agents/skills/f-fan-base-workflow/scripts/format-changed.sh
@@ -61,7 +61,7 @@ bash ~/.agents/skills/f-fan-base-workflow/scripts/check-changed.sh
 ## import 规则
 
 - 三组，组间各一个空行：`others` / 空行 / `java`（含 `javax`）/ 空行 / `static`。
-- A 档 `removeUnused=true`，同时保留 `import java.util.*;` 这类通配 import 与被 `{@link}` 引用的 import；B/C 档 `removeUnused=false`，不删任何 import。
+- A 档 `removeUnused=true`，同时保留 `import java.util.*;` 这类通配 import 与被 `{@link}` 引用的 import；B/C 档 `removeUnused=false`（module import 例外，见「已知局限」），不删任何 import。
 - 不展开、不合并已存在的通配 import。
 
 ## 退出码与消息
@@ -71,7 +71,7 @@ bash ~/.agents/skills/f-fan-base-workflow/scripts/check-changed.sh
 | `scripts/format-changed.sh` | 0 完成（含 `no-change`、没有待处理文件）；2 格式化失败（解析、写回）或环境失败（`paths.backendRoot` 缺失、无 git 仓、profile 缺失、jar 缺失且禁网、驱动编译失败） |
 | `scripts/check-changed.sh` | 0 通过；1 有违规；2 环境错误（`paths.backendRoot` 缺失、驱动编译失败） |
 
-`check` 的消息格式为 `file:line:rule: message`，文件级问题省略行号写成 `file::rule`。rule 集合：`eof-newline`、`blank-lines`、`crlf`、`tab`、`trailing-space`、`utf8`、`import-sort`、`import-duplicate`、`import-wildcard`、`import-removed`、`import-reordered`；驱动自身失败时 `check-changed.sh` 另报 `file::import-check: driver failed`，按违规计、退出 1（退出 2 只留给 shell 侧的编译/环境失败）。
+`check` 的消息格式为 `file:line:rule: message`，文件级问题省略行号写成 `file::rule`。rule 集合：`eof-newline`、`blank-lines`、`crlf`、`tab`、`trailing-space`、`utf8`、`import-sort`、`import-duplicate`、`import-wildcard`、`import-removed`、`import-reordered`；驱动以退出码 2 失败时 `check-changed.sh` 另报 `file::import-check: driver failed`，按违规计、退出 1（退出 2 只留给 shell 侧的编译/环境失败）。
 
 ## golden 与一致性
 
@@ -83,7 +83,7 @@ bash ~/.agents/skills/f-fan-base-workflow/scripts/check-changed.sh
     "$IDEA_HOME/Contents/MacOS/idea" format -allowDefaults -r /tmp/idea-inputs
   ```
 
-  先把 `scripts/lib/format/fixtures/*.java` 拷进 `/tmp/idea-inputs`；`format -r` 是原地写回，执行后从该目录读输出。`-allowDefaults` 表示 IDEA 工厂默认（Default）scheme，不是仓内旧的 `idea-codestyle.xml`。golden 生成后按驱动契约补 impsort：A 档 `removeUnused=true`，B 档 `removeUnused=false`，C 档不跑。
+  先把 A、B、C、adjacent、java25、javadoc、multi-good、rename、staged 九个工作区版本（`fixtures/A.java`、`fixtures/B.java`、`fixtures/C.java`、`fixtures/adjacent.java`、`fixtures/java25.java`、`fixtures/javadoc.java`、`fixtures/multi-good.java`、`fixtures/rename.java`、`fixtures/staged.java`）拷进 `/tmp/idea-inputs`；`format -r` 是原地写回，执行后从该目录读输出。`-allowDefaults` 表示 IDEA 工厂默认（Default）scheme。golden 生成后按驱动契约补 impsort：A 档 `removeUnused=true`，B 档 `removeUnused=false`，C 档不跑。
 - 自测：`bash ~/.agents/skills/f-fan-base-workflow/scripts/lib/format/selftest.sh`，83 条断言全部 `PASS`，退出 0。首次运行需要网络下载 jar 或预置缓存。
 
 ## 已知局限
