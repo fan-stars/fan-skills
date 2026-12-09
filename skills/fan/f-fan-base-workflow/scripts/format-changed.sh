@@ -57,10 +57,10 @@ cd "$repo"
 # 文件枚举（bash 3.2 兼容，不用 mapfile）
 changed=()
 while IFS= read -r line; do [[ -n "$line" ]] && changed+=("$line"); done \
-  < <(git diff HEAD -M --name-status --diff-filter=ACMR -- '*.java')
+  < <(git -c core.quotePath=false diff HEAD -M --name-status --diff-filter=ACMR -- '*.java')
 untracked=()
 while IFS= read -r line; do [[ -n "$line" ]] && untracked+=("$line"); done \
-  < <(git ls-files --others --exclude-standard -- '*.java')
+  < <(git -c core.quotePath=false ls-files --others --exclude-standard -- '*.java')
 [[ ${#changed[@]} -eq 0 && ${#untracked[@]} -eq 0 ]] && { echo format-ok; exit 0; }
 
 classpath=$("$script_dir/lib/ensure-eclipse.sh"):$("$script_dir/lib/ensure-impsort.sh")
@@ -96,9 +96,9 @@ for entry in ${changed[@]+"${changed[@]}"}; do
         mode=upstream
       fi
       if [[ "$st" == R* ]]; then
-        ranges=$(git diff HEAD -M -U0 -- "$old" "$new" | python3 "$script_dir/lib/hunks.py")
+        ranges=$(git -c core.quotePath=false diff HEAD -M -U0 --no-color -- "$old" "$new" | python3 "$script_dir/lib/hunks.py")
       else
-        ranges=$(git diff HEAD -M -U0 -- "$file" | python3 "$script_dir/lib/hunks.py")
+        ranges=$(git -c core.quotePath=false diff HEAD -M -U0 --no-color -- "$file" | python3 "$script_dir/lib/hunks.py")
       fi
       ;;
   esac

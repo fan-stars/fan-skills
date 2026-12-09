@@ -5,7 +5,7 @@ import java.util.List;
 
 public class D {
     static int run(List<String> names, Map<String, Integer> counts) {
-        int total = 0;
+	int total = 0;
         for (String name : names) {
             counts.put(name, counts.getOrDefault(name, 0) + 1);
         }

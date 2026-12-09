@@ -271,6 +271,55 @@ if out=$(run_check "$root" 2>&1); then rc=0; else rc=$?; fi
 printf '%s\n' "$out" >"$work/case2b.check.out"
 check_rc "case2b check exit" 0 "$rc" "$work/case2b.check.out"
 contains "case2b check-ok" "check-ok" "$work/case2b.check.out"
+if grep -q ':tab:' "$work/case2b.check.out"; then
+  fail "case2b historical tab outside changed lines"
+else
+  ok "case2b historical tab outside changed lines"
+fi
+
+# case 2c：B 档历史 tab 只跳过改动行；color.diff=always 下 --no-color 仍取到区间。
+root=$(new_ws case2c)
+seed "$root" "src/fixture/E.java" "E.base.java"
+commit_repo "$root"
+empty_tree=$(git -C "$root/ws/repo" hash-object -t tree /dev/null)
+upstream_sha=$(git -C "$root/ws/repo" commit-tree "$empty_tree" -m "upstream without fixture")
+git -C "$root/ws/repo" update-ref refs/heads/yudao/master "$upstream_sha"
+git -C "$root/ws/repo" config color.diff always
+cp "$here/fixtures/E.java" "$root/ws/repo/src/fixture/E.java"
+# 改动行之外的 tab 不应被 check 报出。
+if out=$(run_check "$root" 2>&1); then rc=0; else rc=$?; fi
+printf '%s\n' "$out" >"$work/case2c.check.out"
+check_rc "case2c historical tab check exit" 0 "$rc" "$work/case2c.check.out"
+contains "case2c historical tab check-ok" "check-ok" "$work/case2c.check.out"
+if grep -q ':tab:' "$work/case2c.check.out"; then
+  fail "case2c historical tab outside changed lines"
+else
+  ok "case2c historical tab outside changed lines"
+fi
+# color.diff=always 时 format 仍必须取到 range 并写回。
+if out=$(run_fmt "$root" 2>&1); then rc=0; else rc=$?; fi
+printf '%s\n' "$out" >"$work/case2c.out"
+check_rc "case2c color format exit" 0 "$rc" "$work/case2c.out"
+contains "case2c color format changed" "changed" "$work/case2c.out"
+if grep -q 'skip:' "$work/case2c.out"; then
+  fail "case2c color format did not skip"
+else
+  ok "case2c color format did not skip"
+fi
+same "case2c E golden" "$here/fixtures/golden/E.java" "$root/ws/repo/src/fixture/E.java"
+# 改动行加 tab 后，check 仍应报出行级 tab。
+python3 - "$root/ws/repo/src/fixture/E.java" <<'PYEOF'
+import sys
+from pathlib import Path
+p = Path(sys.argv[1])
+s = p.read_text()
+assert '        System.out.println(total);' in s
+p.write_text(s.replace('        System.out.println(total);', '        System.out.println(\ttotal);'))
+PYEOF
+if out=$(run_check "$root" 2>&1); then rc=0; else rc=$?; fi
+printf '%s\n' "$out" >"$work/case2c.tab.out"
+check_rc "case2c color tab exit" 1 "$rc" "$work/case2c.tab.out"
+contains "case2c color tab rule" ":tab:" "$work/case2c.tab.out"
 
 # ============================================================================
 # 入口端到端：C 档（upstream）
@@ -366,6 +415,23 @@ check_rc "case6 pure deletion exit" 0 "$rc" "$work/case6.out"
 contains "case6 skip message" "skip: no changed lines" "$work/case6.out"
 same "case6 deletion untouched" "$here/fixtures/deletion.java" "$root/ws/repo/src/fixture/Deletion.java"
 
+# case 6b：非语句行（注解）改动 -> skip: not a statement，文件不动。
+root=$(new_ws case6b)
+seed "$root" "src/fixture/AnnotationOnly.java" "annotation.base.java"
+commit_repo "$root"
+git -C "$root/ws/repo" branch yudao/master HEAD
+cp "$here/fixtures/annotation.java" "$root/ws/repo/src/fixture/AnnotationOnly.java"
+if out=$(run_fmt "$root" 2>&1); then rc=0; else rc=$?; fi
+printf '%s\n' "$out" >"$work/case6b.out"
+check_rc "case6b annotation skip exit" 0 "$rc" "$work/case6b.out"
+contains "case6b not a statement" "skip: not a statement" "$work/case6b.out"
+if grep -q 'skip: no changed lines' "$work/case6b.out"; then
+  fail "case6b not reported as no changed lines"
+else
+  ok "case6b not reported as no changed lines"
+fi
+same "case6b annotation untouched" "$here/fixtures/annotation.java" "$root/ws/repo/src/fixture/AnnotationOnly.java"
+
 # ============================================================================
 # 入口端到端：staged / 相邻 hunk / 离线 / check
 # ============================================================================
@@ -423,6 +489,22 @@ printf '%s\n' "$out" >"$work/case10bad.out"
 check_rc "case10 check negative exit" 1 "$rc" "$work/case10bad.out"
 contains "case10 import-sort" "::import-sort:" "$work/case10bad.out"
 
+# case 10c：A 档 tab + 无末尾换行恰好 2 条，不重复。
+root=$(new_ws case10c)
+printf 'package fixture;\n\npublic class CheckTab {\n    static int run() {\n        int value =\t1;\n        return value;\n    }\n}' \
+  >"$root/ws/repo/src/fixture/CheckTab.java"
+if out=$(run_check "$root" 2>&1); then rc=0; else rc=$?; fi
+printf '%s\n' "$out" >"$work/case10c.out"
+check_rc "case10c tab+eof exit" 1 "$rc" "$work/case10c.out"
+contains "case10c tab rule" ":tab:" "$work/case10c.out"
+contains "case10c eof rule" ":eof-newline:" "$work/case10c.out"
+if [[ "$(wc -l <"$work/case10c.out")" -eq 2 ]]; then
+  ok "case10c exactly two violations"
+else
+  cat "$work/case10c.out" >&2
+  fail "case10c exactly two violations"
+fi
+
 # ============================================================================
 # 入口端到端：rename / 多文件部分失败
 # ============================================================================
@@ -439,18 +521,31 @@ printf '%s\n' "$out" >"$work/case14.out"
 check_rc "case14 rename exit" 0 "$rc" "$work/case14.out"
 contains "case14 rename uses upstream tier" "upstream" "$work/case14.out"
 same "case14 rename golden" "$here/fixtures/golden/rename.java" "$root/ws/repo/src/fixture/RenameNew.java"
-if grep -Fq 'return  total ;' "$root/ws/repo/src/fixture/RenameNew.java"; then
+if grep -Fq 'return  total + counts.size();' "$root/ws/repo/src/fixture/RenameNew.java"; then
   ok "case14 out-of-hunk statement untouched"
 else
   fail "case14 out-of-hunk statement untouched"
 fi
-# 纯 rename 本身也是 diff（--quiet 会返回 1），所以落盘后只断言没有内容 hunk。
+# format 按旧路径判 C 档；check 也必须按旧路径判 C，不能按新路径落 B 档。
+if out=$(run_check "$root" 2>&1); then rc=0; else rc=$?; fi
+printf '%s\n' "$out" >"$work/case14.check.out"
+check_rc "case14 check exit" 0 "$rc" "$work/case14.check.out"
+contains "case14 check-ok" "check-ok" "$work/case14.check.out"
+if grep -q '::import-sort:' "$work/case14.check.out"; then
+  fail "case14 rename tier c import-sort"
+else
+  ok "case14 rename tier c import-sort"
+fi
+# sentinel 与 HEAD 不同，因此应恰好有 1 条 hunk（只含 sentinel），改动语句本身应已回到 canonical。
 git -C "$root/ws/repo" diff HEAD -M -U0 >"$work/case14.diff" 2>&1
-if grep -q '^@@' "$work/case14.diff"; then
+hunk_count=$(grep -c '^@@' "$work/case14.diff" || true)
+if [[ "$hunk_count" -eq 1 ]] \
+    && grep -Fq '+        return  total + counts.size();' "$work/case14.diff" \
+    && ! grep -Fq 'int total' "$work/case14.diff"; then
+  ok "case14 rename did not reformat whole file"
+else
   cat "$work/case14.diff" >&2
   fail "case14 rename did not reformat whole file"
-else
-  ok "case14 rename did not reformat whole file"
 fi
 # 自检：全量格式化必须改掉 hunk 外那条非 canonical 语句。
 cp "$here/fixtures/rename.java" "$work/case14.new.java"
@@ -472,5 +567,66 @@ check_rc "case15 partial failure exit" 2 "$rc" "$work/case15.out"
 contains "case15 reason=parse" "reason=parse" "$work/case15.out"
 contains "case15 second file processed" "$(printf 'MultiGood.java\tnew\tchanged')" "$work/case15.out"
 same "case15 second file written" "$here/fixtures/golden/multi-good.java" "$root/ws/repo/src/fixture/MultiGood.java"
+
+# case 18：符号链接一律跳过，不把链接替换成普通文件。
+mkdir -p "$work/case18"
+printf 'package fixture;\n\npublic class Target {\n    static int run( ) { return  1 ; }\n}\n' >"$work/case18/Target.java"
+cp "$work/case18/Target.java" "$work/case18/Target.expected"
+ln -s Target.java "$work/case18/Link.java"
+if out=$(run --mode new --profile "$formatter_profile" "$work/case18/Link.java" 2>&1); then rc=0; else rc=$?; fi
+printf '%s\n' "$out" >"$work/case18.out"
+check_rc "case18 symlink exit" 0 "$rc" "$work/case18.out"
+contains "case18 symlink skip" "skip: symlink" "$work/case18.out"
+if [[ -L "$work/case18/Link.java" ]]; then
+  ok "case18 symlink still a link"
+else
+  fail "case18 symlink still a link"
+fi
+same "case18 target untouched" "$work/case18/Target.expected" "$work/case18/Target.java"
+
+# case 19：非 ASCII + 空格路径的已跟踪改动 + 未跟踪文件，format/check 都不能静默跳过。
+root=$(new_ws case19)
+seed "$root" "src/中 文/A.java" "D.base.java"
+commit_repo "$root"
+cp "$here/fixtures/D.java" "$root/ws/repo/src/中 文/A.java"
+printf 'package fixture;\n\npublic class B {\n    static int run( ) { return  1+1 ; }\n}\n' \
+  >"$root/ws/repo/src/中 文/B.java"
+if out=$(run_fmt "$root" 2>&1); then rc=0; else rc=$?; fi
+printf '%s\n' "$out" >"$work/case19.out"
+check_rc "case19 unicode format exit" 0 "$rc" "$work/case19.out"
+contains "case19 tracked changed" "$(printf 'A.java\tupstream\tchanged')" "$work/case19.out"
+contains "case19 untracked changed" "$(printf 'B.java\tnew\tchanged')" "$work/case19.out"
+if grep -q 'reason=' "$work/case19.out"; then
+  fail "case19 no parse failure"
+else
+  ok "case19 no parse failure"
+fi
+printf 'package fixture;\n\npublic class B {\n    static int run() {\n        int value =\t1;\n        return value;\n    }\n}\n' \
+  >"$root/ws/repo/src/中 文/B.java"
+if out=$(run_check "$root" 2>&1); then rc=0; else rc=$?; fi
+printf '%s\n' "$out" >"$work/case19.check.out"
+check_rc "case19 unicode check exit" 1 "$rc" "$work/case19.check.out"
+contains "case19 unicode tab" ":tab:" "$work/case19.check.out"
+contains "case19 unicode path" "B.java" "$work/case19.check.out"
+if grep -q '^check-ok$' "$work/case19.check.out"; then
+  fail "case19 check is not false green"
+else
+  ok "case19 check is not false green"
+fi
+
+# case 20：写回失败必须是 reason=write，而不是 reason=parse。
+mkdir -p "$work/case20/ro"
+cp "$here/fixtures/A.java" "$work/case20/ro/A.java"
+chmod 555 "$work/case20/ro"
+if out=$(run --mode new --profile "$formatter_profile" "$work/case20/ro/A.java" 2>&1); then rc=0; else rc=$?; fi
+chmod 755 "$work/case20/ro"
+printf '%s\n' "$out" >"$work/case20.out"
+check_rc "case20 write failure exit" 2 "$rc" "$work/case20.out"
+contains "case20 reason=write" "reason=write" "$work/case20.out"
+if grep -q 'reason=parse' "$work/case20.out"; then
+  fail "case20 write is not parse"
+else
+  ok "case20 write is not parse"
+fi
 
 echo "ALL PASS"

@@ -47,8 +47,8 @@ fi
 status=0
 for repo in "${repos[@]}"; do
   # 有 Java 改动时才准备驱动；无改动不触碰缓存、不下载（设计 §4.8）
-  if [[ -n "$(git -C "$repo" diff HEAD -M --name-status --diff-filter=ACMR -- '*.java')" ]] \
-      || [[ -n "$(git -C "$repo" ls-files --others --exclude-standard -- '*.java')" ]]; then
+  if [[ -n "$(git -C "$repo" -c core.quotePath=false diff HEAD -M --name-status --diff-filter=ACMR -- '*.java')" ]] \
+      || [[ -n "$(git -C "$repo" -c core.quotePath=false ls-files --others --exclude-standard -- '*.java')" ]]; then
     classpath=$("$script_dir/lib/ensure-eclipse.sh"):$("$script_dir/lib/ensure-impsort.sh")
     export FAN_CHECK_CLASSPATH="$classpath"
     export FAN_FORMATTER_DIR="${FAN_BASE_FORMATTER_DIR:-$HOME/.cache/fan-base/format-driver}/$(cat "$script_dir"/lib/format/*.java | shasum -a 256 | awk '{print $1}')"
@@ -68,7 +68,7 @@ for repo in "${repos[@]}"; do
     [[ -z "$dst" ]] && continue
     mkdir -p "$old_dir/$(dirname "$dst")"
     git -C "$repo" show "HEAD:$src_path" > "$old_dir/$dst" 2>/dev/null || rm -f "$old_dir/$dst"
-  done < <(git -C "$repo" diff HEAD -M --name-status --diff-filter=MR)
+  done < <(git -C "$repo" -c core.quotePath=false diff HEAD -M --name-status --diff-filter=MR)
   export FAN_CHECK_OLD_DIR="$old_dir"
 
 if ! (cd "$repo" && python3 - <<'PY'
@@ -79,7 +79,7 @@ from pathlib import Path
 root = Path(".").resolve()
 
 def git(*args: str) -> str:
-    return subprocess.check_output(["git", *args], text=True, errors="replace")
+    return subprocess.check_output(["git", "-c", "core.quotePath=false", *args], text=True, errors="replace")
 
 def has_upstream_ref() -> bool:
     try:
@@ -93,11 +93,10 @@ upstream_ref = has_upstream_ref()
 def is_upstream_file(path: str) -> bool:
     if not upstream_ref:
         return True
-    try:
-        git("cat-file", "-e", f"yudao/master:{path}")
-        return True
-    except subprocess.CalledProcessError:
-        return False
+    return subprocess.run(
+        ["git", "-c", "core.quotePath=false", "cat-file", "-e", f"yudao/master:{path}"],
+        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+    ).returncode == 0
 
 status = {}
 renames = {}
@@ -118,7 +117,7 @@ def changed_lines(path: str) -> set[int] | None:
     if status[path] in {"A", "?"}:
         return None
     old = renames.get(path)
-    diff = git("diff", "HEAD", "-M", "-U0", "--", old, path) if old else git("diff", "HEAD", "-U0", "--", path)
+    diff = git("diff", "HEAD", "-M", "-U0", "--no-color", "--", old, path) if old else git("diff", "HEAD", "-U0", "--no-color", "--", path)
     lines: set[int] = set()
     for match in re.finditer(r"^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@", diff, re.M):
         start = int(match.group(1))
@@ -132,7 +131,7 @@ def range_arg(lines):
     return ",".join(f"{n}:{n}" for n in sorted(lines)) if lines else None
 
 def import_violations(path, kind, touched):
-    tier = "a" if kind in {"A", "?"} else ("c" if is_upstream_file(path) else "b")
+    tier = "a" if kind in {"A", "?"} else ("c" if is_upstream_file(renames.get(path, path)) else "b")
     cp = os.environ["FAN_CHECK_CLASSPATH"]
     driver = os.environ["FAN_FORMATTER_DIR"]
     cmd = ["java", "-cp", f"{driver}:{cp}", "FormatDriver", "--mode", "check",
