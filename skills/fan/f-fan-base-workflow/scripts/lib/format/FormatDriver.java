@@ -34,13 +34,13 @@ public final class FormatDriver {
             dumpDefaults();
             return 0;
         }
-        Map<String, String> profile = loadProfile(Paths.get(require(opts, "profile")));
         String mode = require(opts, "mode");
         List<Path> files = files(opts);
         if (files.isEmpty()) { System.out.println("skip: no files"); return 0; }
+        if ("check".equals(mode)) return check(opts, files);
+        Map<String, String> profile = loadProfile(Paths.get(require(opts, "profile")));
         return switch (mode) {
             case "new", "modified", "upstream" -> format(opts, profile, mode, files);
-            case "check" -> check(opts, profile, files);
             default -> { System.err.println("bad mode: " + mode); yield 2; }
         };
     }
@@ -122,12 +122,16 @@ public final class FormatDriver {
                 String src = Files.readString(file, StandardCharsets.UTF_8);
                 List<IRegion> regions = null;
                 boolean hasRanges = true;
-                if (!"new".equals(mode)) {
+                if ("new".equals(mode)) {
+                    // new 也先过 AST 解析门，避免坏语法静默 no-change。
+                    AstRanges.parseOrThrow(src);
+                } else {
                     AstRanges.Expanded expanded = AstRanges.expand(src, parseRanges(o.get("ranges")));
                     regions = expanded.regions();
                     hasRanges = !regions.isEmpty();
                     if ("upstream".equals(mode) && !hasRanges) {
-                        String reason = expanded.skipped() > 0 ? "skip: not a statement " : "skip: no changed lines ";
+                        String reason = expanded.notStatement() > 0 ? "skip: not a statement "
+                                : expanded.tooLarge() > 0 ? "skip: range too large " : "skip: no changed lines ";
                         System.out.println(reason + file);
                         continue;
                     }
@@ -187,6 +191,10 @@ public final class FormatDriver {
         if (edit == null) throw new IllegalStateException("no edit");
         if (regions != null) {
             int dropped = EditFilter.keepOnly(edit, regions);
+            if (dropped < 0) {
+                System.err.println("warn: skip edit (root is not MultiTextEdit)");
+                return src;
+            }
             if (dropped > 0) System.err.println("warn: dropped out-of-range edit x" + dropped);
         }
         Document doc = new Document(src);
@@ -216,8 +224,7 @@ public final class FormatDriver {
 
     record Problem(String rule, String line, String message) { }
 
-    private static int check(Map<String, String> o, Map<String, String> profile,
-                             List<Path> files) throws Exception {
+    private static int check(Map<String, String> o, List<Path> files) throws Exception {
         String tier = require(o, "tier");
         Path oldDir = o.containsKey("old-dir") ? Paths.get(o.get("old-dir")) : null;
         Path root = Paths.get("").toAbsolutePath().normalize();

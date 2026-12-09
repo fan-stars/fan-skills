@@ -45,8 +45,9 @@ if [[ -n "$here" ]] && git -C "$here" rev-parse --verify --quiet yudao/master >/
   repo=$here
 elif git -C "$backend" rev-parse --verify --quiet yudao/master >/dev/null 2>&1; then
   repo=$(git -C "$backend" rev-parse --show-toplevel)
-elif [[ -n "$here" ]]; then
-  repo=$here
+elif repo=$(git -C "$backend" rev-parse --show-toplevel 2>/dev/null); then
+  # 两级：当前仓有 ref 用当前仓，否则用 backend；两边都没有 ref 时也不退回祖先仓。
+  :
 else
   echo "no git repository for Java changes" >&2
   exit 2
@@ -65,11 +66,20 @@ while IFS= read -r line; do [[ -n "$line" ]] && untracked+=("$line"); done \
 
 classpath=$("$script_dir/lib/ensure-eclipse.sh"):$("$script_dir/lib/ensure-impsort.sh")
 FORMATTER="${FAN_BASE_FORMATTER_DIR:-$HOME/.cache/fan-base/format-driver}"
-driver_hash=$(cat "$script_dir"/lib/format/*.java | shasum -a 256 | awk '{print $1}')
+javac_version=$(javac -version 2>&1 || true)
+driver_hash=$( { printf '%s\n' "$javac_version"; cat "$script_dir"/lib/format/*.java; } | shasum -a 256 | awk '{print $1}')
 driver_dir="$FORMATTER/$driver_hash"
 if [[ ! -f "$driver_dir/FormatDriver.class" ]]; then
-  mkdir -p "$driver_dir"
-  javac -cp "$classpath" -d "$driver_dir" "$script_dir"/lib/format/*.java || exit 2
+  # 原子编译：先写临时目录，成功后再替换，避免中断留下半成品 cache。
+  tmp_dir="$driver_dir.tmp.$$"
+  rm -rf "$tmp_dir"
+  mkdir -p "$tmp_dir"
+  if ! javac -cp "$classpath" -d "$tmp_dir" "$script_dir"/lib/format/*.java; then
+    rm -rf "$tmp_dir"
+    exit 2
+  fi
+  rm -rf "$driver_dir"
+  mv "$tmp_dir" "$driver_dir" || { rm -rf "$tmp_dir"; exit 2; }
 fi
 formatter_profile="$(cd "$script_dir/.." && pwd)/references/eclipse-formatter-profile.xml"
 # D3：yudao/master 缺失时没有 B 档，已跟踪文件按 upstream（C）处理

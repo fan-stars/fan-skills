@@ -33,7 +33,8 @@ bash ~/.agents/skills/f-fan-base-workflow/scripts/check-changed.sh
 | 驱动编译缓存 | `~/.cache/fan-base/format-driver/<源码 SHA256>/` |
 
 - `FAN_BASE_CACHE_ROOT` 覆盖缓存根（上面两处 jar 缓存跟着换根）。
-- `FAN_BASE_FORMATTER_DIR` 覆盖驱动编译缓存的基目录；目录名仍是 `lib/format/*.java` 串联后的 SHA256，源码一改就重新编译。
+- `FAN_BASE_FORMATTER_DIR` 覆盖驱动编译缓存的基目录；目录名是 `lib/format/*.java` 串联后的 SHA256 加 `javac -version`，两者任一变化都会重新编译。编译先写 `.tmp.$$` 临时目录，成功后再原子替换，避免中断留下半成品缓存。
+- `ensure-*.sh` 的清单缺失或 `shasum` 不可用时 exit 2（不再以 1 或 127 静默/误导失败）。
 - `FAN_BASE_OFFLINE=1` 时不下载；缺缓存退出 2，并打印缺失的 jar 与缓存根（`offline: missing <文件名> in <缓存根>`）。联网重下时 SHA 不符退出 2，打印期望值、实际值与 URL；离线且缓存里文件 SHA 不符按缺失报（同样 `offline: missing <文件名> in <缓存根>`）。
 
 ## profile
@@ -54,9 +55,10 @@ bash ~/.agents/skills/f-fan-base-workflow/scripts/check-changed.sh
 | C 上游 | 已跟踪，且 `yudao/master` 有同路径**或该 ref 缺失** | JDT 区间；import 保持原序 | `upstream` |
 
 - `yudao/master` 缺失时没有 B 档：已跟踪文件按 C，未跟踪文件按 A。rename 用旧路径判档与取 `HEAD` 版本。
+- 仓库选择是两级的：当前仓有 `yudao/master` 用当前仓，否则用 `paths.backendRoot`；两边都没有 ref 时也**不退回祖先仓**，避免误格式化工作区外的项目。
 - 区间由 `git -c core.quotePath=false diff HEAD -M -U0 --no-color` 得到，`scripts/lib/hunks.py` 输出 `a:b,c:d`；驱动参数 `--ranges a:b,c:d` 是**新文件行号、1-based、闭区间**。JDT AST 把区间扩到改动行所在的**语句**（`AstRanges`，排除 `Block`、方法、初始化块），合并后单段超过 4000 字符的整段跳过。`core.quotePath=false` 保证非 ASCII/空格路径不被转义，`--no-color` 保证 `color.diff=always` 下仍能解析 hunk。
 - 格式化后只保留完全落在区间内的子编辑（`EditFilter`），区间外的文本不动。
-- 写回成功输出 `<文件>\t<mode>\tchanged`；格式化后没有改动输出 `<文件>\t<mode>\tno-change`；C 档没有改动行输出 `skip: no changed lines <文件>`，改动行不在语句内（字段、注解、`package`/`import` 等）输出 `skip: not a statement <文件>`；符号链接输出 `skip: symlink <文件>`。成功收尾打印 `format-ok`。
+- 写回成功输出 `<文件>\t<mode>\tchanged`；格式化后没有改动输出 `<文件>\t<mode>\tno-change`；C 档没有改动行输出 `skip: no changed lines <文件>`，改动行不在语句内（字段、注解、`package`/`import` 等）输出 `skip: not a statement <文件>`；符号链接输出 `skip: symlink <文件>`；超过 4000 字符的区间输出 `skip: range too large <文件>`。`--dry-run` 只报 `changed`、`--stdout` 打印结果，两者都不写回。成功收尾打印 `format-ok`。
 
 ## import 规则
 
@@ -73,7 +75,7 @@ bash ~/.agents/skills/f-fan-base-workflow/scripts/check-changed.sh
 
 失败输出统一为 `<文件>\treason=parse|write\t<detail>`：`parse` 表示读取/解析/格式化失败，`write` 表示写回失败（detail 为异常类名+消息，不拿临时文件名充当 detail），两者都退出 2。
 
-`check` 的消息格式为 `file:line:rule: message`，文件级问题省略行号写成 `file::rule`。rule 集合：`eof-newline`、`blank-lines`、`crlf`、`tab`、`trailing-space`、`utf8`、`import-sort`、`import-duplicate`、`import-wildcard`、`import-removed`、`import-reordered`；驱动以退出码 2 失败时 `check-changed.sh` 另报 `file::import-check: driver failed`，按违规计、退出 1（退出 2 只留给 shell 侧的编译/环境失败）。
+`check` 的消息格式为 `file:line:rule: message`，文件级问题省略行号写成 `file::rule`。rule 集合：`eof-newline`、`blank-lines`、`crlf`、`tab`、`trailing-space`、`utf8`、`import-sort`、`import-duplicate`、`import-wildcard`、`import-removed`、`import-reordered`。驱动返回 2 时 `check-changed.sh` 直接 exit 2（环境错误），不再映射成 `import-check` 违规；old-dir 创建/校验失败同样 exit 2。
 
 ## golden 与一致性
 
@@ -86,7 +88,7 @@ bash ~/.agents/skills/f-fan-base-workflow/scripts/check-changed.sh
   ```
 
   重新生成 new 档 golden 时，把 `fixtures/A.java`、`fixtures/adjacent.java`、`fixtures/java25.java`、`fixtures/javadoc.java`、`fixtures/multi-good.java`、`fixtures/staged.java` 拷进 `/tmp/idea-inputs`；`format -r` 是原地写回，执行后从该目录读输出。`-allowDefaults` 表示 IDEA 工厂默认（Default）scheme。A 档 golden 生成后补 impsort（`removeUnused=true`）；B/C/rename/D/E 的期望输出按范围模式维护。
-- 自测：`bash ~/.agents/skills/f-fan-base-workflow/scripts/lib/format/selftest.sh`，119 条断言全部 `PASS`，退出 0。首次运行需要网络下载 jar 或预置缓存。
+- 自测：`bash ~/.agents/skills/f-fan-base-workflow/scripts/lib/format/selftest.sh`，154 条断言全部 `PASS`，退出 0。首次运行需要网络下载 jar 或预置缓存。
 
 ## 已知局限
 
@@ -94,6 +96,7 @@ bash ~/.agents/skills/f-fan-base-workflow/scripts/check-changed.sh
 - 不做全仓基线，只随改动收敛。
 - 字段、注解、`package`/`import` 行等不在语句内的改动会跳过，不格式化；C 档打印 `skip: not a statement <文件>`，与纯删除等「无改动行」的 `skip: no changed lines <文件>` 区分。
 - 符号链接：三个写回 mode（`new`/`modified`/`upstream`）打印 `skip: symlink <文件>` 并跳过，不会把链接替换成普通文件；`check` 只读，不跳过符号链接。
+- 超过 4000 字符的区间输出 `skip: range too large <文件>`，与「不在语句内」的 `skip: not a statement <文件>` 区分。
 - 带 BOM 的 Java 文件：`new` 档静默 `no-change`，已跟踪档报 parse，属已知限制（不做代码修复）。
 - module import（如 `import module java.base;`）不是目标：JDT 单独跑（上游档 `--mode upstream`）会原样保留；真正动手的是 impsort——A 档 `removeUnused=true` 整条删除，B 档 `removeUnused=false` 改写成 `import java.base;`（语义已坏但不报错），C 档完全不碰 import。遇到时用上游档（C），或在提交说明里标注。
 - 不管 IDE 侧格式化：脚本是唯一权威。

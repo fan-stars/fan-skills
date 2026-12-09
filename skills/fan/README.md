@@ -177,7 +177,7 @@ Ant Design 6 项目出现间距混乱、迁移或 PR 审计时使用。也可在
 
 #### 核心能力
 
-覆盖分支拓扑与合并方向、提交前缀、按 VCS 改动范围的格式化与 import 排序、用 Eclipse JDT 3.41.0 + impsort 1.13.0 做写回与只读检查（format-changed/check-changed，jar 逐行校验 SHA，失败统一 `reason=parse|write`）、非语句改动与符号链接按 `skip:` 跳过而不算失败、codegen 生成后 8 项核对、SQL 号段指针，以及 OpenSpec 与 superpowers 的六条绑定与声明句链接规则。
+覆盖分支拓扑与合并方向、提交前缀、按 VCS 改动范围的格式化与 import 排序、用 Eclipse JDT 3.41.0 + impsort 1.13.0 做写回与只读检查（format-changed/check-changed，jar 逐行校验 SHA，失败统一 `reason=parse|write`）、写回档对非语句改动、超长区间与符号链接按 `skip:` 跳过而不算失败（`check` 不跳过符号链接）、codegen 生成后 8 项核对、SQL 号段指针，以及 OpenSpec 与 superpowers 的六条绑定与声明句链接规则。
 
 #### 适用场景
 
