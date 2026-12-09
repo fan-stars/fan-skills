@@ -116,5 +116,5 @@ codegen 的已知缺口不在本仓修，记录在对应工作区的 `.fan-skill
 | `references/profile.md` | profile 契约与必填键 |
 | `references/fmt.md` | Eclipse 版本、SHA、缓存、profile |
 | `references/doc-links.md` | D12 声明句相对链接正反例 |
-| `references/workflow-details.md` | 合并方向示例、上游分支、样式文件、错误码示例 |
+| `references/workflow-details.md` | 合并方向示例、上游分支、formatter profile、错误码示例 |
 | `references/redlines.md` | 红线指纹 |

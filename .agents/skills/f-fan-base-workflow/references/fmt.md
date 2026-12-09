@@ -2,6 +2,15 @@
 
 Java 格式化只走本 skill 的脚本：`scripts/format-changed.sh` 写回，`scripts/check-changed.sh` 只读检查。引擎是 Eclipse JDT + impsort，IDE 只用于查看，规则以本 skill 的 profile 为准。
 
+本文的 `scripts/…`、`references/…` 均相对**已安装的 skill 根**（如 `~/.agents/skills/f-fan-base-workflow/`，或以 `scripts/resolve-skill-root.sh` 检出的目录为准）。`format-changed.sh`、`check-changed.sh` 在**工作区内任意子目录**执行：
+
+```bash
+bash ~/.agents/skills/f-fan-base-workflow/scripts/format-changed.sh
+bash ~/.agents/skills/f-fan-base-workflow/scripts/check-changed.sh
+```
+
+两者按 D13 从 cwd 向上找 `.fan-skills/f-fan-base/profile.yaml`，所以 cwd 要在工作区内；`scripts/lib/format/selftest.sh` 自带临时工作区，与 cwd 无关。
+
 ## 引擎与版本
 
 | 组件 | 坐标 | 版本 |
@@ -25,7 +34,7 @@ Java 格式化只走本 skill 的脚本：`scripts/format-changed.sh` 写回，`
 
 - `FAN_BASE_CACHE_ROOT` 覆盖缓存根（上面两处 jar 缓存跟着换根）。
 - `FAN_BASE_FORMATTER_DIR` 覆盖驱动编译缓存的基目录；目录名仍是 `lib/format/*.java` 串联后的 SHA256，源码一改就重新编译。
-- `FAN_BASE_OFFLINE=1` 时不下载；缺缓存退出 2，并打印缺失的 jar 与缓存根（`offline: missing <文件名> in <缓存根>`）。SHA 不符同样退出 2，打印期望值与实际值及 URL。
+- `FAN_BASE_OFFLINE=1` 时不下载；缺缓存退出 2，并打印缺失的 jar 与缓存根（`offline: missing <文件名> in <缓存根>`）。联网重下时 SHA 不符退出 2，打印期望值、实际值与 URL；离线且缓存里文件 SHA 不符按缺失报（同样 `offline: missing <文件名> in <缓存根>`）。
 
 ## profile
 
@@ -45,9 +54,9 @@ Java 格式化只走本 skill 的脚本：`scripts/format-changed.sh` 写回，`
 | C 上游 | 已跟踪，且 `yudao/master` 有同路径**或该 ref 缺失** | JDT 区间；import 保持原序 | `upstream` |
 
 - `yudao/master` 缺失时没有 B 档：已跟踪文件按 C，未跟踪文件按 A。rename 用旧路径判档与取 `HEAD` 版本。
-- 区间由 `git diff HEAD -M -U0` 得到，`scripts/lib/hunks.py` 输出 `a:b,c:d`；JDT AST 把区间扩到改动行所在的**语句**（`AstRanges`，排除 `Block`、方法、初始化块），合并后单段超过 4000 字符的整段跳过。
+- 区间由 `git diff HEAD -M -U0` 得到，`scripts/lib/hunks.py` 输出 `a:b,c:d`；驱动参数 `--ranges a:b,c:d` 是**新文件行号、1-based、闭区间**。JDT AST 把区间扩到改动行所在的**语句**（`AstRanges`，排除 `Block`、方法、初始化块），合并后单段超过 4000 字符的整段跳过。
 - 格式化后只保留完全落在区间内的子编辑（`EditFilter`），区间外的文本不动。
-- 格式化了但没有改动输出 `<文件>\t<mode>\tno-change`；C 档没有改动行输出 `skip: no changed lines`。成功收尾打印 `format-ok`。
+- 写回成功输出 `<文件>\t<mode>\tchanged`；格式化后没有改动输出 `<文件>\t<mode>\tno-change`；C 档没有改动行输出 `skip: no changed lines <文件>`。成功收尾打印 `format-ok`。
 
 ## import 规则
 
@@ -62,24 +71,24 @@ Java 格式化只走本 skill 的脚本：`scripts/format-changed.sh` 写回，`
 | `scripts/format-changed.sh` | 0 完成（含 `no-change`、没有待处理文件）；2 格式化失败（解析、写回）或环境失败（`paths.backendRoot` 缺失、无 git 仓、profile 缺失、jar 缺失且禁网、驱动编译失败） |
 | `scripts/check-changed.sh` | 0 通过；1 有违规；2 环境错误（`paths.backendRoot` 缺失、驱动编译失败） |
 
-`check` 的消息格式为 `file:line:rule: message`，文件级问题省略行号写成 `file::rule`。rule 集合：`eof-newline`、`blank-lines`、`crlf`、`tab`、`trailing-space`、`utf8`、`import-sort`、`import-duplicate`、`import-wildcard`、`import-removed`、`import-reordered`。
+`check` 的消息格式为 `file:line:rule: message`，文件级问题省略行号写成 `file::rule`。rule 集合：`eof-newline`、`blank-lines`、`crlf`、`tab`、`trailing-space`、`utf8`、`import-sort`、`import-duplicate`、`import-wildcard`、`import-removed`、`import-reordered`；驱动自身失败时 `check-changed.sh` 另报 `file::import-check: driver failed`，按违规计、退出 1（退出 2 只留给 shell 侧的编译/环境失败）。
 
 ## golden 与一致性
 
-- golden 在 `scripts/lib/format/fixtures/golden/`，由 IDEA `2025.2.2`（`IU-252.26199.169`，Ultimate）默认 scheme 生成。IDEA 安装目录下的 `Contents/MacOS/idea` 执行：
+- golden 在 `scripts/lib/format/fixtures/golden/`，由 IDEA `2025.2.2`（`IU-252.26199.169`，Ultimate）默认 scheme 生成。示例按 macOS 安装位置，其他系统改 `IDEA_HOME`：
 
   ```bash
+  IDEA_HOME="/Applications/IntelliJ IDEA.app"   # 示例值，按本机安装位置改
   timeout 180 env JAVA_TOOL_OPTIONS='-Didea.config.path=/tmp/idea-cli/config -Didea.system.path=/tmp/idea-cli/system -Didea.log.path=/tmp/idea-cli/log' \
     "$IDEA_HOME/Contents/MacOS/idea" format -allowDefaults -r /tmp/idea-inputs
   ```
 
-  `-allowDefaults` 表示 IDEA 工厂默认（Default）scheme，不是仓内旧的 `idea-codestyle.xml`。golden 生成后按驱动契约补 impsort：A 档 `removeUnused=true`，B 档 `removeUnused=false`，C 档不跑。
-- 自测：`bash scripts/lib/format/selftest.sh`，66 条断言全部 `PASS`，退出 0。首次运行需要网络下载 jar 或预置缓存。
+  先把 `scripts/lib/format/fixtures/*.java` 拷进 `/tmp/idea-inputs`；`format -r` 是原地写回，执行后从该目录读输出。`-allowDefaults` 表示 IDEA 工厂默认（Default）scheme，不是仓内旧的 `idea-codestyle.xml`。golden 生成后按驱动契约补 impsort：A 档 `removeUnused=true`，B 档 `removeUnused=false`，C 档不跑。
+- 自测：`bash ~/.agents/skills/f-fan-base-workflow/scripts/lib/format/selftest.sh`，83 条断言全部 `PASS`，退出 0。首次运行需要网络下载 jar 或预置缓存。
 
 ## 已知局限
 
 - 超长行折不折、javadoc 标签前空行这两类与 IDEA 无法完全配置对齐，用 golden 固化；其余默认值以 `--dump-defaults` + profile 显式钉死。
-- 不展开、不合并已存在的通配 import。
 - 不做全仓基线，只随改动收敛。
-- JDT 3.41.0 全量格式化会删掉 `import module java.base;` 这类 module import。当前非目标：遇到时用上游档（C）避开，或在提交说明里标注。
+- module import（如 `import module java.base;`）不是目标：JDT 单独跑（上游档 `--mode upstream`）会原样保留；真正动手的是 impsort——A 档 `removeUnused=true` 整条删除，B 档 `removeUnused=false` 改写成 `import java.base;`（语义已坏但不报错），C 档完全不碰 import。遇到时用上游档（C），或在提交说明里标注。
 - 不管 IDE 侧格式化：脚本是唯一权威。
