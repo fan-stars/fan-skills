@@ -36,7 +36,14 @@ if [[ -z "$backendRoot" ]]; then
   exit 2
 fi
 
-ancestor=$(git -C "$workspace" rev-parse --show-toplevel)
+ancestor=$(git -C "$workspace" rev-parse --show-toplevel 2>/dev/null) || {
+  echo "no git repository for checks: $workspace" >&2
+  exit 2
+}
+if [[ -z "$ancestor" ]]; then
+  echo "no git repository for checks: $workspace" >&2
+  exit 2
+fi
 repos=("$ancestor")
 child="$workspace/$backendRoot"
 if git -C "$child" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
@@ -47,6 +54,7 @@ if git -C "$child" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
 fi
 
 status=0
+old_dir_owned=0
 old_dir_override=${FAN_CHECK_OLD_DIR:-}
 for repo in "${repos[@]}"; do
   # 有 Java 改动时才准备驱动；无改动不触碰缓存、不下载（设计 §4.8）
@@ -58,7 +66,7 @@ for repo in "${repos[@]}"; do
     driver_hash=$( { printf '%s\n' "$javac_version"; cat "$script_dir"/lib/format/*.java; } | shasum -a 256 | awk '{print $1}')
     export FAN_FORMATTER_DIR="${FAN_BASE_FORMATTER_DIR:-$HOME/.cache/fan-base/format-driver}/$driver_hash"
     export FAN_FORMATTER_PROFILE="$(cd "$script_dir/.." && pwd)/references/eclipse-formatter-profile.xml"
-    if [[ ! -f "$FAN_FORMATTER_DIR/FormatDriver.class" ]]; then
+    if [[ ! -f "$FAN_FORMATTER_DIR/.ok" ]]; then
       tmp_dir="$FAN_FORMATTER_DIR.tmp.$$"
       rm -rf "$tmp_dir"
       mkdir -p "$tmp_dir"
@@ -68,30 +76,30 @@ for repo in "${repos[@]}"; do
       fi
       rm -rf "$FAN_FORMATTER_DIR"
       mv "$tmp_dir" "$FAN_FORMATTER_DIR" || { rm -rf "$tmp_dir"; exit 2; }
+      : >"$FAN_FORMATTER_DIR/.ok" || exit 2
     fi
+    # C/B 档的 HEAD 版本镜像：路径用相对仓库根的真实层级（设计 §4.7）
+    if [[ -n "$old_dir_override" ]]; then
+      old_dir=$old_dir_override
+    else
+      old_dir=$(mktemp -d) || { echo "cannot create old-dir for import check" >&2; exit 2; }
+      old_dir_owned=1
+    fi
+    if [[ -z "$old_dir" || ! -d "$old_dir" ]]; then
+      echo "old-dir missing for import check: $old_dir" >&2
+      exit 2
+    fi
+    while IFS=$'\t' read -r st old new; do
+      src_path="$old"; dst="${new:-$old}"
+      [[ -z "$dst" ]] && continue
+      mkdir -p "$old_dir/$(dirname "$dst")"
+      git -C "$repo" show "HEAD:$src_path" > "$old_dir/$dst" 2>/dev/null || rm -f "$old_dir/$dst"
+    done < <(git -C "$repo" -c core.quotePath=false diff HEAD -M --name-status --diff-filter=MR)
+    export FAN_CHECK_OLD_DIR="$old_dir"
   else
-    unset FAN_CHECK_CLASSPATH FAN_FORMATTER_DIR FAN_FORMATTER_PROFILE
+    unset FAN_CHECK_CLASSPATH FAN_FORMATTER_DIR FAN_FORMATTER_PROFILE FAN_CHECK_OLD_DIR
+    old_dir_owned=0
   fi
-
-  # C/B 档的 HEAD 版本镜像：路径用相对仓库根的真实层级（设计 §4.7）
-  old_dir_owned=0
-  if [[ -n "$old_dir_override" ]]; then
-    old_dir=$old_dir_override
-  else
-    old_dir=$(mktemp -d) || { echo "cannot create old-dir for import check" >&2; exit 2; }
-    old_dir_owned=1
-  fi
-  if [[ -z "$old_dir" || ! -d "$old_dir" ]]; then
-    echo "old-dir missing for import check: $old_dir" >&2
-    exit 2
-  fi
-  while IFS=$'\t' read -r st old new; do
-    src_path="$old"; dst="${new:-$old}"
-    [[ -z "$dst" ]] && continue
-    mkdir -p "$old_dir/$(dirname "$dst")"
-    git -C "$repo" show "HEAD:$src_path" > "$old_dir/$dst" 2>/dev/null || rm -f "$old_dir/$dst"
-  done < <(git -C "$repo" -c core.quotePath=false diff HEAD -M --name-status --diff-filter=MR)
-  export FAN_CHECK_OLD_DIR="$old_dir"
 
 ( cd "$repo" && python3 - <<'PY'
 from __future__ import annotations

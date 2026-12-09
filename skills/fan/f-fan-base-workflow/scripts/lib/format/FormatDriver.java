@@ -207,9 +207,17 @@ public final class FormatDriver {
         Set<PosixFilePermission> perms = null;
         try { perms = Files.getPosixFilePermissions(abs); } catch (UnsupportedOperationException ignored) { }
         Path tmp = Files.createTempFile(abs.getParent(), ".fmt", ".tmp");
-        Files.writeString(tmp, content, StandardCharsets.UTF_8);
-        if (perms != null) Files.setPosixFilePermissions(tmp, perms);
-        Files.move(tmp, abs, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+        try {
+            Files.writeString(tmp, content, StandardCharsets.UTF_8);
+            if (perms != null) Files.setPosixFilePermissions(tmp, perms);
+            Files.move(tmp, abs, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+        } finally {
+            try {
+                Files.deleteIfExists(tmp);
+            } catch (IOException ignored) {
+                // move 成功后 tmp 已不存在；清理失败不覆盖主异常。
+            }
+        }
     }
 
     private static List<int[]> parseRanges(String raw) {
