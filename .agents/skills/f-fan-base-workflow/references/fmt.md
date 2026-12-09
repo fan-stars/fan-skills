@@ -83,7 +83,7 @@ bash ~/.agents/skills/f-fan-base-workflow/scripts/check-changed.sh
     "$IDEA_HOME/Contents/MacOS/idea" format -allowDefaults -r /tmp/idea-inputs
   ```
 
-  先把 A、B、C、adjacent、java25、javadoc、multi-good、rename、staged 九个工作区版本（`fixtures/A.java`、`fixtures/B.java`、`fixtures/C.java`、`fixtures/adjacent.java`、`fixtures/java25.java`、`fixtures/javadoc.java`、`fixtures/multi-good.java`、`fixtures/rename.java`、`fixtures/staged.java`）拷进 `/tmp/idea-inputs`；`format -r` 是原地写回，执行后从该目录读输出。`-allowDefaults` 表示 IDEA 工厂默认（Default）scheme。golden 生成后按驱动契约补 impsort：A 档 `removeUnused=true`，B 档 `removeUnused=false`，C 档不跑。
+  先把 A、B、C、D、adjacent、java25、javadoc、multi-good、rename、staged 十个工作区版本（`fixtures/A.java`、`fixtures/B.java`、`fixtures/C.java`、`fixtures/D.java`、`fixtures/adjacent.java`、`fixtures/java25.java`、`fixtures/javadoc.java`、`fixtures/multi-good.java`、`fixtures/rename.java`、`fixtures/staged.java`）拷进 `/tmp/idea-inputs`；`format -r` 是原地写回，执行后从该目录读输出。`-allowDefaults` 表示 IDEA 工厂默认（Default）scheme。golden 生成后按驱动契约补 impsort：A 档 `removeUnused=true`，B 档 `removeUnused=false`，C 档不跑。
 - 自测：`bash ~/.agents/skills/f-fan-base-workflow/scripts/lib/format/selftest.sh`，83 条断言全部 `PASS`，退出 0。首次运行需要网络下载 jar 或预置缓存。
 
 ## 已知局限
