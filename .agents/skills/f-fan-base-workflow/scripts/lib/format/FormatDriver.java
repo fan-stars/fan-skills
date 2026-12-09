@@ -205,8 +205,92 @@ public final class FormatDriver {
         return out;
     }
 
-    private static int check(Map<String, String> o, Map<String, String> profile, List<Path> files) {
-        System.err.println("not implemented yet");
-        return 2;
+    record Problem(String rule, String line, String message) { }
+
+    private static int check(Map<String, String> o, Map<String, String> profile,
+                             List<Path> files) throws Exception {
+        String tier = require(o, "tier");
+        Path oldDir = o.containsKey("old-dir") ? Paths.get(o.get("old-dir")) : null;
+        Path root = Paths.get("").toAbsolutePath().normalize();
+        int violations = 0;
+        for (Path file : files) {
+            String display = root.relativize(file.toAbsolutePath().normalize()).toString();
+            String src = Files.readString(file, StandardCharsets.UTF_8);
+            Path old = oldDir == null ? null : oldDir.resolve(display);
+            List<Problem> problems = new ArrayList<>();
+            if (src.contains("\r\n")) problems.add(new Problem("crlf", "", "CRLF line ending"));
+            if (src.contains("\t")) problems.add(new Problem("tab", "", "tab character"));
+            if (!src.endsWith("\n") && "a".equals(tier))
+                problems.add(new Problem("eof-newline", "", "missing final newline"));
+            String[] lines = src.split("\n", -1);
+            List<int[]> changed = parseRanges(o.get("ranges"));
+            for (int i = 0; i < lines.length; i++) {
+                if (!"a".equals(tier) && !within(i + 1, changed)) continue;
+                if (lines[i].endsWith(" "))
+                    problems.add(new Problem("trailing-space", String.valueOf(i + 1), "trailing space"));
+                if (i > 0 && lines[i].isEmpty() && lines[i - 1].isEmpty())
+                    problems.add(new Problem("blank-lines", String.valueOf(i + 1), "consecutive blank lines"));
+            }
+            if (!"c".equals(tier)) {
+                String sorted = ImpSorts.sort(src, "a".equals(tier));
+                if (!sorted.equals(src)) problems.add(new Problem("import-sort", "", "imports not grouped/sorted"));
+                if (hasDuplicateImports(src)) problems.add(new Problem("import-duplicate", "", "duplicate import"));
+                if ("a".equals(tier) && hasWildcardImport(src))
+                    problems.add(new Problem("import-wildcard", "", "wildcard import"));
+                if ("b".equals(tier) && old != null && Files.exists(old)
+                        && !newWildcards(old, src).isEmpty())
+                    problems.add(new Problem("import-wildcard", "", "new wildcard import"));
+            }
+            if ("c".equals(tier) && old != null && Files.exists(old)) {
+                List<String> before = imports(Files.readString(old, StandardCharsets.UTF_8));
+                List<String> after = imports(src);
+                if (!isSubsequence(before, after))
+                    problems.add(new Problem("import-removed", "", "existing import removed or reordered"));
+                if (!newWildcards(old, src).isEmpty())
+                    problems.add(new Problem("import-wildcard", "", "new wildcard import"));
+            }
+            for (Problem p : problems) {
+                System.out.println(display + ":" + p.line() + ":" + p.rule() + ": " + p.message());
+            }
+            violations += problems.size();
+        }
+        return violations == 0 ? 0 : 1;
+    }
+
+    /** 本次新增的通配 import（`--old-dir` 的 HEAD 版本为准）。 */
+    private static List<String> newWildcards(Path old, String src) throws IOException {
+        List<String> before = imports(Files.readString(old, StandardCharsets.UTF_8));
+        List<String> out = new ArrayList<>();
+        for (String item : imports(src)) {
+            if (item.endsWith(".*;") && !before.contains(item)) out.add(item);
+        }
+        return out;
+    }
+
+    private static boolean hasDuplicateImports(String src) {
+        Set<String> seen = new HashSet<>();
+        for (String i : imports(src)) if (!seen.add(i)) return true;
+        return false;
+    }
+
+    private static boolean hasWildcardImport(String src) {
+        for (String i : imports(src)) if (i.endsWith(".*;")) return true;
+        return false;
+    }
+
+    private static List<String> imports(String src) {
+        List<String> out = new ArrayList<>();
+        for (String line : src.split("\n")) {
+            if (line.startsWith("import ")) out.add(line.trim());
+        }
+        return out;
+    }
+
+    private static boolean isSubsequence(List<String> before, List<String> after) {
+        int i = 0;
+        for (String a : after) {
+            if (i < before.size() && before.get(i).equals(a)) i++;
+        }
+        return i == before.size();
     }
 }
