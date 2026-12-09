@@ -21,6 +21,7 @@
   默认 scheme（`idea format -allowDefaults`）加 impsort 1.13.0 生成。
 - B / C / rename 的 golden 保留了一条**改动 hunk 之外**的非 canonical 语句
   （`System.out.println( total );`、`return  total ;`）。范围模式必须原样保留它，
+  其中 `arrayinit` 专测数组初始化花括号间距（profile 键 196/234/289），任一键改回 `insert` 会让 `case33` 失败。
   而 `--mode new` 全量格式化会改成 canonical 形式；`selftest.sh` 用这一点证明
   「只格式化改动语句 / 不整文件重排」的断言确实可失败。
 - D / E 的 golden 额外保留 hunk 外的历史 tab，用于证明 B/C 档只检查改动行、

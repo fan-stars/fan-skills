@@ -922,4 +922,12 @@ else
   ok "case32 old-dir ignored without Java changes"
 fi
 
+# case 33：数组初始化花括号间距（196/234/289 三键回归，golden 由 IDEA 默认 scheme 生成）。
+mkdir -p "$work/case33"
+cp "$here/fixtures/arrayinit.java" "$work/case33/ArrayInit.java"
+if out=$(run --mode new --profile "$formatter_profile" "$work/case33/ArrayInit.java" 2>&1); then rc=0; else rc=$?; fi
+printf '%s\n' "$out" >"$work/case33.out"
+check_rc "case33 arrayinit exit" 0 "$rc" "$work/case33.out"
+same "case33 arrayinit golden" "$here/fixtures/golden/arrayinit.java" "$work/case33/ArrayInit.java"
+
 echo "ALL PASS"

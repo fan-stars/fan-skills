@@ -88,7 +88,7 @@ bash ~/.agents/skills/f-fan-base-workflow/scripts/check-changed.sh
   ```
 
   重新生成 new 档 golden 时，把 `fixtures/A.java`、`fixtures/adjacent.java`、`fixtures/java25.java`、`fixtures/javadoc.java`、`fixtures/multi-good.java`、`fixtures/staged.java` 拷进 `/tmp/idea-inputs`；`format -r` 是原地写回，执行后从该目录读输出。`-allowDefaults` 表示 IDEA 工厂默认（Default）scheme。A 档 golden 生成后补 impsort（`removeUnused=true`）；B/C/rename/D/E 的期望输出按范围模式维护。
-- 自测：`bash ~/.agents/skills/f-fan-base-workflow/scripts/lib/format/selftest.sh`，163 条断言全部 `PASS`，退出 0。首次运行需要网络下载 jar 或预置缓存。
+- 自测：`bash ~/.agents/skills/f-fan-base-workflow/scripts/lib/format/selftest.sh`，165 条断言全部 `PASS`，退出 0。首次运行需要网络下载 jar 或预置缓存。
 
 ## 已知局限
 
@@ -99,4 +99,5 @@ bash ~/.agents/skills/f-fan-base-workflow/scripts/check-changed.sh
 - 超过 4000 字符的区间输出 `skip: range too large <文件>`，与「不在语句内」的 `skip: not a statement <文件>` 区分。
 - 带 BOM 的 Java 文件：`new` 与已跟踪档都报 `ast parse error ... Invalid Character` / exit 2，属已知限制（不做代码修复）。
 - module import（如 `import module java.base;`）不是目标：JDT 单独跑（上游档 `--mode upstream`）会原样保留；真正动手的是 impsort——A 档 `removeUnused=true` 整条删除，B 档 `removeUnused=false` 改写成 `import java.base;`（语义已坏但不报错），C 档完全不碰 import。遇到时用上游档（C），或在提交说明里标注。
+- 注解里的数组（如 `@SuppressWarnings({"a", "b"})`）只在 new 档受 `golden/arrayinit.java` 保护；B/C 档的改动行若落在注解上会被当成非语句跳过，注解数组间距仍需人工保持。
 - 不管 IDE 侧格式化：脚本是唯一权威。
