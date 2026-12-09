@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# 用固定的 google-java-format 1.28.0 格式化 Java 改动。
-# 新开发的文件整理 import。上游文件只格式化 diff 行，并且不排序、不删除 import。
-# 工作区：resolve-workspace（D13）；GJF：ensure-gjf；禁止仓内 .env / scripts/fmt。
+# 用固定的 Eclipse JDT 3.41.0 格式化 Java 改动，import 由 impsort 1.13.0 处理。
+# 新开发的文件全量格式化并整理 import；上游文件只格式化改动的语句，import 不动。
+# 工作区：resolve-workspace（D13）；JDT/impsort：scripts/lib/ensure-*；禁止仓内 .env / scripts/fmt。
 set -euo pipefail
 
 script_dir=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
@@ -9,7 +9,7 @@ script_dir=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 # 同目录探测脚本：以子进程调用（它们成功时 exit，不能 source）。
 "$script_dir/resolve-skill-root.sh" >/dev/null
 workspace=$("$script_dir/resolve-workspace.sh")
-GJF_JAR=$("$script_dir/ensure-gjf.sh")
+
 
 profile="$workspace/.fan-skills/f-fan-base/profile.yaml"
 backendRoot=$(python3 -c '
@@ -51,55 +51,56 @@ else
   echo "no git repository for Java changes" >&2
   exit 2
 fi
+
 cd "$repo"
 
-files=()
-while IFS= read -r file; do
-  [[ -n "$file" ]] && files+=("$file")
-done < <(git diff HEAD --name-only --diff-filter=ACMR -- '*.java'; git ls-files --others --exclude-standard -- '*.java')
-if [[ ${#files[@]} -eq 0 ]]; then
-  echo format-ok
-  exit 0
+# 文件枚举（bash 3.2 兼容，不用 mapfile）
+changed=()
+while IFS= read -r line; do [[ -n "$line" ]] && changed+=("$line"); done \
+  < <(git diff HEAD -M --name-status --diff-filter=ACMR -- '*.java')
+untracked=()
+while IFS= read -r line; do [[ -n "$line" ]] && untracked+=("$line"); done \
+  < <(git ls-files --others --exclude-standard -- '*.java')
+[[ ${#changed[@]} -eq 0 && ${#untracked[@]} -eq 0 ]] && { echo format-ok; exit 0; }
+
+classpath=$("$script_dir/lib/ensure-eclipse.sh"):$("$script_dir/lib/ensure-impsort.sh")
+FORMATTER="${FAN_BASE_FORMATTER_DIR:-$HOME/.cache/fan-base/format-driver}"
+driver_hash=$(cat "$script_dir"/lib/format/*.java | shasum -a 256 | awk '{print $1}')
+driver_dir="$FORMATTER/$driver_hash"
+if [[ ! -f "$driver_dir/FormatDriver.class" ]]; then
+  mkdir -p "$driver_dir"
+  javac -cp "$classpath" -d "$driver_dir" "$script_dir"/lib/format/*.java || exit 2
 fi
-for file in "${files[@]}"; do
-  [[ -f "$file" ]] || continue
-  if git ls-files --error-unmatch -- "$file" >/dev/null 2>&1 \
-      && git diff --name-only --diff-filter=A HEAD -- "$file" | grep -q .; then
-    kind=A
-  elif git ls-files --error-unmatch -- "$file" >/dev/null 2>&1; then
-    kind=M
-  else
-    kind=A
-  fi
-  if [[ "$kind" == "A" ]]; then
-    java -jar "$GJF_JAR" --aosp --replace "$file"
-    continue
-  fi
-  ranges=()
-  while IFS= read -r hunk; do
-    [[ -n "$hunk" ]] && ranges+=(--lines "$hunk")
-  done < <(git diff HEAD -U0 -- "$file" | python3 -c '
-import re, sys
-for match in re.finditer(r"^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@", sys.stdin.read(), re.M):
-    start = int(match.group(1))
-    count = int(match.group(2) or "1")
-    if count:
-        print(f"{start}:{start + count - 1}")
-')
-  if [[ ${#ranges[@]} -eq 0 ]]; then
-    continue
-  fi
-  # 没有 yudao/master 时，已入库文件按上游处理，避免误整理 import。
-  upstream=1
-  if git rev-parse --verify --quiet yudao/master >/dev/null 2>&1; then
-    if ! git cat-file -e "yudao/master:$file" >/dev/null 2>&1; then
-      upstream=0
-    fi
-  fi
-  if [[ "$upstream" == "0" ]]; then
-    java -jar "$GJF_JAR" --aosp "${ranges[@]}" --replace "$file"
-  else
-    java -jar "$GJF_JAR" --aosp --skip-sorting-imports --skip-removing-unused-imports "${ranges[@]}" --replace "$file"
-  fi
+profile="$script_dir/references/eclipse-formatter-profile.xml"
+# D3：yudao/master 缺失时没有 B 档，已跟踪文件按 upstream（C）处理
+upstream_ref=0
+if git rev-parse --verify --quiet yudao/master >/dev/null 2>&1; then upstream_ref=1; fi
+status=0
+for entry in "${changed[@]}"; do
+  IFS=$'\t' read -r st old new <<< "$entry"
+  file="${new:-$old}"
+  ranges=""
+  case "$st" in
+    A|C*) mode=new ;;
+    *)
+      if [[ "$upstream_ref" == "1" ]] && git cat-file -e "yudao/master:$old" 2>/dev/null; then
+        mode=upstream
+      else
+        mode=modified
+      fi
+      if [[ "$st" == R* ]]; then
+        ranges=$(git diff HEAD -M -U0 -- "$old" "$new" | python3 "$script_dir/lib/hunks.py")
+      else
+        ranges=$(git diff HEAD -M -U0 -- "$file" | python3 "$script_dir/lib/hunks.py")
+      fi
+      ;;
+  esac
+  args=(--mode "$mode" --profile "$profile")
+  [[ -n "$ranges" ]] && args+=(--ranges "$ranges")
+  java -cp "$driver_dir:$classpath" FormatDriver "${args[@]}" "$file" || status=2
 done
-echo format-ok
+for file in "${untracked[@]}"; do
+  java -cp "$driver_dir:$classpath" FormatDriver --mode new --profile "$profile" "$file" || status=2
+done
+[[ $status -eq 0 ]] && echo format-ok
+exit $status
