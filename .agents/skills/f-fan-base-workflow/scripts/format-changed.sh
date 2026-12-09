@@ -45,8 +45,9 @@ if [[ -n "$here" ]] && git -C "$here" rev-parse --verify --quiet yudao/master >/
   repo=$here
 elif git -C "$backend" rev-parse --verify --quiet yudao/master >/dev/null 2>&1; then
   repo=$(git -C "$backend" rev-parse --show-toplevel)
-elif [[ -n "$here" ]]; then
-  repo=$here
+elif repo=$(git -C "$backend" rev-parse --show-toplevel 2>/dev/null); then
+  # 两级：当前仓有 ref 用当前仓，否则用 backend；两边都没有 ref 时也不退回祖先仓。
+  :
 else
   echo "no git repository for Java changes" >&2
   exit 2
