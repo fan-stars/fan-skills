@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "generatedAt": "2026-12-09T03:27:52Z",
+  "generatedAt": "2026-12-09T03:34:21Z",
   "skills": {
     "agent-browser": {
       "contentHash": "ecc7641aea05f85ca3b11e7759d32aaf52fe05946ab4b63739c7bf78a41237a2",
@@ -71,7 +71,7 @@
       "copyCount": 2
     },
     "f-fan-base-workflow": {
-      "contentHash": "a8d1f9461d3d97f87d6b43afb10b714130b05e3ae9bdaa714b3c6d9dd5bf694a",
+      "contentHash": "eb3da279c0e0fd25db619edbf16f542e8a99ffca0f50850dd17e671799ac39fb",
       "copyCount": 1
     },
     "f-git-origin-doc": {

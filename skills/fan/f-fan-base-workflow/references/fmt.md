@@ -93,7 +93,7 @@ bash ~/.agents/skills/f-fan-base-workflow/scripts/check-changed.sh
 - 超长行折不折、javadoc 标签前空行这两类与 IDEA 无法完全配置对齐，用 golden 固化；其余默认值以 `--dump-defaults` + profile 显式钉死。
 - 不做全仓基线，只随改动收敛。
 - 字段、注解、`package`/`import` 行等不在语句内的改动会跳过，不格式化；C 档打印 `skip: not a statement <文件>`，与纯删除等「无改动行」的 `skip: no changed lines <文件>` 区分。
-- 符号链接：所有 mode 打印 `skip: symlink <文件>` 并跳过，不会把链接替换成普通文件。
+- 符号链接：三个写回 mode（`new`/`modified`/`upstream`）打印 `skip: symlink <文件>` 并跳过，不会把链接替换成普通文件；`check` 只读，不跳过符号链接。
 - 带 BOM 的 Java 文件：`new` 档静默 `no-change`，已跟踪档报 parse，属已知限制（不做代码修复）。
 - module import（如 `import module java.base;`）不是目标：JDT 单独跑（上游档 `--mode upstream`）会原样保留；真正动手的是 impsort——A 档 `removeUnused=true` 整条删除，B 档 `removeUnused=false` 改写成 `import java.base;`（语义已坏但不报错），C 档完全不碰 import。遇到时用上游档（C），或在提交说明里标注。
 - 不管 IDE 侧格式化：脚本是唯一权威。
