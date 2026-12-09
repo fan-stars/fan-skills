@@ -69,8 +69,8 @@ FORMATTER="${FAN_BASE_FORMATTER_DIR:-$HOME/.cache/fan-base/format-driver}"
 javac_version=$(javac -version 2>&1 || true)
 driver_hash=$( { printf '%s\n' "$javac_version"; cat "$script_dir"/lib/format/*.java; } | shasum -a 256 | awk '{print $1}')
 driver_dir="$FORMATTER/$driver_hash"
-if [[ ! -f "$driver_dir/FormatDriver.class" ]]; then
-  # 原子编译：先写临时目录，成功后再替换，避免中断留下半成品 cache。
+if [[ ! -f "$driver_dir/.ok" ]]; then
+  # 原子编译：先写临时目录，成功后再替换并写 .ok 标记，避免半成品被当作已编译。
   tmp_dir="$driver_dir.tmp.$$"
   rm -rf "$tmp_dir"
   mkdir -p "$tmp_dir"
@@ -80,6 +80,7 @@ if [[ ! -f "$driver_dir/FormatDriver.class" ]]; then
   fi
   rm -rf "$driver_dir"
   mv "$tmp_dir" "$driver_dir" || { rm -rf "$tmp_dir"; exit 2; }
+  : >"$driver_dir/.ok" || exit 2
 fi
 formatter_profile="$(cd "$script_dir/.." && pwd)/references/eclipse-formatter-profile.xml"
 # D3：yudao/master 缺失时没有 B 档，已跟踪文件按 upstream（C）处理

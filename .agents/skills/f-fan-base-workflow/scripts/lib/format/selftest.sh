@@ -721,6 +721,8 @@ chmod +x "$work/case24/bin/javac"
 fake_version="javac 9.9.9-fake"
 expected_hash=$( { printf '%s\n' "$fake_version"; cat "$here"/*.java; } | shasum -a 256 | awk '{print $1}')
 mkdir -p "$work/case24/cache/$expected_hash"
+# 半成品：只有 class、没有 .ok，必须重新编译。
+: >"$work/case24/cache/$expected_hash/FormatDriver.class"
 root=$(new_ws case24)
 cp "$here/fixtures/A.java" "$root/ws/repo/src/fixture/A.java"
 if out=$(cd "$root/ws/repo" && PATH="$work/case24/bin:$PATH" MARKER="$work/case24/marker" \
@@ -728,7 +730,8 @@ if out=$(cd "$root/ws/repo" && PATH="$work/case24/bin:$PATH" MARKER="$work/case2
     bash "$skill/scripts/format-changed.sh" 2>&1); then rc=0; else rc=$?; fi
 printf '%s\n' "$out" >"$work/case24.out"
 check_rc "case24 fake javac exit" 0 "$rc" "$work/case24.out"
-if [[ -f "$work/case24/cache/$expected_hash/FormatDriver.class" ]]; then
+if [[ -f "$work/case24/cache/$expected_hash/.ok" ]] \
+    && [[ -f "$work/case24/cache/$expected_hash/FormatDriver.class" ]]; then
   ok "case24 cache key includes javac version"
 else
   cat "$work/case24.out" >&2
@@ -872,5 +875,51 @@ if out=$(cd "$work/case29/c/cur" && run --mode check --tier c --old-dir "$work/c
 printf '%s\n' "$out" >"$work/case29c.out"
 check_rc "case29 C wildcard exit" 1 "$rc" "$work/case29c.out"
 contains "case29 C import-wildcard" "::import-wildcard:" "$work/case29c.out"
+
+# case 30：move 失败时 finally 必须清理 .fmt*.tmp。
+if command -v chflags >/dev/null 2>&1; then
+  mkdir -p "$work/case30"
+  cp "$here/fixtures/A.java" "$work/case30/A.java"
+  chflags uchg "$work/case30/A.java"
+  if out=$(run --mode new --profile "$formatter_profile" "$work/case30/A.java" 2>&1); then rc=0; else rc=$?; fi
+  chflags nouchg "$work/case30/A.java"
+  printf '%s\n' "$out" >"$work/case30.out"
+  check_rc "case30 immutable move exit" 2 "$rc" "$work/case30.out"
+  contains "case30 reason=write" "reason=write" "$work/case30.out"
+  if find "$work/case30" -maxdepth 1 -name '.fmt*.tmp' | grep -q .; then
+    find "$work/case30" -maxdepth 1 -name '.fmt*.tmp' >&2
+    fail "case30 temp file cleaned"
+  else
+    ok "case30 temp file cleaned"
+  fi
+else
+  ok "case30 temp file cleaned (chflags unavailable, skipped)"
+fi
+
+# case 31：workspace 不在 git 仓时明确 exit 2，不无声退出 1。
+mkdir -p "$work/case31/ws/.fan-skills/f-fan-base" "$work/case31/ws/repo"
+printf 'paths:\n  backendRoot: repo\n' >"$work/case31/ws/.fan-skills/f-fan-base/profile.yaml"
+if out=$(cd "$work/case31/ws" && bash "$skill/scripts/check-changed.sh" 2>&1); then rc=0; else rc=$?; fi
+printf '%s\n' "$out" >"$work/case31.out"
+check_rc "case31 no git exit" 2 "$rc" "$work/case31.out"
+contains "case31 no git message" "no git repository for checks" "$work/case31.out"
+if grep -q '^check-ok$' "$work/case31.out"; then
+  fail "case31 no silent check-ok"
+else
+  ok "case31 no silent check-ok"
+fi
+
+# case 32：没有 Java 改动时忽略 FAN_CHECK_OLD_DIR。
+root=$(new_ws case32)
+if out=$(cd "$root/ws/repo" && FAN_CHECK_OLD_DIR="$work/does-not-exist" \
+    bash "$skill/scripts/check-changed.sh" 2>&1); then rc=0; else rc=$?; fi
+printf '%s\n' "$out" >"$work/case32.out"
+check_rc "case32 no-java exit" 0 "$rc" "$work/case32.out"
+contains "case32 no-java check-ok" "check-ok" "$work/case32.out"
+if grep -q 'old-dir missing' "$work/case32.out"; then
+  fail "case32 old-dir ignored without Java changes"
+else
+  ok "case32 old-dir ignored without Java changes"
+fi
 
 echo "ALL PASS"
