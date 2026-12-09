@@ -1,6 +1,6 @@
 ---
 name: f-fan-base-workflow
-description: fan-base 派生项目的分支、提交、格式化与 codegen 核对细则。仅当工作区存在 `.fan-skills/f-fan-base/profile.yaml` 时使用；从 profile 取分支、提交前缀、目录与 SQL 指针，不猜默认值。触发：format、GJF、google-java-format、idea-codestyle、工作区无 scripts/fmt、format-changed、check-changed。
+description: fan-base 派生项目的分支、提交、格式化与 codegen 核对细则。仅当工作区存在 `.fan-skills/f-fan-base/profile.yaml` 时使用；从 profile 取分支、提交前缀、目录与 SQL 指针，不猜默认值。触发：format、Eclipse JDT、impsort、工作区无 scripts/fmt、format-changed、check-changed。
 ---
 
 # fan-base 工作流细则
@@ -72,22 +72,19 @@ Native 规格若要 TDD，测试写在 `<testBranchPattern>` 匹配的分支，�
 
 ## 格式化与 import
 
-精确格式化在 IDE 里做：`⌘⌥⇧L`（Windows/Linux 为 `Ctrl+Alt+Shift+L`）。只格式化本次改动的文本。
-
-- 新开发的 Java 勾选 `Only VCS changed text` 和 `Optimize imports`。import 要排序，并去掉无用 import。
-- 上游文件只勾选 `Only VCS changed text`。不勾 `Optimize imports`。只手工补本次需要的 import，不重排、不删除原有 import。
+本 skill 的脚本是唯一权威；IDE 只用于查看，不写回仓库。
 
 上游文件是子仓上游主线分支上已经存在的同路径文件（分支名见 `references/workflow-details.md`）。本仓新写的文件，包括之后再次修改，都按新开发处理。
 
-IDEA 命令行 `format` 会格式化整文件，不用于写回仓库。无 IDEA 时只用**本 skill** 的 `scripts/format-changed.sh`（google-java-format 1.28.0，AOSP）。工作区根按 D13：从 cwd 向上找最近的含 `.fan-skills/f-fan-base/profile.yaml` 的目录（`scripts/resolve-workspace.sh`）。skill 根按 D6：`scripts/resolve-skill-root.sh`（当前脚本目录优先，再 `FAN_BASE_WORKFLOW_ROOT`，再 DEFAULT_ROOTS）。GJF jar 由 `scripts/ensure-gjf.sh` 缓存/校验（契约见 `references/fmt.md`）。Java git 根取 profile 的 `paths.backendRoot`，禁止字面写死某个后端目录名。
+格式化用 **本 skill** 的 `scripts/format-changed.sh`：Eclipse JDT 3.41.0 做格式，impsort 1.13.0 整理 import。工作区根按 D13：从 cwd 向上找最近的含 `.fan-skills/f-fan-base/profile.yaml` 的目录（`scripts/resolve-workspace.sh`）。skill 根按 D6：`scripts/resolve-skill-root.sh`（当前脚本目录优先，再 `FAN_BASE_WORKFLOW_ROOT`，再 DEFAULT_ROOTS）。JDT jar 由 `scripts/lib/ensure-eclipse.sh`、impsort 依赖由 `scripts/lib/ensure-impsort.sh` 缓存/校验，profile 在 `references/eclipse-formatter-profile.xml`（契约见 `references/fmt.md`）。Java git 根取 profile 的 `paths.backendRoot`，禁止字面写死某个后端目录名。
 
-- 本次新增的文件全量格式化。
-- 已经入库的新开发文件只格式化改动行，同时整理 import。
-- 上游文件加 `--lines`、`--skip-sorting-imports`、`--skip-removing-unused-imports`。本地没有上游主线时，已入库文件按上游处理。
+- 本次新增的文件全量格式化，import 排序并删除无用 import。
+- 已经入库的新开发文件只格式化改动行所在的语句，import 全段排序、不删。
+- 上游文件只格式化改动行所在的语句，import 保持原序。本地没有上游主线时，已入库文件按上游处理。
 
-只读检查用本 skill 的 `scripts/check-changed.sh`：只检查改动范围里的换行、UTF-8、tab、行尾空格和连续空行；新开发的 Java 检查 import 分组和排序；上游文件只报告新增的通配 import，以及删除或重排了原有 import。它不启动 jar，不改仓库，也不比较 IDEA 与 GJF。
+只读检查用本 skill 的 `scripts/check-changed.sh`：只检查改动范围里的换行、UTF-8、tab、行尾空格和连续空行；新开发的 Java 检查 import 分组和排序；上游文件只报告新增的通配 import，以及删除或重排了原有 import。`check-changed.sh` 会启动 Java 驱动（JDT + impsort）做 import 校验；只读，不改仓库。
 
-**禁止**把仓内 `scripts/fmt/**` 或 `docs/standards/idea-codestyle.xml` 当权威——即使目录仍在、用户催着 format，也只调本 skill 脚本与 `references/idea-codestyle.xml`（路径形状见 `references/fmt.md` 的 `~/…/f-fan-base-workflow/references/`）。`paths.fmtDir` 是退役键，残留则 `scripts/check-profile.py` 失败。
+**禁止**把仓内 `scripts/fmt/**` 或 `docs/standards/eclipse-formatter-profile.xml` 当权威——即使目录仍在、用户催着 format，也只调本 skill 脚本与 `references/eclipse-formatter-profile.xml`（路径形状见 `references/fmt.md` 的 `~/…/f-fan-base-workflow/references/`）。`paths.fmtDir` 是退役键，残留则 `scripts/check-profile.py` 失败。
 
 空行在改动文本内最多连续一行。样式与差异细节见 `references/fmt.md`、`references/workflow-details.md`。
 
@@ -117,7 +114,7 @@ codegen 的已知缺口不在本仓修，记录在对应工作区的 `.fan-skill
 | 文件 | 内容 |
 |---|---|
 | `references/profile.md` | profile 契约与必填键 |
-| `references/fmt.md` | GJF 版本、SHA、缓存、IDEA 样式路径 |
+| `references/fmt.md` | Eclipse 版本、SHA、缓存、profile |
 | `references/doc-links.md` | D12 声明句相对链接正反例 |
-| `references/workflow-details.md` | 合并方向示例、上游分支、样式文件、错误码示例 |
+| `references/workflow-details.md` | 合并方向示例、上游分支、formatter profile、错误码示例 |
 | `references/redlines.md` | 红线指纹 |

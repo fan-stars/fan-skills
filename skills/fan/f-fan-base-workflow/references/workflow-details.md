@@ -47,7 +47,7 @@
 ## 上游文件与样式
 
 - 上游文件是子仓上游主线分支上已经存在的同路径文件。当前示例是 `yudao/master`。
-- 样式文件是本 skill 的 `references/idea-codestyle.xml`（见 `fmt.md` 的 `~/…/f-fan-base-workflow/references/` 形状）。
+- formatter profile 是本 skill 的 `references/eclipse-formatter-profile.xml`（见 `fmt.md` 的 `~/…/f-fan-base-workflow/references/` 形状）。
 - 声明句相对链接见 `doc-links.md`。
 
 ## 错误码核对示例

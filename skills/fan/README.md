@@ -15,7 +15,7 @@ Fan 团队自行编写、非来自公开开源项目的 skills
 | `f-enterprise-source-reverse-engineering` | `skills/fan/f-enterprise-source-reverse-engineering/` | 面向双 PHP 遗留系统的项目强隔离、增量证据索引、可恢复运行与失败关闭质量门禁技能。 | 暂无 | [GitHub](https://github.com/fan-stars/fan-skills/blob/master/.agents/skills/f-enterprise-source-reverse-engineering/SKILL.md) |
 | `f-fan-base-backend` | `skills/fan/f-fan-base-backend/` | fan-base 派生项目共用的 Java 与后端细则，含分层、租户、异常与错误码、注释规则。 | 暂无 | [本仓库](../../.agents/skills/f-fan-base-backend/SKILL.md) |
 | `f-fan-base-vue3` | `skills/fan/f-fan-base-vue3/` | fan-base 派生项目共用的 Vue3 前端细则，含目录契约、接口调用、页面结构与列表布局。 | 暂无 | [本仓库](../../.agents/skills/f-fan-base-vue3/SKILL.md) |
-| `f-fan-base-workflow` | `skills/fan/f-fan-base-workflow/` | fan-base 派生项目的分支、提交、格式化与 codegen 核对细则，含 GJF 兜底脚本与 OpenSpec/superpowers 同用约束。 | 暂无 | [本仓库](../../.agents/skills/f-fan-base-workflow/SKILL.md) |
+| `f-fan-base-workflow` | `skills/fan/f-fan-base-workflow/` | fan-base 派生项目的分支、提交、格式化与 codegen 核对细则，含 Eclipse JDT 与 impsort 脚本及 OpenSpec/superpowers 同用约束。 | 暂无 | [本仓库](../../.agents/skills/f-fan-base-workflow/SKILL.md) |
 | `f-git-origin-doc` | `skills/fan/f-git-origin-doc/` | 读旧机器块与本机盘点合并后覆盖写回工作区 .git-origin/README.md。 | 暂无 | [GitHub](https://github.com/fan-stars/fan-skills/blob/master/.agents/skills/f-git-origin-doc/SKILL.md) |
 | `f-git-origin-pull` | `skills/fan/f-git-origin-pull/` | 按 .git-origin 机器块 clone 或 fetch 独立仓，不合并不切换分支。 | 暂无 | [GitHub](https://github.com/fan-stars/fan-skills/blob/master/.agents/skills/f-git-origin-pull/SKILL.md) |
 | `f-java-springboot` | `skills/fan/f-java-springboot/` | Fan 后端 Spring Boot 硬性约定：MyBatis-Plus、Lombok 日志与仓库外本地配置。 | 暂无 | [GitHub](https://github.com/fan-stars/fan-skills/blob/master/.agents/skills/f-java-springboot/SKILL.md) |
@@ -177,7 +177,7 @@ Ant Design 6 项目出现间距混乱、迁移或 PR 审计时使用。也可在
 
 #### 核心能力
 
-覆盖分支拓扑与合并方向、提交前缀、按 VCS 改动范围的格式化与 import、无 IDEA 时 google-java-format 兜底（format-changed/check-changed/ensure-gjf）、codegen 生成后 8 项核对、SQL 号段指针，以及 OpenSpec 与 superpowers 的六条绑定与声明句链接规则。
+覆盖分支拓扑与合并方向、提交前缀、按 VCS 改动范围的格式化与 import 排序、用 Eclipse JDT 3.41.0 + impsort 1.13.0 做写回与只读检查（format-changed/check-changed，jar 逐行校验 SHA）、codegen 生成后 8 项核对、SQL 号段指针，以及 OpenSpec 与 superpowers 的六条绑定与声明句链接规则。
 
 #### 适用场景
 
@@ -185,7 +185,7 @@ Ant Design 6 项目出现间距混乱、迁移或 PR 审计时使用。也可在
 
 #### 主要覆盖内容
 
-承接原 workflow 的提交、格式化与 codegen 核对口径；GJF 契约与 IDEA 样式路径在 references/fmt.md，细节示例在 workflow-details.md，声明句链接在 doc-links.md，红线指纹在 redlines.md。
+承接原 workflow 的提交、格式化与 codegen 核对口径；JDT 版本、SHA 清单与 formatter profile 契约在 references/fmt.md，细节示例在 workflow-details.md，声明句链接在 doc-links.md，红线指纹在 redlines.md。
 
 #### 注意事项
 

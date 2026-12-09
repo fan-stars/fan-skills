@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# 只读检查。祖先仓检查文档；Java 子仓存在时同时检查 paths.backendRoot。不启动 jar，不格式化。
+# 只读检查。祖先仓检查文档；Java 子仓存在时同时检查 paths.backendRoot。
+# Java 的 import 校验起一次 FormatDriver（JDT + impsort）；其余检查在 shell/Python 里做。
 # 工作区：resolve-workspace（D13）；backendRoot 来自 profile，禁止字面仓名 / script_dir/../..。
-set -euo pipefail
 
 script_dir=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 workspace=$("$script_dir/resolve-workspace.sh")
@@ -43,11 +43,37 @@ if git -C "$child" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
     repos+=("$child_top")
   fi
 fi
+
 status=0
 for repo in "${repos[@]}"; do
+  # 有 Java 改动时才准备驱动；无改动不触碰缓存、不下载（设计 §4.8）
+  if [[ -n "$(git -C "$repo" diff HEAD -M --name-status --diff-filter=ACMR -- '*.java')" ]] \
+      || [[ -n "$(git -C "$repo" ls-files --others --exclude-standard -- '*.java')" ]]; then
+    classpath=$("$script_dir/lib/ensure-eclipse.sh"):$("$script_dir/lib/ensure-impsort.sh")
+    export FAN_CHECK_CLASSPATH="$classpath"
+    export FAN_FORMATTER_DIR="${FAN_BASE_FORMATTER_DIR:-$HOME/.cache/fan-base/format-driver}/$(cat "$script_dir"/lib/format/*.java | shasum -a 256 | awk '{print $1}')"
+    export FAN_FORMATTER_PROFILE="$(cd "$script_dir/.." && pwd)/references/eclipse-formatter-profile.xml"
+    if [[ ! -f "$FAN_FORMATTER_DIR/FormatDriver.class" ]]; then
+      mkdir -p "$FAN_FORMATTER_DIR"
+      javac -cp "$classpath" -d "$FAN_FORMATTER_DIR" "$script_dir"/lib/format/*.java || exit 2
+    fi
+  else
+    unset FAN_CHECK_CLASSPATH FAN_FORMATTER_DIR FAN_FORMATTER_PROFILE
+  fi
+
+  # C/B 档的 HEAD 版本镜像：路径用相对仓库根的真实层级（设计 §4.7）
+  old_dir=$(mktemp -d)
+  while IFS=$'\t' read -r st old new; do
+    src_path="$old"; dst="${new:-$old}"
+    [[ -z "$dst" ]] && continue
+    mkdir -p "$old_dir/$(dirname "$dst")"
+    git -C "$repo" show "HEAD:$src_path" > "$old_dir/$dst" 2>/dev/null || rm -f "$old_dir/$dst"
+  done < <(git -C "$repo" diff HEAD -M --name-status --diff-filter=MR)
+  export FAN_CHECK_OLD_DIR="$old_dir"
+
 if ! (cd "$repo" && python3 - <<'PY'
 from __future__ import annotations
-import re, subprocess, sys
+import os, re, subprocess, sys
 from pathlib import Path
 
 root = Path(".").resolve()
@@ -74,10 +100,13 @@ def is_upstream_file(path: str) -> bool:
         return False
 
 status = {}
-for line in git("diff", "HEAD", "--name-status", "--diff-filter=ACMR").splitlines():
+renames = {}
+for line in git("diff", "HEAD", "-M", "--name-status", "--diff-filter=ACMR").splitlines():
     if not line.strip():
         continue
     parts = line.split("\t")
+    if parts[0].startswith("R") and len(parts) >= 3:
+        renames[parts[2]] = parts[1]
     status[parts[-1]] = parts[0][0]
 for line in git("ls-files", "--others", "--exclude-standard").splitlines():
     if line.strip():
@@ -88,7 +117,8 @@ text_suffixes = {".java", ".md", ".xml", ".yml", ".yaml", ".ts", ".vue", ".json"
 def changed_lines(path: str) -> set[int] | None:
     if status[path] in {"A", "?"}:
         return None
-    diff = git("diff", "HEAD", "-U0", "--", path)
+    old = renames.get(path)
+    diff = git("diff", "HEAD", "-M", "-U0", "--", old, path) if old else git("diff", "HEAD", "-U0", "--", path)
     lines: set[int] = set()
     for match in re.finditer(r"^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@", diff, re.M):
         start = int(match.group(1))
@@ -98,27 +128,25 @@ def changed_lines(path: str) -> set[int] | None:
         lines.update(range(start, start + count))
     return lines
 
-def import_lines(text: str) -> list[str]:
-    return [line.strip() for line in text.splitlines() if line.strip().startswith("import ")]
+def range_arg(lines):
+    return ",".join(f"{n}:{n}" for n in sorted(lines)) if lines else None
 
-def wildcard(item: str) -> bool:
-    return item.endswith(".*;")
-
-def new_file_imports_ok(items: list[str]) -> str | None:
-    if any(wildcard(item) for item in items):
-        return "wildcard import"
-    normal = [item for item in items if not item.startswith("import static ")]
-    static = [item for item in items if item.startswith("import static ")]
-    if items != normal + static or normal != sorted(normal) or static != sorted(static):
-        return "imports are not grouped and sorted"
-    return None
-
-def old_imports_kept(old: list[str], new: list[str]) -> bool:
-    index = 0
-    for item in new:
-        if index < len(old) and old[index] == item:
-            index += 1
-    return index == len(old)
+def import_violations(path, kind, touched):
+    tier = "a" if kind in {"A", "?"} else ("c" if is_upstream_file(path) else "b")
+    cp = os.environ["FAN_CHECK_CLASSPATH"]
+    driver = os.environ["FAN_FORMATTER_DIR"]
+    cmd = ["java", "-cp", f"{driver}:{cp}", "FormatDriver", "--mode", "check",
+           "--tier", tier, "--profile", os.environ["FAN_FORMATTER_PROFILE"]]
+    ranges = range_arg(touched)
+    if ranges:
+        cmd += ["--ranges", ranges]
+    if tier in {"b", "c"}:
+        cmd += ["--old-dir", os.environ["FAN_CHECK_OLD_DIR"]]
+    cmd.append(path)
+    proc = subprocess.run(cmd, capture_output=True, text=True)
+    if proc.returncode == 2:
+        return [f"{path}::import-check: driver failed"]
+    return [line for line in proc.stdout.splitlines() if line.strip()]
 
 problems = []
 for path, kind in sorted(status.items()):
@@ -133,7 +161,7 @@ for path, kind in sorted(status.items()):
     try:
         text = raw.decode("utf-8")
     except UnicodeDecodeError:
-        problems.append(f"{path}: not utf-8")
+        problems.append(f"{path}::utf8: not utf-8")
         continue
     rows = text.splitlines()
     touched = changed_lines(path)
@@ -143,40 +171,26 @@ for path, kind in sorted(status.items()):
             continue
         row = rows[number - 1]
         if b"\r" in raw.splitlines(keepends=True)[number - 1]:
-            problems.append(f"{path}:{number}: CR")
+            problems.append(f"{path}:{number}:crlf: CR line ending")
         if "\t" in row:
-            problems.append(f"{path}:{number}: tab")
+            problems.append(f"{path}:{number}:tab: tab character")
         if row.endswith(" ") or row.endswith("\t"):
-            problems.append(f"{path}:{number}: trailing whitespace")
+            problems.append(f"{path}:{number}:trailing-space: trailing whitespace")
         if row.strip() == "" and number < len(rows) and rows[number].strip() == "":
-            problems.append(f"{path}:{number}: consecutive blank lines")
-    if file.suffix != ".java":
-        continue
-    current = import_lines(text)
-    if kind in {"A", "?"} or not is_upstream_file(path):
-        reason = new_file_imports_ok(current)
-        if reason:
-            problems.append(f"{path}: {reason}")
-        continue
-    try:
-        old_text = git("show", f"HEAD:{path}")
-    except subprocess.CalledProcessError:
-        problems.append(f"{path}: cannot read HEAD version")
-        continue
-    old = import_lines(old_text)
-    if not old_imports_kept(old, current):
-        problems.append(f"{path}: existing imports reordered or removed")
-    added = [item for item in current if item not in old]
-    if any(wildcard(item) for item in added):
-        problems.append(f"{path}: new wildcard import")
+            problems.append(f"{path}:{number}:blank-lines: consecutive blank lines")
+    if kind in {"A", "?"} and not text.endswith("\n"):
+        problems.append(f"{path}::eof-newline: missing final newline")
+    if file.suffix == ".java":
+        problems.extend(import_violations(path, kind, touched))
 
 if problems:
     print("\n".join(problems))
     sys.exit(1)
 PY
-); then
-  status=1
-fi
+  ); then
+    status=1
+  fi
+  rm -rf "$old_dir"
 done
 if [[ "$status" -ne 0 ]]; then
   exit "$status"
