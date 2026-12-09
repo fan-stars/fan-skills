@@ -244,8 +244,10 @@ public final class FormatDriver {
             if ("c".equals(tier) && old != null && Files.exists(old)) {
                 List<String> before = imports(Files.readString(old, StandardCharsets.UTF_8));
                 List<String> after = imports(src);
-                if (!isSubsequence(before, after))
-                    problems.add(new Problem("import-removed", "", "existing import removed or reordered"));
+                if (hasRemovedImport(before, after))
+                    problems.add(new Problem("import-removed", "", "existing import removed"));
+                else if (!isSubsequence(before, after))
+                    problems.add(new Problem("import-reordered", "", "existing imports reordered"));
                 if (!newWildcards(old, src).isEmpty())
                     problems.add(new Problem("import-wildcard", "", "new wildcard import"));
             }
@@ -284,6 +286,18 @@ public final class FormatDriver {
             if (line.startsWith("import ")) out.add(line.trim());
         }
         return out;
+    }
+
+    /** 旧 import 是否有一条在新文件里找不到对应项（多重集比较，重复 import 也计入）。 */
+    private static boolean hasRemovedImport(List<String> before, List<String> after) {
+        Map<String, Integer> remaining = new HashMap<>();
+        for (String item : after) remaining.merge(item, 1, Integer::sum);
+        for (String item : before) {
+            Integer count = remaining.get(item);
+            if (count == null || count == 0) return true;
+            remaining.put(item, count - 1);
+        }
+        return false;
     }
 
     private static boolean isSubsequence(List<String> before, List<String> after) {

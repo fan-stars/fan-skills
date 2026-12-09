@@ -309,6 +309,51 @@ else
   ok "case3 new mode differs from range golden"
 fi
 
+# case 3b：C 档只交换已有 import 顺序 -> import-reordered。
+mkdir -p "$work/case3b/old/fixture" "$work/case3b/cur/fixture"
+cp "$here/fixtures/C.reordered.base.java" "$work/case3b/old/fixture/CReordered.java"
+cp "$here/fixtures/C.reordered.java" "$work/case3b/cur/fixture/CReordered.java"
+if out=$(cd "$work/case3b/cur" && run --mode check --tier c --old-dir "$work/case3b/old" \
+    --profile "$formatter_profile" fixture/CReordered.java 2>&1); then rc=0; else rc=$?; fi
+printf '%s\n' "$out" >"$work/case3b.out"
+check_rc "case3b import-reordered exit" 1 "$rc" "$work/case3b.out"
+contains "case3b import-reordered rule" "::import-reordered:" "$work/case3b.out"
+if grep -q '::import-removed:' "$work/case3b.out"; then
+  fail "case3b reordered is not removed"
+else
+  ok "case3b reordered is not removed"
+fi
+
+# case 3c：C 档删除一个已有 import -> import-removed。
+mkdir -p "$work/case3c/old/fixture" "$work/case3c/cur/fixture"
+cp "$here/fixtures/C.removed.base.java" "$work/case3c/old/fixture/CRemoved.java"
+cp "$here/fixtures/C.removed.java" "$work/case3c/cur/fixture/CRemoved.java"
+if out=$(cd "$work/case3c/cur" && run --mode check --tier c --old-dir "$work/case3c/old" \
+    --profile "$formatter_profile" fixture/CRemoved.java 2>&1); then rc=0; else rc=$?; fi
+printf '%s\n' "$out" >"$work/case3c.out"
+check_rc "case3c import-removed exit" 1 "$rc" "$work/case3c.out"
+contains "case3c import-removed rule" "::import-removed:" "$work/case3c.out"
+if grep -q '::import-reordered:' "$work/case3c.out"; then
+  fail "case3c removed is not reordered"
+else
+  ok "case3c removed is not reordered"
+fi
+
+# case 3d：C 档只新增 import -> 不报。
+mkdir -p "$work/case3d/old/fixture" "$work/case3d/cur/fixture"
+cp "$here/fixtures/C.added.base.java" "$work/case3d/old/fixture/CAdded.java"
+cp "$here/fixtures/C.added.java" "$work/case3d/cur/fixture/CAdded.java"
+if out=$(cd "$work/case3d/cur" && run --mode check --tier c --old-dir "$work/case3d/old" \
+    --profile "$formatter_profile" fixture/CAdded.java 2>&1); then rc=0; else rc=$?; fi
+printf '%s\n' "$out" >"$work/case3d.out"
+check_rc "case3d import-added exit" 0 "$rc" "$work/case3d.out"
+if [[ -z "$out" ]]; then
+  ok "case3d import-added no report"
+else
+  cat "$work/case3d.out" >&2
+  fail "case3d import-added no report"
+fi
+
 # case 6：纯删除 hunk（+c,0）跳过，退出 0。
 root=$(new_ws case6)
 seed "$root" "src/fixture/Deletion.java" "deletion.base.java"

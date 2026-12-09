@@ -23,3 +23,13 @@
   （`System.out.println( total );`、`return  total ;`）。范围模式必须原样保留它，
   而 `--mode new` 全量格式化会改成 canonical 形式；`selftest.sh` 用这一点证明
   「只格式化改动语句 / 不整文件重排」的断言确实可失败。
+
+## check C 档与无 ref 回归
+
+- `C.reordered.base.java` / `C.reordered.java`：只交换两个已有 import 的顺序，断言
+  `--mode check --tier c` 报 `import-reordered`。
+- `C.removed.base.java` / `C.removed.java`：删掉一个已有 import，断言报 `import-removed`。
+- `C.added.base.java` / `C.added.java`：只新增 import，断言不报（退出 0）。
+- `D.base.java` / `D.java` / `golden/D.java`：临时仓**没有** `yudao/master` 时，
+  已跟踪文件必须按 upstream 处理；import 段逐字节不变，随后 `check-changed.sh` 应为
+  `check-ok`。B 档用例则用「ref 存在但不含该路径」的空 tree commit 构造。
