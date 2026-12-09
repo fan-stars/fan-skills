@@ -1,34 +1,85 @@
-# google-java-format 契约
+# Eclipse JDT 格式化契约
 
-无 IDEA 时，用固定版本的 google-java-format 做兜底。它和 IDEA 的输出不一致，不能当成逐字节相同。精确格式化仍在 IDE 里手动完成。
+Java 格式化只走本 skill 的脚本：`scripts/format-changed.sh` 写回，`scripts/check-changed.sh` 只读检查。引擎是 Eclipse JDT + impsort，IDE 只用于查看，规则以本 skill 的 profile 为准。
 
-## 钉死版本与校验
+## 引擎与版本
 
-| 项 | 值 |
+| 组件 | 坐标 | 版本 |
+|---|---|---|
+| Eclipse JDT 核心 | `org.eclipse.jdt:org.eclipse.jdt.core` | `3.41.0` |
+| impsort | `net.revelc.code:impsort-maven-plugin` | `1.13.0` |
+| Java 解析器 | `com.github.javaparser:javaparser-core` | `3.28.1` |
+
+- 格式化通过 `ToolFactory.createCodeFormatter(options, ToolFactory.M_FORMAT_EXISTING)` 调 JDT，输出按 `\n` 换行。
+- impsort 用 `LanguageLevel.JAVA_25` 解析 import。
+- jar 清单在 `references/jdt-jars.sha256`（11 行）、`references/impsort-jars.sha256`（2 行），四列以 TAB 分隔：`GAV<TAB>文件名<TAB>SHA256<TAB>URL`。
+- jar **不进**内容库。`scripts/lib/ensure-eclipse.sh`、`scripts/lib/ensure-impsort.sh` 逐行下载并强制 SHA，stdout 输出冒号分隔的绝对路径。
+
+## 缓存、SHA 与离线
+
+| 项 | 默认位置 |
 |---|---|
-| 版本 | `1.28.0` |
-| Maven 坐标 | `com.google.googlejavaformat:google-java-format:1.28.0` |
-| 构件名 | `google-java-format-1.28.0-all-deps.jar` |
-| SHA-256 | `32342e7c1b4600f80df3471da46aee8012d3e1445d5ea1be1fb71289b07cc735` |
-| 默认缓存 | `~/.cache/fan-base/gjf/google-java-format-1.28.0-all-deps.jar` |
-| 下载 URL | `https://repo1.maven.org/maven2/com/google/googlejavaformat/google-java-format/1.28.0/google-java-format-1.28.0-all-deps.jar` |
+| JDT jar 缓存 | `~/.cache/fan-base/eclipse-jdt/3.41.0/` |
+| impsort jar 缓存 | `~/.cache/fan-base/impsort/1.13.0/` |
+| 驱动编译缓存 | `~/.cache/fan-base/format-driver/<源码 SHA256>/` |
 
-jar **不进**内容库。`ensure-gjf.sh`：已有文件则 SHA；不符即停；缺失则按上表 URL 下载到缓存再 SHA。允许预置同路径，或环境变量 `GJF_JAR` 指向本机 jar——**仍强制 SHA**，不符 exit 2。
+- `FAN_BASE_CACHE_ROOT` 覆盖缓存根（上面两处 jar 缓存跟着换根）。
+- `FAN_BASE_FORMATTER_DIR` 覆盖驱动编译缓存的基目录；目录名仍是 `lib/format/*.java` 串联后的 SHA256，源码一改就重新编译。
+- `FAN_BASE_OFFLINE=1` 时不下载；缺缓存退出 2，并打印缺失的 jar 与缓存根（`offline: missing <文件名> in <缓存根>`）。SHA 不符同样退出 2，打印期望值与实际值及 URL。
 
-## IDEA 样式路径
+## profile
 
-唯一源是本 skill 的 `references/idea-codestyle.xml`。说明形状（可并列常见全局根）：
+- 唯一规则来源：`references/eclipse-formatter-profile.xml`，Eclipse 原生 profile XML，399 个 `setting`，值全部显式写入，不依赖引擎默认值。
+- 必填键：`lineSplit`、`tabulation.char`、`tabulation.size`、`indentation.size`、`alignment_for_parameters_in_method_declaration`；缺任一键即失败。
+- `FormatDriver --dump-defaults` 导出 3.41.0 的默认值，用于校正 profile。
+- 3.41.0 没有 `binary_operator` 聚合键，二元运算符空格用 additive / assignment / bitwise / logical / multiplicative 五组 `insert_space_before_*_operator`、`insert_space_after_*_operator` 分别钉死。
 
-- `~/.agents/skills/f-fan-base-workflow/references/idea-codestyle.xml`
-- `~/.cursor/skills/f-fan-base-workflow/references/idea-codestyle.xml`
-- `~/.codex/skills/f-fan-base-workflow/references/idea-codestyle.xml`
+## 三档语义
 
-禁止把 `/` 开头的本机绝对路径写入仓库文档。
+档由 git 状态与 `yudao/master` 决定，驱动 mode 与之对应：
 
-## 与 IDEA 的已知差异
+| 档 | 条件 | 处理 | 驱动 mode |
+|---|---|---|---|
+| A 新增 | 未跟踪，或 `git diff HEAD -M --name-status --diff-filter=ACMR` 里状态为 A / C（copy） | JDT 全量 + impsort 全段（`removeUnused=true`） | `new` |
+| B 已入库、本仓新写 | 已跟踪，`yudao/master` 无同路径（rename 用旧路径判定） | JDT 区间 + impsort 全段（`removeUnused=false`） | `modified` |
+| C 上游 | 已跟踪，且 `yudao/master` 有同路径**或该 ref 缺失** | JDT 区间；import 保持原序 | `upstream` |
 
-链式调用逐个换行、record 空体、text block 缩进、数组初始化花括号前的空格、try-with-resources 的换行。GJF 没有列宽或这些换行策略的参数。
+- `yudao/master` 缺失时没有 B 档：已跟踪文件按 C，未跟踪文件按 A。rename 用旧路径判档与取 `HEAD` 版本。
+- 区间由 `git diff HEAD -M -U0` 得到，`scripts/lib/hunks.py` 输出 `a:b,c:d`；JDT AST 把区间扩到改动行所在的**语句**（`AstRanges`，排除 `Block`、方法、初始化块），合并后单段超过 4000 字符的整段跳过。
+- 格式化后只保留完全落在区间内的子编辑（`EditFilter`），区间外的文本不动。
+- 格式化了但没有改动输出 `<文件>\t<mode>\tno-change`；C 档没有改动行输出 `skip: no changed lines`。成功收尾打印 `format-ok`。
 
-## 平台
+## import 规则
 
-只提供 macOS/Linux 的 `.sh`。Windows 的 `.ps1` / `.cmd` 不在本 skill 交付。
+- 三组，组间各一个空行：`others` / 空行 / `java`（含 `javax`）/ 空行 / `static`。
+- A 档 `removeUnused=true`，同时保留 `import java.util.*;` 这类通配 import 与被 `{@link}` 引用的 import；B/C 档 `removeUnused=false`，不删任何 import。
+- 不展开、不合并已存在的通配 import。
+
+## 退出码与消息
+
+| 脚本 | 退出码 |
+|---|---|
+| `scripts/format-changed.sh` | 0 完成（含 `no-change`、没有待处理文件）；2 格式化失败（解析、写回）或环境失败（`paths.backendRoot` 缺失、无 git 仓、profile 缺失、jar 缺失且禁网、驱动编译失败） |
+| `scripts/check-changed.sh` | 0 通过；1 有违规；2 环境错误（`paths.backendRoot` 缺失、驱动编译失败） |
+
+`check` 的消息格式为 `file:line:rule: message`，文件级问题省略行号写成 `file::rule`。rule 集合：`eof-newline`、`blank-lines`、`crlf`、`tab`、`trailing-space`、`utf8`、`import-sort`、`import-duplicate`、`import-wildcard`、`import-removed`、`import-reordered`。
+
+## golden 与一致性
+
+- golden 在 `scripts/lib/format/fixtures/golden/`，由 IDEA `2025.2.2`（`IU-252.26199.169`，Ultimate）默认 scheme 生成。IDEA 安装目录下的 `Contents/MacOS/idea` 执行：
+
+  ```bash
+  timeout 180 env JAVA_TOOL_OPTIONS='-Didea.config.path=/tmp/idea-cli/config -Didea.system.path=/tmp/idea-cli/system -Didea.log.path=/tmp/idea-cli/log' \
+    "$IDEA_HOME/Contents/MacOS/idea" format -allowDefaults -r /tmp/idea-inputs
+  ```
+
+  `-allowDefaults` 表示 IDEA 工厂默认（Default）scheme，不是仓内旧的 `idea-codestyle.xml`。golden 生成后按驱动契约补 impsort：A 档 `removeUnused=true`，B 档 `removeUnused=false`，C 档不跑。
+- 自测：`bash scripts/lib/format/selftest.sh`，66 条断言全部 `PASS`，退出 0。首次运行需要网络下载 jar 或预置缓存。
+
+## 已知局限
+
+- 超长行折不折、javadoc 标签前空行这两类与 IDEA 无法完全配置对齐，用 golden 固化；其余默认值以 `--dump-defaults` + profile 显式钉死。
+- 不展开、不合并已存在的通配 import。
+- 不做全仓基线，只随改动收敛。
+- JDT 3.41.0 全量格式化会删掉 `import module java.base;` 这类 module import。当前非目标：遇到时用上游档（C）避开，或在提交说明里标注。
+- 不管 IDE 侧格式化：脚本是唯一权威。
