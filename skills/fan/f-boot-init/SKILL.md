@@ -52,16 +52,18 @@ mvn -pl fan-server -am package -DskipTests
 
 ## 骨架
 
+合成 `AGENTS.md` 时只用这一条顺序：文件头、工作区、技术栈快照、模块依赖、分支、规范地图、包结构地图、阅读路由、协作关系、使用方式、红线、模板来源、数据库安全边界、运行与编码期配置、完成标准、修订记录。`f-boot-agents` `init` 给出的 `moduleChain` 写入「模块依赖」节。
+
 | 文件 | 缺失 | 已存在 |
 |---|---|---|
-| `AGENTS.md` | 按 reference.md 写完整文件，版本 v1.0.0 | 不改红线。只补缺失的「模板来源」「数据库安全边界」「运行与编码期配置」 |
-| `.fan-skills/f-fan-base/profile.yaml` | 按 reference.md 的 profile 示例写 | 整份不动。缺键就停并列出键名 |
-| `openspec/config.yaml` | 按 reference.md 写 | 整份不动 |
+| `AGENTS.md` | 按上表顺序合成完整文件，版本 v1.0.0 | 不改红线。只补缺失的「模板来源」「数据库安全边界」「运行与编码期配置」 |
+| `.fan-skills/f-boot/profile.yaml` | 按 reference.md 的 profile 示例写 | 整份不动。缺键就停并列出键名 |
+| `openspec/config.yaml` | 调用 `f-boot-agents` mode `openspec` | 整份不动 |
 | `local.md` | 不创建 | 不动 |
 
-不写 `localRules`。同目录缺了才写 `README.md`（这个目录只放本工作区事实）和 `gaps.md`。`gaps.md` 只记四条：`master-test` 可能还没建；生产开关不进 profile；错误码活号的所有者是 `fan-framework` 里的 `ServiceErrorCodeRange`；没有对照前端，`reference/none` 不创建。不把 `redlines.md` 放进 `.fan-skills/f-fan-base/`。`check-profile.py` 不带 `--redlines`，退出码 0 只表示 profile 通过。红线再按 reference.md 人工对照。
+不写 `localRules`。同目录缺了才写 `README.md`（这个目录只放本工作区事实）和 `gaps.md`。`gaps.md` 只记四条：`master-test` 可能还没建；生产开关不进 profile；错误码活号的所有者是 `fan-framework` 里的 `ServiceErrorCodeRange`；没有对照前端，`reference/none` 不创建。不把 `redlines.md` 放进 `.fan-skills/f-boot/`。`check-profile.py` 用 `f-boot-workflow/scripts/check-profile.py`，参数是 `.fan-skills/f-boot/profile.yaml`，不带 `--redlines`，退出码 0 只表示 profile 通过。
 
-AGENTS 的红线用 reference.md「红线整句」全文。红线后三节用 reference.md「红线后三节」整段，只替换 `DATABASE_NAME`。`openspec/config.yaml` 缺失时用 reference.md「OpenSpec」骨架，不从执行时所在工作区现抄。
+红线、通用章节、完成标准：调用 `f-boot-agents` mode `init`（方言由调用方传入；categories 为 workspace,backend,admin-vue3）。红线后三节用 reference.md「红线后三节」整段，只替换 `DATABASE_NAME`。`openspec/config.yaml` 缺失时调用 `f-boot-agents` mode `openspec`；已存在则整份不动。
 
 ## 验证
 

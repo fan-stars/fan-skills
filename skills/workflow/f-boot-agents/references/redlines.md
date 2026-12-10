@@ -1,0 +1,32 @@
+## 红线
+
+- `RED-MOD-01` 新 module 只依赖 starter 与 common，不依赖另一个业务 module。
+- `RED-MOD-02` 新模块在根 pom 增加 module 行，在 `{server}` 增加不带 version 的依赖，在 `{dependencies}` 的 `dependencyManagement` 登记 `${revision}`。模块 pom 写父级、`jar`、要用的 starter，starter 不写 version，不依赖另一个业务模块。锁、Excel 等按需加 BOM 里已有的坐标，不写 version。不整份复制 infra。
+- `RED-MOD-03` 新模块在本模块增加 `*WebConfiguration`，调用 `buildGroupedOpenApi`。第三方坐标登记到 `{dependencies}`。模块构件的登记见 RED-MOD-02。新模块不改 `application.yaml`、`application-dev.yaml`、`application-local.yaml`。
+- `RED-DEP-01` framework 子图无环；`{common}` 不依赖内部模块；starter 不依赖聚合 pom。
+- `RED-DEP-02` `system → infra` 只作为存量例外，新代码不得模仿这条依赖。
+- `RED-FW-01` 未经用户明确同意，不改 `{frameworkGlob}`。默认例外是新增 `*CommonApi` 及其 DTO、web-rest 的 `RestParamUtils`，以及在 `ServiceErrorCodeRange` 只追加下一模块的第二段登记注释。
+- `RED-REST-01` 出站 HTTP 使用 Spring HTTP Interface，包路径见 `f-boot-backend` 的 Web-REST 节。
+- `RED-REST-02` 超过两个参数必须建 ReqVO。入站响应使用具名 `XxxRespVO`，放在 `CommonResult` 内。
+- `RED-REST-03` Controller、Mapper、Api 不写业务逻辑。
+- `RED-TENANT-01` 表有 `tenant_id` 则 DO 继承 `TenantBaseDO`，没有则继承 `BaseDO`。
+- `RED-TENANT-02` 代码按租户开启编写。部署配置里的关闭只是部署态。
+- `RED-TENANT-03` `tenantId` 只来自租户上下文，不从请求参数取。
+- `RED-TENANT-04` 忽略租户只用 `@TenantIgnore`、`TenantUtils.executeIgnore`、`@TenantJob`，并写明原因。
+- `RED-DB-01` 业务库只用 MySQL。有逻辑删除的表不建唯一索引。
+- `RED-DB-02` DDL、号段、自增以 profile 的 `paths.sqlReadme` 为准，不在规范里复制第二份。
+- `RED-DB-03` 新表名按段数切：一段时模块与业务同名、类名为该段 Pascal；二段时模块为第一段、业务与类名为第二段；三段及以上仍是一段模块、一段或两段业务、再加至少一段实体。存量表不改名。建表后允许人工覆盖 `moduleName` / `businessName` / `className`，由人指定、工具不猜；覆盖不算违规。拆分与正例见 profile 的 `paths.sqlReadme`。
+- `RED-EXC-01` Service 失败抛 `ServiceException(ErrorCode)`；服务器失败抛 `ServerException(ErrorCode)`。不抛裸 `RuntimeException`。
+- `RED-RET-01` 接口返回 `CommonResult<T>`；分页返回 `CommonResult<PageResult<T>>`。
+- `RED-ERR-01` 新业务错误码的第二段取 `ServiceErrorCodeRange` 已登记区间的下一号。占用一段时，同一次变更只在该类追加下一区间注释。红线、细则和 `openspec/config.yaml` 不写当前下一号。定义在该模块自己的 `ErrorCodeConstants`。第三段在该模块内按业务划分。菜单、字典和 job 仍用 profile 的 `paths.sqlReadme` 的 `nextModuleBase`。
+- `RED-SEC-01` 管理端权限使用既有 `@PreAuthorize("@ss.hasPermission(...)")`。
+- `RED-SEC-02` 不在业务代码里关闭 XSS、加密、Actuator 或 Druid 防护来绕过问题。是否在生产开启见 `f-boot-backend` 的 `NOTE-SEC-PROD-01`（非强制），不设红线。
+- `RED-LOG-01` 使用 SLF4J。生产代码不用 `System.out.println`。
+- `RED-GIT-01` 格式化只处理本次改动文本。新开发的 import 要格式化。上游文件不重排、不删除原有 import。
+- `RED-GIT-02` 祖先仓提交使用 profile 的 `git.commit.ancestor` 模板；合并提交除外，保留 git 默认信息。未点名不 push。
+- `RED-TEST-01` 开发分支和 profile 的 `git.branches.devLine` 不写测试源码。测试只写匹配 `git.branches.testBranchPattern` 的分支。生成器工具（`*Reactor`、`*ReactorMain`）不是测试用例，可在开发分支修改，但不得新增 `*Test.java`。
+- `RED-CODEGEN-01` 基础 CRUD 类只用 `f-base-codegen-mcp` 生成，生成后按 `f-boot-workflow` 的「生成后 8 项核对」节人工核对。
+- `RED-FE-01` 前端只改 profile 的 `paths.frontendRoot`。未点名不改 profile 的 `paths.referenceRoot`。
+- `RED-FE-02` 页面使用 vue3 现有 Element Plus 与仓内自定义组件。业务页由菜单 `component` 挂载。列表页查询区用 `SearchForm`，页面级操作放表格上方靠右。
+- `RED-READ-01` 见「协作关系」。写 Spec、计划或改代码前先读完本文件红线和对应细则。声明句下列出读过的文件和规则编号，否则视为没有阅读。
+- `RED-SPEC-01` 没有可观察行为变化时不发明 OpenSpec 需求，用 `skip_specs: true`。

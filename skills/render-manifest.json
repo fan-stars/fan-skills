@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "generatedAt": "2026-12-10T07:30:31Z",
+  "generatedAt": "2026-12-10T11:00:49Z",
   "skills": {
     "agent-browser": {
       "contentHash": "ecc7641aea05f85ca3b11e7759d32aaf52fe05946ab4b63739c7bf78a41237a2",
@@ -58,25 +58,29 @@
       "contentHash": "91413e0c3b5b5ba871e43d4805611c396a32b05c80a83e7fb0a7f10dc2a4bdb2",
       "copyCount": 2
     },
-    "f-boot-init": {
-      "contentHash": "4fea082ff8e9b63f24af3b1d5259fff167eb88292a9a6f5eafbdf91fc7aee4b4",
+    "f-boot-agents": {
+      "contentHash": "46e03c21b8adf4d3eb37f40380e5c6f026f297b7cd020d2d46ac421017e95d6a",
       "copyCount": 2
+    },
+    "f-boot-backend": {
+      "contentHash": "175616c16003088eca7050897b732ccae9fe883d4dca6ae6c6c0a209454a3d51",
+      "copyCount": 2
+    },
+    "f-boot-init": {
+      "contentHash": "08fe02fe9e00fd0e712c448653cbe8081c88561cd12d48b3bd3fdad9ba0e4eee",
+      "copyCount": 2
+    },
+    "f-boot-vue3": {
+      "contentHash": "643b36ead69256b19bd01116c1abc4e791bbe66e1a8c907d82385c83808ff1f2",
+      "copyCount": 2
+    },
+    "f-boot-workflow": {
+      "contentHash": "f350dc1635e7628cd955c61849c1d98aab611d9aee092263d3811ef8d162da5a",
+      "copyCount": 1
     },
     "f-enterprise-source-reverse-engineering": {
       "contentHash": "a1a027cd7ff754f01c030508bb849cd5bff3c6a5a94f520b01a800e92d4d6ef3",
       "copyCount": 3
-    },
-    "f-fan-base-backend": {
-      "contentHash": "7582f294dc11fe6c227158527fb87dc59bc19e7d100dbc682789a33610ae33d7",
-      "copyCount": 2
-    },
-    "f-fan-base-vue3": {
-      "contentHash": "36b7bf7ab042742cb9ea153352c06814a96f1a5e0708f3b40f08e89c2d57f332",
-      "copyCount": 2
-    },
-    "f-fan-base-workflow": {
-      "contentHash": "a31d59b4b4ddb833ec92677d1ba4e26e23abe2faa9a5ea17461c0cb574038f0e",
-      "copyCount": 1
     },
     "f-git-origin-doc": {
       "contentHash": "e3b079b349a8d343cdcd830b41d641afa8286eecf0e2453d6cb728fefb66ca09",

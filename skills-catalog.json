@@ -157,10 +157,41 @@
       "skillsShUrl": null,
       "githubUrl": "https://github.com/fan-stars/fan-skills/blob/master/.agents/skills/f-base-project-initializer-cn/SKILL.md"
     },
+    "f-boot-agents": {
+      "categories": [
+        "fan",
+        "workflow"
+      ],
+      "skillsShUrl": null,
+      "githubUrl": null
+    },
+    "f-boot-backend": {
+      "categories": [
+        "fan",
+        "java"
+      ],
+      "skillsShUrl": null,
+      "githubUrl": null
+    },
     "f-boot-init": {
       "categories": [
         "fan",
         "workflow"
+      ],
+      "skillsShUrl": null,
+      "githubUrl": null
+    },
+    "f-boot-vue3": {
+      "categories": [
+        "fan",
+        "web/vue"
+      ],
+      "skillsShUrl": null,
+      "githubUrl": null
+    },
+    "f-boot-workflow": {
+      "categories": [
+        "fan"
       ],
       "skillsShUrl": null,
       "githubUrl": null
@@ -173,29 +204,6 @@
       ],
       "skillsShUrl": null,
       "githubUrl": "https://github.com/fan-stars/fan-skills/blob/master/.agents/skills/f-enterprise-source-reverse-engineering/SKILL.md"
-    },
-    "f-fan-base-backend": {
-      "categories": [
-        "fan",
-        "java"
-      ],
-      "skillsShUrl": null,
-      "githubUrl": null
-    },
-    "f-fan-base-vue3": {
-      "categories": [
-        "fan",
-        "web/vue"
-      ],
-      "skillsShUrl": null,
-      "githubUrl": null
-    },
-    "f-fan-base-workflow": {
-      "categories": [
-        "fan"
-      ],
-      "skillsShUrl": null,
-      "githubUrl": null
     },
     "f-git-origin-doc": {
       "categories": [

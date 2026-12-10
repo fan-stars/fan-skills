@@ -12,11 +12,12 @@ Fan 团队自行编写、非来自公开开源项目的 skills
 | `f-base-codegen-mcp` | `skills/fan/f-base-codegen-mcp/` | 远程 MCP 把库表生成 Fan boot/vue3 基础 CRUD，字典中文名必填，菜单与字典种子按 SQL 规范与号段落盘。 | 暂无 | [GitHub](https://github.com/fan-stars/fan-skills/blob/master/.agents/skills/f-base-codegen-mcp/SKILL.md) |
 | `f-base-project-initializer` | `skills/fan/f-base-project-initializer/` | 从固定 fan-base / fan-base-vben 模板克隆并重命名，生成可运行的 Fan 全栈新项目。 | 暂无 | [GitHub](https://github.com/fan-stars/fan-skills/blob/master/.agents/skills/f-base-project-initializer/SKILL.md) |
 | `f-base-project-initializer-cn` | `skills/fan/f-base-project-initializer-cn/` | 中文指引：从固定 fan-base / fan-base-vben 模板初始化并重命名 Fan 全栈项目。 | 暂无 | [GitHub](https://github.com/fan-stars/fan-skills/blob/master/.agents/skills/f-base-project-initializer-cn/SKILL.md) |
+| `f-boot-agents` | `skills/fan/f-boot-agents/` | 维护 yudao 与 fan 共用的 AGENTS 红线、通用章节和 OpenSpec 骨架渲染。 | 暂无 | [本仓库](../../.agents/skills/f-boot-agents/SKILL.md) |
+| `f-boot-backend` | `skills/fan/f-boot-backend/` | fan-base 派生项目的 Java 后端细则，一律以 f-boot profile 为准不猜默认值。 | 暂无 | [本仓库](../../.agents/skills/f-boot-backend/SKILL.md) |
 | `f-boot-init` | `skills/fan/f-boot-init/` | 从 fan-base 与 fan-base-vue3 固定模板，在空工作区初始化可验证的 Fan 新项目。 | 暂无 | [本仓库](../../.agents/skills/f-boot-init/SKILL.md) |
+| `f-boot-vue3` | `skills/fan/f-boot-vue3/` | fan-base 派生项目的 Vue3 前端细则，目录与版本以 f-boot profile 为准。 | 暂无 | [本仓库](../../.agents/skills/f-boot-vue3/SKILL.md) |
+| `f-boot-workflow` | `skills/fan/f-boot-workflow/` | fan-base 派生项目的分支、提交、格式化与 codegen 核对细则。 | 暂无 | [本仓库](../../.agents/skills/f-boot-workflow/SKILL.md) |
 | `f-enterprise-source-reverse-engineering` | `skills/fan/f-enterprise-source-reverse-engineering/` | 面向双 PHP 遗留系统的项目强隔离、增量证据索引、可恢复运行与失败关闭质量门禁技能。 | 暂无 | [GitHub](https://github.com/fan-stars/fan-skills/blob/master/.agents/skills/f-enterprise-source-reverse-engineering/SKILL.md) |
-| `f-fan-base-backend` | `skills/fan/f-fan-base-backend/` | fan-base 派生项目共用的 Java 与后端细则，含分层、租户、异常与错误码、注释规则。 | 暂无 | [本仓库](../../.agents/skills/f-fan-base-backend/SKILL.md) |
-| `f-fan-base-vue3` | `skills/fan/f-fan-base-vue3/` | fan-base 派生项目共用的 Vue3 前端细则，含目录契约、接口调用、页面结构与列表布局。 | 暂无 | [本仓库](../../.agents/skills/f-fan-base-vue3/SKILL.md) |
-| `f-fan-base-workflow` | `skills/fan/f-fan-base-workflow/` | fan-base 派生项目的分支、提交、格式化与 codegen 核对细则，含 Eclipse JDT 与 impsort 脚本及 OpenSpec/superpowers 同用约束。 | 暂无 | [本仓库](../../.agents/skills/f-fan-base-workflow/SKILL.md) |
 | `f-git-origin-doc` | `skills/fan/f-git-origin-doc/` | 读旧机器块与本机盘点合并后覆盖写回工作区 .git-origin/README.md。 | 暂无 | [GitHub](https://github.com/fan-stars/fan-skills/blob/master/.agents/skills/f-git-origin-doc/SKILL.md) |
 | `f-git-origin-pull` | `skills/fan/f-git-origin-pull/` | 按 .git-origin 机器块 clone 或 fetch 独立仓，不合并不切换分支。 | 暂无 | [GitHub](https://github.com/fan-stars/fan-skills/blob/master/.agents/skills/f-git-origin-pull/SKILL.md) |
 | `f-java-springboot` | `skills/fan/f-java-springboot/` | Fan 后端 Spring Boot 硬性约定：MyBatis-Plus、Lombok 日志与仓库外本地配置。 | 暂无 | [GitHub](https://github.com/fan-stars/fan-skills/blob/master/.agents/skills/f-java-springboot/SKILL.md) |
@@ -112,13 +113,53 @@ Ant Design 6 项目出现间距混乱、迁移或 PR 审计时使用。也可在
 
 与英文版 `f-base-project-initializer` 同源，按用户语言二选一，勿同时执行。非空目标目录不得覆盖；无用户远程时不推送。运行参数只写 `scripts/runtime/<os>/config/`。
 
+### `f-boot-agents`
+
+**路径**：`skills/fan/f-boot-agents/`
+
+#### 核心能力
+
+按 dialect 与 categories 提供 init 渲染、向已有 AGENTS 追加缺失 RED-* 的 sync，以及在 openspec/config.yaml 缺失时写出 OpenSpec 骨架；正文放在 references，由脚本输出分段结果供调用方合成。
+
+#### 适用场景
+
+初始化 AGENTS、补齐缺失红线，或在 fan/yudao 工作区需要写出 OpenSpec 配置骨架时使用。
+
+#### 主要覆盖内容
+
+dialect/categories/mode 参数校验、init 分段 stdout、sync 追加 RED-*、openspec 骨架写出、调用方 16 步合成约定与版本写入协作关系声明。
+
+#### 注意事项
+
+本技能不直接写完整 AGENTS.md；init 只渲染片段。categories 为空即停。openspec 模式另需项目名与前后端目录等必填参数。
+
+### `f-boot-backend`
+
+**路径**：`skills/fan/f-boot-backend/`
+
+#### 核心能力
+
+在存在 .fan-skills/f-boot/profile.yaml 时约束模块依赖、租户、REST、数据库、错误码与安全等后端红线，并从 profile 读取包名、目录与 SQL 指针。
+
+#### 适用场景
+
+派生仓后端开发、改模块或落库设计，且工作区已有 f-boot profile 时使用。
+
+#### 主要覆盖内容
+
+profile 先决与缺键即停、模块/依赖/framework 红线、租户与 DB/异常返回约定、错误码活号取自 ServiceErrorCodeRange、codegen 与阅读红线。
+
+#### 注意事项
+
+无 profile 立即停止。错误码第二段只看 ServiceErrorCodeRange 下一号。不关闭既有安全防护，基础 CRUD 只用 f-base-codegen-mcp。
+
 ### `f-boot-init`
 
 **路径**：`skills/fan/f-boot-init/`
 
 #### 核心能力
 
-克隆并改名后端 fan-base 与前端 fan-base-vue3，完成身份迁移与构建，调用 f-project-runtime-manager 生成运行脚本，按需写 profile、AGENTS.md 与 openspec 骨架，再做启停与接口/界面验证。
+克隆并改名后端与 Vue3 前端模板，完成身份迁移与构建，调用运行时脚本技能，经 f-boot-agents 合成 AGENTS/OpenSpec 骨架并写入 f-boot profile，再做启停与接口界面验证。
 
 #### 适用场景
 
@@ -126,11 +167,51 @@ Ant Design 6 项目出现间距混乱、迁移或 PR 审计时使用。也可在
 
 #### 主要覆盖内容
 
-空目录确认、模板拉取与 origin 改名、Maven/包与库名迁移、后端 package 与前端 build:prod、运行时脚本与 VITE_PORT、骨架文件、start-all 与三步接口及可选界面验证、九项完成报告。
+空目录确认、模板拉取与 origin 改名、Maven/包与库名迁移、后端 package 与前端 build:prod、运行时脚本、f-boot profile 与 AGENTS/OpenSpec 骨架、start-all 与三步接口及可选界面验证、九项完成报告。
 
 #### 注意事项
 
-目标非空即停。不改旧初始化技能，不调 create-agentsmd，不克隆 vben。未授权不建库、不推送。端口只写运行时 env，不改仓库 .env 或 application 配置。
+目标非空即停。不改旧初始化技能，不调 create-agentsmd，不克隆 vben。未授权不建库、不推送。端口只写运行时 env；骨架目录改为 .fan-skills/f-boot。
+
+### `f-boot-vue3`
+
+**路径**：`skills/fan/f-boot-vue3/`
+
+#### 核心能力
+
+约束前端改动范围、Element Plus 组件与 SearchForm 列表约定、API 目录与分页字段，以及 catalog 版本来源；测试只写测试分支。
+
+#### 适用场景
+
+派生仓前端页面或 API 开发，且工作区已有 f-boot profile 时使用。
+
+#### 主要覆盖内容
+
+profile 先决、RED-FE 与测试红线、catalog 版本栈、src/api 与 axios 约定、pageNo/pageSize 分页、示例与检查条目。
+
+#### 注意事项
+
+无 profile 立即停止。未点名不改 referenceRoot。版本号不写死在技能正文，一律读 catalog 文件。
+
+### `f-boot-workflow`
+
+**路径**：`skills/fan/f-boot-workflow/`
+
+#### 核心能力
+
+按 f-boot profile 执行分支拓扑、非合并提交前缀、改动范围格式化（Eclipse JDT/impsort）以及基础 CRUD 生成后的 8 项核对。
+
+#### 适用场景
+
+派生仓需要 format-changed、提交规范、分支选择或 codegen 后核对，且已有 f-boot profile 时使用。
+
+#### 主要覆盖内容
+
+profile 先决、GIT/TEST/CODEGEN/DB 红线、分支占位符、提交模板与合并例外、格式化脚本与 fixtures、codegen 核对清单。
+
+#### 注意事项
+
+无 profile 立即停止。合并提交不套前缀模板。格式化只动本次改动文本；未点名不 push。
 
 ### `f-enterprise-source-reverse-engineering`
 
@@ -151,66 +232,6 @@ Ant Design 6 项目出现间距混乱、迁移或 PR 审计时使用。也可在
 #### 注意事项
 
 核心脚本仅依赖 Python 标准库并兼容 Windows 与 Linux，Schema 和平台格式测试需安装测试依赖。外部 SQL 必须位于分析工作区内，不能用范围标记绕过文件存在、SHA-256、扩展名和行号检查；源码可信快照也不豁免这些检查。独立门禁只产生候选结果，补证后必须使用同一运行 ID 的 --finalize 完成最终提交。PHP 解析仍是保守候选解析，动态调用、复杂语法、非 HTTP 入口及是否真正不适用仍需人工补证。
-
-### `f-fan-base-backend`
-
-**路径**：`skills/fan/f-fan-base-backend/`
-
-#### 核心能力
-
-覆盖模块依赖、包结构、入站与出站契约、数据访问、Multi-Tenant、事务、MQ、Job、Cache、日志、安全、性能与生成物核对。
-
-#### 适用场景
-
-写 Java 代码、加模块、改表、接出站 HTTP、写错误码、审注释时启用；配合工作区 profile 取包名与目录。
-
-#### 主要覆盖内容
-
-承接原 backend.md 全部 STD 编号，正反例放 references/examples.md，存量例外表按项目跳过。
-
-#### 注意事项
-
-必须与 f-fan-base-vue3、f-fan-base-workflow 同时安装；缺 profile 时停止并报键名，不套用默认包名。
-
-### `f-fan-base-vue3`
-
-**路径**：`skills/fan/f-fan-base-vue3/`
-
-#### 核心能力
-
-覆盖版本以 catalog 为准、src/api 接口与 request 调用、页面目录与菜单挂载、命名与注释、Prettier 与 ESLint 格式化、令牌安全，以及 SearchForm 列表布局与页面级操作位置。
-
-#### 适用场景
-
-写 Vue3 页面、加接口、改列表查询区、挂菜单组件、跑前端格式化与 ts:check 时启用；配合工作区 profile 取前端根与 catalog 文件。
-
-#### 主要覆盖内容
-
-承接原 frontend.md 全部 STD-FE 编号，正反例放 references/examples.md，红线指纹放 references/redlines.md。
-
-#### 注意事项
-
-必须与 f-fan-base-backend、f-fan-base-workflow 同时安装；缺 profile 时停止并报键名，不套用默认目录或组件名。
-
-### `f-fan-base-workflow`
-
-**路径**：`skills/fan/f-fan-base-workflow/`
-
-#### 核心能力
-
-覆盖分支拓扑与合并方向、提交前缀（合并提交保留 git 默认信息、不加 -m）、按 VCS 改动范围的格式化与 import 排序、用 Eclipse JDT 3.41.0 + impsort 1.13.0 做写回与只读检查（format-changed/check-changed，jar 逐行校验 SHA，失败统一 `reason=parse|write`）、写回档对非语句改动、超长区间与符号链接按 `skip:` 跳过而不算失败（`check` 不跳过符号链接）、codegen 生成后 8 项核对、SQL 号段指针，以及 OpenSpec 与 superpowers 的六条绑定与声明句链接规则。
-
-#### 适用场景
-
-建分支、写提交、跑本 skill 格式化脚本、生成基础 CRUD 后核对、同时使用 OpenSpec 与 superpowers 时启用；配合工作区 profile 取分支、目录与 SQL 指针。
-
-#### 主要覆盖内容
-
-承接原 workflow 的提交、格式化与 codegen 核对口径；JDT 版本、SHA 清单与 formatter profile 契约在 references/fmt.md，细节示例在 workflow-details.md，声明句链接在 doc-links.md，红线指纹在 redlines.md。
-
-#### 注意事项
-
-必须与 f-fan-base-backend、f-fan-base-vue3 同时安装；缺 profile 时停止并报键名；禁止把仓内 scripts/fmt 当权威，paths.fmtDir 为退役键。
 
 ### `f-git-origin-doc`
 

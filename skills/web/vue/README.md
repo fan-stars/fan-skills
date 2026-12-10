@@ -8,31 +8,31 @@ Vue、Nuxt 与 Vben Admin 相关 skills
 
 | Skill 名称 | 路径 | 简介 | skills.sh | GitHub |
 | --- | --- | --- | --- | --- |
-| `f-fan-base-vue3` | `skills/web/vue/f-fan-base-vue3/` | fan-base 派生项目共用的 Vue3 前端细则，含目录契约、接口调用、页面结构与列表布局。 | 暂无 | [本仓库](../../../.agents/skills/f-fan-base-vue3/SKILL.md) |
+| `f-boot-vue3` | `skills/web/vue/f-boot-vue3/` | fan-base 派生项目的 Vue3 前端细则，目录与版本以 f-boot profile 为准。 | 暂无 | [本仓库](../../../.agents/skills/f-boot-vue3/SKILL.md) |
 | `nuxt` | `skills/web/vue/nuxt/` | Nuxt 4 全栈 Vue：目录约定、路由、数据获取、模块与混合渲染。 | [skills.sh](https://skills.sh/antfu/skills/nuxt) | [GitHub](https://github.com/antfu/skills/blob/main/skills/nuxt/SKILL.md) |
 | `vben` | `skills/web/vue/vben/` | Vben Admin 5.0 中后台开发：Vue3、Vite、路由权限与 Monorepo 约定。 | [skills.sh](https://skills.sh/vbenjs/skills/vben) | [GitHub](https://github.com/vbenjs/skills/blob/main/skills/SKILL.md) |
 
 ## 详细介绍
 
-### `f-fan-base-vue3`
+### `f-boot-vue3`
 
-**路径**：`skills/web/vue/f-fan-base-vue3/`
+**路径**：`skills/web/vue/f-boot-vue3/`
 
 #### 核心能力
 
-覆盖版本以 catalog 为准、src/api 接口与 request 调用、页面目录与菜单挂载、命名与注释、Prettier 与 ESLint 格式化、令牌安全，以及 SearchForm 列表布局与页面级操作位置。
+约束前端改动范围、Element Plus 组件与 SearchForm 列表约定、API 目录与分页字段，以及 catalog 版本来源；测试只写测试分支。
 
 #### 适用场景
 
-写 Vue3 页面、加接口、改列表查询区、挂菜单组件、跑前端格式化与 ts:check 时启用；配合工作区 profile 取前端根与 catalog 文件。
+派生仓前端页面或 API 开发，且工作区已有 f-boot profile 时使用。
 
 #### 主要覆盖内容
 
-承接原 frontend.md 全部 STD-FE 编号，正反例放 references/examples.md，红线指纹放 references/redlines.md。
+profile 先决、RED-FE 与测试红线、catalog 版本栈、src/api 与 axios 约定、pageNo/pageSize 分页、示例与检查条目。
 
 #### 注意事项
 
-必须与 f-fan-base-backend、f-fan-base-workflow 同时安装；缺 profile 时停止并报键名，不套用默认目录或组件名。
+无 profile 立即停止。未点名不改 referenceRoot。版本号不写死在技能正文，一律读 catalog 文件。
 
 ### `nuxt`
 

@@ -1,0 +1,12 @@
+fan:
+  server: fan-server
+  dependencies: fan-dependencies
+  common: fan-common
+  frameworkGlob: fan-framework/**
+  moduleChain: fan-server → fan-module-* → fan-framework-* → fan-common
+yudao:
+  server: yudao-server
+  dependencies: yudao-dependencies
+  common: yudao-common
+  frameworkGlob: yudao-framework/**
+  moduleChain: yudao-server → yudao-module-* → yudao-spring-boot-starter-* → yudao-common
