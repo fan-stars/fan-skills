@@ -12,6 +12,7 @@ Fan 团队自行编写、非来自公开开源项目的 skills
 | `f-base-codegen-mcp` | `skills/fan/f-base-codegen-mcp/` | 远程 MCP 把库表生成 Fan boot/vue3 基础 CRUD，字典中文名必填，菜单与字典种子按 SQL 规范与号段落盘。 | 暂无 | [GitHub](https://github.com/fan-stars/fan-skills/blob/master/.agents/skills/f-base-codegen-mcp/SKILL.md) |
 | `f-base-project-initializer` | `skills/fan/f-base-project-initializer/` | 从固定 fan-base / fan-base-vben 模板克隆并重命名，生成可运行的 Fan 全栈新项目。 | 暂无 | [GitHub](https://github.com/fan-stars/fan-skills/blob/master/.agents/skills/f-base-project-initializer/SKILL.md) |
 | `f-base-project-initializer-cn` | `skills/fan/f-base-project-initializer-cn/` | 中文指引：从固定 fan-base / fan-base-vben 模板初始化并重命名 Fan 全栈项目。 | 暂无 | [GitHub](https://github.com/fan-stars/fan-skills/blob/master/.agents/skills/f-base-project-initializer-cn/SKILL.md) |
+| `f-boot-init` | `skills/fan/f-boot-init/` | 从 fan-base 与 fan-base-vue3 固定模板，在空工作区初始化可验证的 Fan 新项目。 | 暂无 | [本仓库](../../.agents/skills/f-boot-init/SKILL.md) |
 | `f-enterprise-source-reverse-engineering` | `skills/fan/f-enterprise-source-reverse-engineering/` | 面向双 PHP 遗留系统的项目强隔离、增量证据索引、可恢复运行与失败关闭质量门禁技能。 | 暂无 | [GitHub](https://github.com/fan-stars/fan-skills/blob/master/.agents/skills/f-enterprise-source-reverse-engineering/SKILL.md) |
 | `f-fan-base-backend` | `skills/fan/f-fan-base-backend/` | fan-base 派生项目共用的 Java 与后端细则，含分层、租户、异常与错误码、注释规则。 | 暂无 | [本仓库](../../.agents/skills/f-fan-base-backend/SKILL.md) |
 | `f-fan-base-vue3` | `skills/fan/f-fan-base-vue3/` | fan-base 派生项目共用的 Vue3 前端细则，含目录契约、接口调用、页面结构与列表布局。 | 暂无 | [本仓库](../../.agents/skills/f-fan-base-vue3/SKILL.md) |
@@ -110,6 +111,26 @@ Ant Design 6 项目出现间距混乱、迁移或 PR 审计时使用。也可在
 #### 注意事项
 
 与英文版 `f-base-project-initializer` 同源，按用户语言二选一，勿同时执行。非空目标目录不得覆盖；无用户远程时不推送。运行参数只写 `scripts/runtime/<os>/config/`。
+
+### `f-boot-init`
+
+**路径**：`skills/fan/f-boot-init/`
+
+#### 核心能力
+
+克隆并改名后端 fan-base 与前端 fan-base-vue3，完成身份迁移与构建，调用 f-project-runtime-manager 生成运行脚本，按需写 profile、AGENTS.md 与 openspec 骨架，再做启停与接口/界面验证。
+
+#### 适用场景
+
+用户要按 fan-base / fan-base-vue3 拉起新 Fan 项目，且未点名旧版 f-base-project-initializer 或 vben 流程时使用。
+
+#### 主要覆盖内容
+
+空目录确认、模板拉取与 origin 改名、Maven/包与库名迁移、后端 package 与前端 build:prod、运行时脚本与 VITE_PORT、骨架文件、start-all 与三步接口及可选界面验证、九项完成报告。
+
+#### 注意事项
+
+目标非空即停。不改旧初始化技能，不调 create-agentsmd，不克隆 vben。未授权不建库、不推送。端口只写运行时 env，不改仓库 .env 或 application 配置。
 
 ### `f-enterprise-source-reverse-engineering`
 

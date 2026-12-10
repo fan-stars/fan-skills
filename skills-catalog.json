@@ -157,6 +157,14 @@
       "skillsShUrl": null,
       "githubUrl": "https://github.com/fan-stars/fan-skills/blob/master/.agents/skills/f-base-project-initializer-cn/SKILL.md"
     },
+    "f-boot-init": {
+      "categories": [
+        "fan",
+        "workflow"
+      ],
+      "skillsShUrl": null,
+      "githubUrl": null
+    },
     "f-enterprise-source-reverse-engineering": {
       "categories": [
         "fan",

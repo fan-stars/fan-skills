@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "generatedAt": "2026-12-10T05:47:55Z",
+  "generatedAt": "2026-12-10T07:30:31Z",
   "skills": {
     "agent-browser": {
       "contentHash": "ecc7641aea05f85ca3b11e7759d32aaf52fe05946ab4b63739c7bf78a41237a2",
@@ -56,6 +56,10 @@
     },
     "f-base-project-initializer-cn": {
       "contentHash": "91413e0c3b5b5ba871e43d4805611c396a32b05c80a83e7fb0a7f10dc2a4bdb2",
+      "copyCount": 2
+    },
+    "f-boot-init": {
+      "contentHash": "4fea082ff8e9b63f24af3b1d5259fff167eb88292a9a6f5eafbdf91fc7aee4b4",
       "copyCount": 2
     },
     "f-enterprise-source-reverse-engineering": {
