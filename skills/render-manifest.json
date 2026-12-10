@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "generatedAt": "2026-12-10T11:00:49Z",
+  "generatedAt": "2026-12-10T16:42:00Z",
   "skills": {
     "agent-browser": {
       "contentHash": "ecc7641aea05f85ca3b11e7759d32aaf52fe05946ab4b63739c7bf78a41237a2",
@@ -59,7 +59,7 @@
       "copyCount": 2
     },
     "f-boot-agents": {
-      "contentHash": "46e03c21b8adf4d3eb37f40380e5c6f026f297b7cd020d2d46ac421017e95d6a",
+      "contentHash": "6775bc08e61d7360e7edb5de1d18e6bda1db4aad0a4f01601c4324190b472fa2",
       "copyCount": 2
     },
     "f-boot-backend": {
@@ -67,7 +67,7 @@
       "copyCount": 2
     },
     "f-boot-init": {
-      "contentHash": "08fe02fe9e00fd0e712c448653cbe8081c88561cd12d48b3bd3fdad9ba0e4eee",
+      "contentHash": "48e71a948f4bc327adf3e6807b31388dc5198b23a8f4e8001823500b6f18b454",
       "copyCount": 2
     },
     "f-boot-vue3": {
@@ -75,7 +75,7 @@
       "copyCount": 2
     },
     "f-boot-workflow": {
-      "contentHash": "f350dc1635e7628cd955c61849c1d98aab611d9aee092263d3811ef8d162da5a",
+      "contentHash": "56c0292db8526284d4a8879daa19983ca0f69fc62472645879be276f0848e962",
       "copyCount": 1
     },
     "f-enterprise-source-reverse-engineering": {

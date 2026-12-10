@@ -58,12 +58,14 @@ mvn -pl fan-server -am package -DskipTests
 |---|---|---|
 | `AGENTS.md` | 按上表顺序合成完整文件，版本 v1.0.0 | 不改红线。只补缺失的「模板来源」「数据库安全边界」「运行与编码期配置」 |
 | `.fan-skills/f-boot/profile.yaml` | 按 reference.md 的 profile 示例写 | 整份不动。缺键就停并列出键名 |
-| `openspec/config.yaml` | 调用 `f-boot-agents` mode `openspec` | 整份不动 |
+| `openspec/config.yaml` | 调用 `f-boot-agents` mode `openspec`，固定 `--dialect fan` 与 `--base-package cn.fanstars`；其余事实按下方「openspec 调用事实」 | 整份不动 |
 | `local.md` | 不创建 | 不动 |
 
 不写 `localRules`。同目录缺了才写 `README.md`（这个目录只放本工作区事实）和 `gaps.md`。`gaps.md` 只记四条：`master-test` 可能还没建；生产开关不进 profile；错误码活号的所有者是 `fan-framework` 里的 `ServiceErrorCodeRange`；没有对照前端，`reference/none` 不创建。不把 `redlines.md` 放进 `.fan-skills/f-boot/`。`check-profile.py` 用 `f-boot-workflow/scripts/check-profile.py`，参数是 `.fan-skills/f-boot/profile.yaml`，不带 `--redlines`，退出码 0 只表示 profile 通过。
 
-红线、通用章节、完成标准：调用 `f-boot-agents` mode `init`（方言由调用方传入；categories 为 workspace,backend,admin-vue3）。红线后三节用 reference.md「红线后三节」整段，只替换 `DATABASE_NAME`。`openspec/config.yaml` 缺失时调用 `f-boot-agents` mode `openspec`；已存在则整份不动。
+红线、通用章节、完成标准：调用 `f-boot-agents` mode `init`，固定 `--dialect fan`（`--agents-version` 按本次规范版本传入），categories 为 workspace,backend,admin-vue3。红线后三节用 reference.md「红线后三节」整段，只替换 `DATABASE_NAME`。`openspec/config.yaml` 缺失时调用 `f-boot-agents` mode `openspec`，固定 `--dialect fan` 与 `--base-package cn.fanstars`；已存在则整份不动。
+
+openspec 调用事实：`--project` 用规范化的项目名，`--backend` 用 `BACKEND_DIR`，`--frontend` 用 `FRONTEND_DIR`，`--group` 用 `MAVEN_GROUP_ID`，`--modules` 读 `BACKEND_DIR` 的**根** `pom.xml` 当前启用的 `<module>` 用「、」连接（`fan-server/pom.xml` 没有 `<module>`）。`--modules` 读不到就停，不自己编。
 
 ## 验证
 

@@ -66,6 +66,29 @@ class TestRender(unittest.TestCase):
         self.assertIn("f-boot-workflow", codegen)
         self.assertNotIn("f-fan-base-", out)
 
+    def test_render_rejects_base_package(self):
+        r = run(
+            [
+                "python3",
+                str(RENDER),
+                "--dialect",
+                "fan",
+                "--categories",
+                CATS,
+                "--agents-version",
+                "v1.5.0",
+                "--base-package",
+                "cn.fanstars",
+            ],
+            check=False,
+        )
+        self.assertEqual(r.returncode, 2)
+
+    def test_skill_md_matches_write_openspec_args(self):
+        skill = (ROOT / "SKILL.md").read_text()
+        tokens = [t for t in ("--base-package", "{mqModule}", "BASE_PACKAGE") if t in skill]
+        self.assertEqual(len(tokens), 3, tokens)
+
 
 class TestSync(unittest.TestCase):
     def _fixture(self, red_body: str) -> Path:
@@ -237,6 +260,8 @@ class TestWriteOpenspec(unittest.TestCase):
                 "fan-ui",
                 "--group",
                 "cn.demo",
+                "--base-package",
+                "cn.demo.base",
                 "--modules",
                 "a、b",
             ]
@@ -264,6 +289,8 @@ class TestWriteOpenspec(unittest.TestCase):
                 "my-frontend",
                 "--group",
                 "cn.my",
+                "--base-package",
+                "cn.iocoder.yudao",
                 "--modules",
                 "mod-a、mod-b",
             ]
@@ -274,6 +301,194 @@ class TestWriteOpenspec(unittest.TestCase):
         self.assertNotIn("PROJECT_NAME", text)
         self.assertIn("yudao-server", text)
         self.assertNotIn("{server}", text)
+        self.assertIn("cn.iocoder.yudao", text)
+        self.assertIn("yudao-spring-boot-starter-mq", text)
+        self.assertNotIn("cn.fanstars", text)
+        self.assertNotIn("fan-framework-mq", text)
+        self.assertNotIn("BASE_PACKAGE", text)
+        self.assertNotIn("{mqModule}", text)
+
+    def test_write_fan_package_and_mq(self):
+        td = tempfile.mkdtemp()
+        path = Path(td) / "openspec" / "config.yaml"
+        r = run(
+            [
+                "python3",
+                str(WRITE),
+                "--out",
+                str(path),
+                "--dialect",
+                "fan",
+                "--project",
+                "my-project",
+                "--backend",
+                "my-backend",
+                "--frontend",
+                "my-frontend",
+                "--group",
+                "cn.fanstars.my-project",
+                "--modules",
+                "mod-a、mod-b",
+                "--base-package",
+                "cn.fanstars",
+            ]
+        )
+        self.assertIn("wrote", r.stdout)
+        text = path.read_text()
+        self.assertIn("cn.fanstars", text)
+        self.assertIn("fan-framework-mq", text)
+        self.assertNotIn("yudao-spring-boot-starter-mq", text)
+        self.assertNotIn("BASE_PACKAGE", text)
+        self.assertNotIn("{mqModule}", text)
+
+    def test_missing_base_package_writes_nothing(self):
+        td = tempfile.mkdtemp()
+        path = Path(td) / "openspec" / "config.yaml"
+        r = run(
+            [
+                "python3",
+                str(WRITE),
+                "--out",
+                str(path),
+                "--dialect",
+                "yudao",
+                "--project",
+                "my-project",
+                "--backend",
+                "my-backend",
+                "--frontend",
+                "my-frontend",
+                "--group",
+                "cn.my",
+                "--modules",
+                "mod-a、mod-b",
+            ],
+            check=False,
+        )
+        self.assertEqual(r.returncode, 2)
+        self.assertFalse(path.exists())
+
+    def test_blank_base_package_writes_nothing(self):
+        td = tempfile.mkdtemp()
+        path = Path(td) / "openspec" / "config.yaml"
+        r = run(
+            [
+                "python3",
+                str(WRITE),
+                "--out",
+                str(path),
+                "--dialect",
+                "fan",
+                "--project",
+                "my-project",
+                "--backend",
+                "my-backend",
+                "--frontend",
+                "my-frontend",
+                "--group",
+                "cn.my",
+                "--modules",
+                "mod-a、mod-b",
+                "--base-package",
+                "  ",
+            ],
+            check=False,
+        )
+        self.assertEqual(r.returncode, 2)
+        self.assertFalse(path.exists())
+
+    def test_value_containing_token_is_not_rescanned(self):
+        td = tempfile.mkdtemp()
+        path = Path(td) / "openspec" / "config.yaml"
+        r = run(
+            [
+                "python3",
+                str(WRITE),
+                "--out",
+                str(path),
+                "--dialect",
+                "fan",
+                "--project",
+                "acme-BASE_PACKAGE",
+                "--backend",
+                "my-backend",
+                "--frontend",
+                "my-frontend",
+                "--group",
+                "cn.MODULE_LIST.acme",
+                "--modules",
+                "MAVEN_GROUP_ID、BASE_PACKAGE",
+                "--base-package",
+                "cn.acme",
+            ]
+        )
+        self.assertIn("wrote", r.stdout)
+        text = path.read_text()
+        self.assertIn("acme-BASE_PACKAGE", text)
+        self.assertIn("cn.MODULE_LIST.acme", text)
+        self.assertIn("MAVEN_GROUP_ID、BASE_PACKAGE", text)
+        self.assertIn("cn.acme", text)
+        self.assertNotIn("acme-cn.acme", text)
+
+    def test_unknown_dialect_writes_nothing(self):
+        td = tempfile.mkdtemp()
+        path = Path(td) / "openspec" / "config.yaml"
+        r = run(
+            [
+                "python3",
+                str(WRITE),
+                "--out",
+                str(path),
+                "--dialect",
+                "nope",
+                "--project",
+                "p",
+                "--backend",
+                "b",
+                "--frontend",
+                "f",
+                "--group",
+                "cn.x",
+                "--modules",
+                "m",
+                "--base-package",
+                "cn.x",
+            ],
+            check=False,
+        )
+        self.assertEqual(r.returncode, 2)
+        self.assertIn("unknown dialect", r.stderr)
+        self.assertFalse(path.exists())
+
+    def test_directory_target_writes_nothing(self):
+        td = tempfile.mkdtemp()
+        path = Path(td) / "openspec" / "config.yaml"
+        path.mkdir(parents=True)
+        r = run(
+            [
+                "python3",
+                str(WRITE),
+                "--out",
+                str(path),
+                "--dialect",
+                "fan",
+                "--project",
+                "p",
+                "--backend",
+                "b",
+                "--frontend",
+                "f",
+                "--group",
+                "cn.x",
+                "--modules",
+                "m",
+                "--base-package",
+                "cn.x",
+            ],
+            check=False,
+        )
+        self.assertEqual(r.returncode, 2)
+        self.assertIn("not a file", r.stderr)
 
 
 if __name__ == "__main__":

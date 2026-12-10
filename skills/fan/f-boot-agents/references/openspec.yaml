@@ -37,7 +37,7 @@ context: |
     取值靠同工作区 .fan-skills/f-boot/profile.yaml；缺 profile 即停，不猜版本与选型。
 
   技术栈以仓库实码为准。版本写在 pom 与 pnpm catalog，context 不抄版本号。
-  - JDK、Spring Boot、Maven 多模块。groupId MAVEN_GROUP_ID，基础包 cn.fanstars。
+  - JDK、Spring Boot、Maven 多模块。groupId MAVEN_GROUP_ID，基础包 BASE_PACKAGE。
   - 前端未点名时，不把接口变更扩成整站改版。模块范围见上文。
   - MyBatis-Plus 与 mybatis-plus-join；动态数据源 + Druid。默认主库 MySQL。
     未点名不切换主库。逻辑删除：已删 1，未删 0。主键 id-type 为 NONE。
@@ -53,7 +53,7 @@ context: |
     业务失败不要抛裸 RuntimeException，也不要让 Controller 手拼错误 JSON。
   - Web 前缀：**.controller.admin.** 对应 /admin-api；**.controller.app.** 对应 /app-api。
     Controller 的 @RequestMapping 不重复写此前缀。
-  - 消息：保留 fan-framework-mq。RocketMQ、Kafka、RabbitMQ 为可选实现。
+  - 消息：保留 {mqModule}。RocketMQ、Kafka、RabbitMQ 为可选实现。
     WebSocket sender 默认 local。未点名不强制启用某个 broker。
 
   包与命名沿用芋道分层，不改成按领域横切的另一套包：

@@ -10,7 +10,7 @@ fail() {
 
 dir=$PWD
 while true; do
-  if [[ -f "$dir/.fan-skills/f-boot/profile.yaml" ]]; then
+  if [[ -f "$dir/.fan-skills/f-boot/profile.yaml" && "$dir" != *'/.tmp/.worktree/'* ]]; then
     printf '%s\n' "$dir"
     exit 0
   fi

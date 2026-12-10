@@ -199,7 +199,7 @@ profile 先决、RED-FE 与测试红线、catalog 版本栈、src/api 与 axios 
 
 #### 核心能力
 
-按 f-boot profile 执行分支拓扑、非合并提交前缀、改动范围格式化（Eclipse JDT/impsort）以及基础 CRUD 生成后的 8 项核对。
+按 f-boot profile 执行任务工作树布局（.tmp/.worktree/<slug> 下的 ancestor/后端/前端）、分支拓扑、非合并提交前缀、改动范围格式化（Eclipse JDT/impsort）以及基础 CRUD 生成后的 8 项核对。
 
 #### 适用场景
 
@@ -207,7 +207,7 @@ profile 先决、RED-FE 与测试红线、catalog 版本栈、src/api 与 axios 
 
 #### 主要覆盖内容
 
-profile 先决、GIT/TEST/CODEGEN/DB 红线、分支占位符、提交模板与合并例外、格式化脚本与 fixtures、codegen 核对清单。
+profile 先决、工作树位置与建立命令、GIT/TEST/CODEGEN/DB 红线、分支占位符、提交模板与合并例外、格式化脚本与 fixtures、task-worktree 范围脚本、codegen 核对清单。
 
 #### 注意事项
 

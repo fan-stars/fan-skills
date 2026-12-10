@@ -6,6 +6,7 @@
 set -uo pipefail
 
 script_dir=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+. "$script_dir/lib/task-worktree.sh"
 workspace=$("$script_dir/resolve-workspace.sh")
 
 profile="$workspace/.fan-skills/f-boot/profile.yaml"
@@ -44,12 +45,24 @@ if [[ -z "$ancestor" ]]; then
   echo "no git repository for checks: $workspace" >&2
   exit 2
 fi
-repos=("$ancestor")
-child="$workspace/$backendRoot"
-if git -C "$child" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
-  child_top=$(git -C "$child" rev-parse --show-toplevel)
-  if [[ "$child_top" != "$ancestor" ]]; then
-    repos+=("$child_top")
+repos=()
+tw_rc=0
+slug_repos=$(task_worktree_repos "$workspace") || tw_rc=$?
+if [[ "$tw_rc" -eq 0 ]]; then
+  while IFS= read -r line; do
+    [[ -n "$line" ]] && repos+=("$line")
+  done <<< "$slug_repos"
+elif [[ "$tw_rc" -eq 2 ]]; then
+  echo "task worktree has no git checkout" >&2
+  exit 2
+else
+  repos=("$ancestor")
+  child="$workspace/$backendRoot"
+  if git -C "$child" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+    child_top=$(git -C "$child" rev-parse --show-toplevel)
+    if [[ "$child_top" != "$ancestor" ]]; then
+      repos+=("$child_top")
+    fi
   fi
 fi
 

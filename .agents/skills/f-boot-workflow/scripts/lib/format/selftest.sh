@@ -615,6 +615,10 @@ else
 fi
 
 # case 20：写回失败必须是 reason=write，而不是 reason=parse；原文件不能被改。
+# root 能写 555 目录，无法构造写失败，跳过。
+if [[ "$EUID" -eq 0 ]]; then
+  ok "case20 write failure (root cannot be blocked, skipped)"
+else
 mkdir -p "$work/case20/ro"
 cp "$here/fixtures/A.java" "$work/case20/ro/A.java"
 cp "$here/fixtures/A.java" "$work/case20/A.expected"
@@ -630,6 +634,7 @@ else
   ok "case20 write is not parse"
 fi
 same "case20 original untouched" "$work/case20/A.expected" "$work/case20/ro/A.java"
+fi
 
 # ============================================================================
 # 回归：祖先仓隔离 / 解析门 / old-dir / 驱动缓存 / 退出码 / 驱动选项
@@ -929,5 +934,94 @@ if out=$(run --mode new --profile "$formatter_profile" "$work/case33/ArrayInit.j
 printf '%s\n' "$out" >"$work/case33.out"
 check_rc "case33 arrayinit exit" 0 "$rc" "$work/case33.out"
 same "case33 arrayinit golden" "$here/fixtures/golden/arrayinit.java" "$work/case33/ArrayInit.java"
+
+# case 34：任务检出（<ws>/.tmp/.worktree/<slug>/）内，从 slug 根和 ancestor 执行
+# 都必须覆盖 slug 下的子仓检出，不能改主检出、不能只看祖先仓就报 check-ok。
+root=$work/case34
+mkdir -p "$root/ws/.fan-skills/f-boot" "$root/ws/repo/src/fixture"
+printf 'paths:\n  backendRoot: repo\n' >"$root/ws/.fan-skills/f-boot/profile.yaml"
+git -C "$root/ws" init -q -b master
+git -C "$root/ws/repo" init -q -b master
+git -C "$root/ws" commit -q --allow-empty -m base
+git -C "$root/ws/repo" commit -q --allow-empty -m base
+slug_dir="$root/ws/.tmp/.worktree/wt"
+git -C "$root/ws" worktree add -q -b task-branch "$slug_dir/ancestor" master
+git -C "$root/ws/repo" worktree add -q -b task-branch "$slug_dir/repo" master
+mkdir -p "$slug_dir/repo/src/fixture"
+# 子仓检出里的未格式化新文件
+printf 'class P { int  x ; }\n' >"$slug_dir/repo/src/fixture/P.java"
+if out=$(cd "$slug_dir" && bash "$skill/scripts/format-changed.sh" 2>&1); then rc=0; else rc=$?; fi
+printf '%s\n' "$out" >"$work/case34a.out"
+check_rc "case34 slug-root format exit" 0 "$rc" "$work/case34a.out"
+if grep -q 'int  x' "$slug_dir/repo/src/fixture/P.java"; then
+  fail "case34 slug-root format reached child checkout"
+else
+  ok "case34 slug-root format reached child checkout"
+fi
+if [[ -e "$root/ws/repo/src/fixture/P.java" ]]; then
+  fail "case34 main checkout untouched"
+else
+  ok "case34 main checkout untouched"
+fi
+# 子仓检出里的违规文件，从 ancestor 执行必须报出来
+printf 'class B {\tint y; } \n' >"$slug_dir/repo/src/fixture/Bad.java"
+if out=$(cd "$slug_dir/ancestor" && bash "$skill/scripts/check-changed.sh" 2>&1); then rc=0; else rc=$?; fi
+printf '%s\n' "$out" >"$work/case34b.out"
+check_rc "case34 ancestor check exit" 1 "$rc" "$work/case34b.out"
+contains "case34 child violation seen" "Bad.java" "$work/case34b.out"
+
+# case 35：backendRoot 可以是嵌套路径（repos/backend），且 .tmp 可能是符号链接。
+# 只看一层或只比较物理路径都会把子仓当成不存在，退化成主检出的 format-ok / check-ok。
+for variant in nested symlink; do
+  root=$work/case35-$variant
+  if [[ "$variant" == "symlink" ]]; then
+    mkdir -p "$root/ws/.fan-skills/f-boot" "$root/ws/repo" "$root/elsewhere"
+    ln -s "$root/elsewhere" "$root/ws/.tmp"
+    backend_rel=repo
+  else
+    mkdir -p "$root/ws/.fan-skills/f-boot" "$root/ws/repos/backend"
+    backend_rel=repos/backend
+  fi
+  printf 'paths:\n  backendRoot: %s\n' "$backend_rel" >"$root/ws/.fan-skills/f-boot/profile.yaml"
+  git -C "$root/ws" init -q -b master
+  git -C "$root/ws/$backend_rel" init -q -b master
+  git -C "$root/ws" commit -q --allow-empty -m base
+  git -C "$root/ws/$backend_rel" commit -q --allow-empty -m base
+  slug_dir="$root/ws/.tmp/.worktree/wt"
+  mkdir -p "$slug_dir"
+  git -C "$root/ws" worktree add -q -b "task-$variant" "$slug_dir/ancestor" master
+  mkdir -p "$slug_dir/$backend_rel"
+  git -C "$root/ws/$backend_rel" worktree add -q -b "task-$variant" "$slug_dir/$backend_rel" master
+  mkdir -p "$slug_dir/$backend_rel/src"
+  printf 'class Cv {\tint v = 1; } \n' >"$slug_dir/$backend_rel/src/Cv.java"
+  if out=$(cd "$slug_dir" && bash "$skill/scripts/check-changed.sh" 2>&1); then rc=0; else rc=$?; fi
+  printf '%s\n' "$out" >"$work/case35-$variant.out"
+  check_rc "case35 $variant check exit" 1 "$rc" "$work/case35-$variant.out"
+  contains "case35 $variant child seen" "Cv.java" "$work/case35-$variant.out"
+  printf 'class Mn {  int v ; }\n' >"$slug_dir/$backend_rel/src/Mn.java"
+  if out=$(cd "$slug_dir" && bash "$skill/scripts/format-changed.sh" 2>&1); then rc=0; else rc=$?; fi
+  printf '%s\n' "$out" >"$work/case35-$variant.fmt.out"
+  check_rc "case35 $variant format exit" 0 "$rc" "$work/case35-$variant.fmt.out"
+  if [[ -e "$root/ws/$backend_rel/src/Mn.java" ]]; then
+    fail "case35 $variant main mutated"
+  else
+    ok "case35 $variant main untouched"
+  fi
+done
+
+# case 36：cwd 在 .tmp 或 .worktree 本身时不能退化成主检出。
+root=$work/case36
+mkdir -p "$root/ws/.fan-skills/f-boot" "$root/ws/repo/src/fixture"
+printf 'paths:\n  backendRoot: repo\n' >"$root/ws/.fan-skills/f-boot/profile.yaml"
+git -C "$root/ws" init -q -b master
+git -C "$root/ws/repo" init -q -b master
+git -C "$root/ws" commit -q --allow-empty -m base
+git -C "$root/ws/repo" commit -q --allow-empty -m base
+mkdir -p "$root/ws/.tmp/.worktree"
+for dir in "$root/ws/.tmp" "$root/ws/.tmp/.worktree"; do
+  rc=0
+  (cd "$dir" && bash "$skill/scripts/check-changed.sh") >/dev/null 2>&1 || rc=$?
+  check_rc "case36 $(basename "$dir") exit" 2 "$rc"
+done
 
 echo "ALL PASS"

@@ -14,9 +14,9 @@ description: 维护 yudao 与 fan 工作区共用的 AGENTS 红线、通用章�
 | `dialect` | `fan` 或 `yudao` |
 | `categories` | `workspace`、`backend`、`admin-vue3`，可多选；空列表停 |
 | `mode` | `init`、`sync` 或 `openspec` |
-| `agentsPath` | `init` 与 `sync` 需要 |
-| `openspecPath` | `openspec` 需要；另加必填 `dialect`、项目名、后端目录、前端目录、`groupId`、模块列表 |
-| `agentsVersion` | 只在 `init` 时写入协作关系声明句 |
+| `agentsPath` | `sync` 需要 |
+| `openspecPath` | `openspec` 需要；另加必填 `dialect`、项目名、后端目录、前端目录、`groupId`、基础包、模块列表 |
+| `agentsVersion` | `init` 调用 `render.py` 时必填，写入协作关系声明句 |
 
 ## 模式
 
@@ -47,10 +47,10 @@ python3 scripts/sync_agents.py --agents <agentsPath> --dialect <dialect> --categ
 调用：
 
 ```bash
-python3 scripts/write_openspec.py --out <openspecPath> --dialect <dialect> --project <n> --backend <b> --frontend <f> --group <g> --modules <m>
+python3 scripts/write_openspec.py --out <openspecPath> --dialect <dialect> --project <n> --backend <b> --frontend <f> --group <g> --base-package <pkg> --modules <m>
 ```
 
-`--dialect` 必填（`fan` 或 `yudao`）。写出前替换 `{server}`、`{dependencies}`、`{common}`、`{frameworkGlob}`。目标已存在则停、不改。缺任何调用方事实或未知方言则停、不写。
+`--dialect` 必填（`fan` 或 `yudao`）。写出前替换 `{server}`、`{dependencies}`、`{common}`、`{frameworkGlob}`、`{mqModule}`、`BASE_PACKAGE`。其中消息模块来自 `dialects.yaml` 的 `mqModule`，基础包来自 `--base-package`。目标已存在则停、不改。缺任何调用方事实或未知方言则停、不写。
 
 ## 停机条件
 
