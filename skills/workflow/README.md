@@ -114,7 +114,7 @@
 
 #### 核心能力
 
-按 dialect 与 categories 提供 init 渲染、向已有 AGENTS 追加缺失 RED-* 的 sync，以及在 openspec/config.yaml 缺失时写出 OpenSpec 骨架；正文放在 references，由脚本输出分段结果供调用方合成。
+按 dialect 与 categories 提供 init 渲染、向已有 AGENTS 追加缺失 RED-* 的 sync，以及在 openspec/config.yaml 缺失时写出 OpenSpec 骨架；分支段与骨架写明 feature/X 可回并 devLine、test 线不回 devLine；正文放在 references，由脚本输出分段结果供调用方合成。
 
 #### 适用场景
 
@@ -126,7 +126,7 @@ dialect/categories/mode 参数校验、init 分段 stdout、sync 追加 RED-*、
 
 #### 注意事项
 
-本技能不直接写完整 AGENTS.md；init 只渲染片段。categories 为空即停。openspec 模式另需项目名与前后端目录等必填参数。
+本技能不直接写完整 AGENTS.md；init 只渲染片段。categories 为空即停。openspec 模式另需项目名与前后端目录等必填参数。分支口径：feature/X 可回并 devLine，test 线不回 devLine；worktree 覆盖祖仓与子仓，细则在 f-boot-workflow。
 
 ### `f-boot-init`
 
@@ -146,7 +146,7 @@ dialect/categories/mode 参数校验、init 分段 stdout、sync 追加 RED-*、
 
 #### 注意事项
 
-目标非空即停。阶段 2 全部改名完成后写根 .gitignore；符号链接、非普通文件、只读、硬链接数 > 1 停机。不改旧初始化技能，不调 create-agentsmd，不克隆 vben。未授权不建库、不推送。端口只写运行时 env；骨架目录改为 .fan-skills/f-boot。
+目标非空即停。阶段 2 全部改名完成后写根 .gitignore；符号链接、非普通文件、只读、硬链接数 > 1 停机。不改旧初始化技能，不调 create-agentsmd，不克隆 vben。未授权不建库、不推送。端口只写运行时 env；骨架目录改为 .fan-skills/f-boot。profile 的 merges 采用 feature/X 可回并 devLine、test 线不回 devLine 的口径；worktree 覆盖祖仓与子仓，细则在 f-boot-workflow。
 
 ### `f-enterprise-source-reverse-engineering`
 

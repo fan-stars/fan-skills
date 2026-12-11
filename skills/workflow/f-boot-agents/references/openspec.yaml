@@ -74,8 +74,8 @@ context: |
   仅改 openspec/docs/scripts 的规划提交）：
   - 开发分支：feature/<YYYYMM>/<DD>-<NNN>_<slug>
   - 测试分支：同一名字加 -test
-  - 开发分支与 master 不写测试源码。master-test 不回并 master 或 feature/X。
-  - feature/X-test 不回并开发分支或 master。拓扑详见 f-boot-workflow skill。
+  - 开发分支与 master 不写测试源码。feature/X 可回并 devLine（评审通过即可），但不直接并进测试线。
+  - feature/X-test 与 testLine 不回并 devLine 或 feature/X；devLine 不直接并进 feature/X-test。拓扑详见 f-boot-workflow skill。
 
   勿把本 context 原文复制进产物。产物不得写入仓库内的口令、云密钥或连接串。
 

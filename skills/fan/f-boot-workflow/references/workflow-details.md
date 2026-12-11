@@ -11,6 +11,7 @@
 | `master` → `master-test` | 允许 |
 | `master` → `feature/X` | 允许 |
 | `feature/X` → `feature/X-test` | 允许 |
+| `feature/X` → `master` | 允许，评审通过即可 |
 | `master-test` → `feature/X-test` | 允许 |
 | `feature/X-test` → `master-test` | 允许 |
 | `feature/X-test` → `feature/X` | 不允许 |
@@ -18,11 +19,12 @@
 | `master-test` → `master` | 不允许 |
 | `master-test` → `feature/X` | 不允许 |
 
-另一条 MCP 线在基线之外多两行，属于 profile 的 `git.merges` 覆盖，不在本文固定：
+另一条 MCP 线在基线之外多三行，属于 profile 的 `git.merges` 覆盖，不在本文固定：
 
 | 方向 | 是否允许 |
 |---|---|
 | `master` → `release/mcp/*` | 允许，在本工作区的子仓执行 |
+| `feature/X` → `release/mcp/master` | 允许，评审通过即可 |
 | `release/mcp/*` → `master` | 不允许 merge、pull、rebase、快进 |
 
 ## 分支名示例

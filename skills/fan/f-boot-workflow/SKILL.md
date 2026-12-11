@@ -41,9 +41,11 @@ description: fan-base 派生项目的分支、提交、格式化与 codegen 核�
                             │
                             └──> <featurePattern>
                                      │
-                                     └──> <testBranchPattern> <── <testLine>
-                                               │
-                                               └──merge──> <testLine>
+                                     ├──> <testBranchPattern> <── <testLine>
+                                     │         │
+                                     │         └──merge──> <testLine>
+                                     │
+                                     └──merge──> <devLine>
 
 合并方向以 profile 为准：`git.merges.allow` 列出的才允许，`git.merges.deny` 与 `git.forbiddenOps` 列出的操作一律禁止。<excluded> 里的分支不在本政策内。
 
@@ -90,7 +92,7 @@ git -C "$workspace/$backendRoot" worktree add -b "$branch" "$workspace/.tmp/.wor
 
 祖仓提交在 `ancestor/` 里进行，每完成一版一次：一份 superpowers design 自检通过；一份 plan 写完；一份 OpenSpec 变更的 proposal、design、tasks 收齐；该变更归档完成。说明用 `<commitAncestor>`。子仓用 `<commitChild>`。未点名不 push。
 
-审查通过后才合并。祖仓在主检出执行 `git merge "$branch"`，不加 `-m`。子仓只走 profile 的 `git.merges.allow`。`feature/X` 不并进 `<devLine>`。`-test` 只并进 `<testLine>`。
+审查通过后才合并。祖仓在主检出执行 `git merge "$branch"`，不加 `-m`。子仓只走 profile 的 `git.merges.allow`。`feature/X` 可并进 `<devLine>`，评审通过即可；`feature/X` 不直接并进 `<testLine>`。`-test` 只并进 `<testLine>`。
 
 合并完成后：
 
@@ -98,11 +100,11 @@ git -C "$workspace/$backendRoot" worktree add -b "$branch" "$workspace/.tmp/.wor
 git -C "$ancestor" worktree remove "$workspace/.tmp/.worktree/$slug/ancestor"
 git -C "$workspace/$backendRoot" worktree remove "$workspace/.tmp/.worktree/$slug/$backendRoot"
 git -C "$ancestor" branch -d "$branch"
-git -C "$workspace/$backendRoot" branch -d "$branch" || echo "child feature remains: $branch"
+git -C "$workspace/$backendRoot" branch -d "$branch"
 rmdir "$workspace/.tmp/.worktree/$slug" 2>/dev/null || true
 ```
 
-检出不干净时，`worktree remove` 会失败。不要加 `--force`。祖仓 `branch -d` 在主检出已经并入 `master` 之后执行。子仓 feature 按合并表不会进入 `<devLine>`，`branch -d` 拒绝就留下该分支，不要改成 `branch -D`。
+检出不干净时，`worktree remove` 会失败。不要加 `--force`。祖仓 `branch -d` 在主检出已经并入 `master` 之后执行。子仓 feature 可以进入 `<devLine>`；`branch -d` 失败时先检查分支是否仍被 worktree 占用或未合入 HEAD，不用 `--force`。
 
 `-test` 分支不能按上面两条命令删：分支被该检出占用，且 `branch -d` 的合并检查看的是执行命令那个仓的 HEAD。要删就先在主检出切到 `<testLine>` 并完成合并，再移除 `-test` 检出，最后删分支：
 

@@ -143,10 +143,13 @@ git:
       - { from: 'feature/X', to: 'feature/X-test' }
       - { from: master-test, to: 'feature/X-test' }
       - { from: 'feature/X-test', to: master-test }
+      - { from: 'feature/X', to: master }
     deny:
       - { from: 'feature/X-test', to: 'feature/X' }
       - { from: 'feature/X-test', to: master }
       - { from: master-test, to: master }
       - { from: master-test, to: 'feature/X' }
+      - { from: 'feature/X', to: master-test }
+      - { from: master, to: 'feature/X-test' }
   forbiddenOps: []
 ```
