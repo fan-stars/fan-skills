@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "generatedAt": "2026-12-11T11:47:27Z",
+  "generatedAt": "2026-12-11T11:49:17Z",
   "skills": {
     "agent-browser": {
       "contentHash": "ecc7641aea05f85ca3b11e7759d32aaf52fe05946ab4b63739c7bf78a41237a2",
@@ -67,7 +67,7 @@
       "copyCount": 2
     },
     "f-boot-init": {
-      "contentHash": "8aa211851dd2e1fc3262afcd514e9fa72c31b30d2946a8d83a60edba4bc795ec",
+      "contentHash": "49c744aceec9e7d7dbedf00225c39f1241055c10237a95a39031a44cf10de585",
       "copyCount": 2
     },
     "f-boot-vue3": {

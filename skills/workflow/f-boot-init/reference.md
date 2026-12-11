@@ -37,14 +37,20 @@ SQL 注释、初始化脚本和当前文档里作为本项目库名出现的 `fa
 - 前导 `/` 锚定工作区根；写成 `<BACKEND_DIR>/` 会误伤 `reference/<同名>/`。
 - 路径用最终目录名；`fan-base` / `fan-base-vue3` 只是 remote 名，写进去不命中。
 
-写前判类型，先 stat、不 open 文件：
+写前判类型，先 stat、不 open 文件（`stop` 表示停机并报告，不要继续写）：
 
 ```bash
 [ -L .gitignore ] && stop
 [ -e .gitignore ] && [ ! -f .gitignore ] && stop
 [ -e .gitignore ] && [ ! -r .gitignore ] && stop
 [ -e .gitignore ] && [ ! -w .gitignore ] && stop
-[ -e .gitignore ] && [ "$(stat -f %l .gitignore 2>/dev/null || stat -c %h .gitignore)" -gt 1 ] && stop
+if [ -e .gitignore ]; then
+  case "$(uname -s)" in
+    Darwin) links=$(stat -f %l .gitignore) ;;
+    *) links=$(stat -c %h .gitignore) ;;
+  esac
+  [ "$links" -le 1 ] || stop
+fi
 ```
 
 写入算法：
@@ -57,7 +63,7 @@ SQL 注释、初始化脚本和当前文档里作为本项目库名出现的 `fa
 6. 同目录临时文件写入，复核两条都在、末字节 `\n`、头部计数相对写入前未增加（新文件为 1）；沿用原权限（新文件取 umask）后 `mv` 覆盖；失败删临时文件，原文件不动。
 7. 新行 UTF-8 无 BOM、LF；已有字节不改写。
 
-验证（工作区在 Git 仓内）：
+验证（工作区在 Git 仓内；下面把 `<workspace>`、`<BACKEND_DIR>`、`<FRONTEND_DIR>` 记为 `ws`、`BACKEND_DIR`、`FRONTEND_DIR`）：
 
 ```bash
 prefix="$(git -C "$ws" rev-parse --show-prefix)"
