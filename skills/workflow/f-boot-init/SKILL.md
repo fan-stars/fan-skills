@@ -59,7 +59,7 @@ mvn -pl fan-server -am package -DskipTests
 
 合成 `AGENTS.md` 时只用这一条顺序：文件头、工作区、技术栈快照、模块依赖、分支、规范地图、包结构地图、阅读路由、协作关系、使用方式、红线、模板来源、数据库安全边界、运行与编码期配置、完成标准、修订记录。`f-boot-agents` `init` 给出的 `moduleChain` 写入「模块依赖」节。
 
-「工作区」节写固定句：「两个子仓是独立 Git 仓，工作区根 `.gitignore` 已按目录忽略它们。」
+新建 `AGENTS.md` 时，「工作区」节写固定句：「两个子仓是独立 Git 仓，工作区根 `.gitignore` 已按目录忽略它们。」
 
 | 文件 | 缺失 | 已存在 |
 |---|---|---|
@@ -76,7 +76,7 @@ openspec 调用事实：`--project` 用规范化的项目名，`--backend` 用 `
 
 ## 验证
 
-根 `.gitignore` 按 reference 的「工作区 .gitignore」验证：存在 + 内容 + 来源 + 无 `160000`；不在 Git 仓内记跳过，父规则遮蔽记 SKIP。
+根 `.gitignore` 按 reference 的「工作区 .gitignore」验证：存在 + 内容 + 来源 + 无 `160000` + add 干跑；不在 Git 仓内记跳过，父规则遮蔽记 SKIP。
 
 `status-all` 之后 `start-all`。后端默认 `run`。前端 `dev`。前端端口取运行时 env 的非空 `VITE_PORT`，否则取仓库 `.env`。运行脚本若因读不到数字端口立刻返回，不把这次返回当成就绪；自行探测该端口，最多 180 秒。后端读 `server.port`，同样最多 180 秒。
 
@@ -90,7 +90,7 @@ JCE 失败时只在运行时 env 改 `JAVA_HOME` 后重试一次。
 
 ## 报告
 
-目录名、根坐标与未改的 `fan-server`、库名且未动真实库、改动类别（含根 `.gitignore` 两个条目与验证结果）、jar 与前端产物、脚本路径、三份骨架是新建还是未改、`check-profile.py` 退出码、PID 与端口与接口与界面、保留的远程 URL 与 Java 包名与 `spring.application.name=fan-server`。
+目录名、根坐标与未改的 `fan-server`、库名且未动真实库、改动类别（含根 `.gitignore` 两个条目、新建还是已存在与验证结果）、jar 与前端产物、脚本路径、三份骨架是新建还是未改、`check-profile.py` 退出码、PID 与端口与接口与界面、保留的远程 URL 与 Java 包名与 `spring.application.name=fan-server`。
 
 ## 合理化
 
