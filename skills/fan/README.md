@@ -159,7 +159,7 @@ profile 先决与缺键即停、模块/依赖/framework 红线、租户与 DB/�
 
 #### 核心能力
 
-克隆并改名后端与 Vue3 前端模板，完成身份迁移与构建，调用运行时脚本技能，经 f-boot-agents 合成 AGENTS/OpenSpec 骨架并写入 f-boot profile，再做启停与接口界面验证。
+克隆并改名后端与 Vue3 前端模板，完成身份迁移与构建，调用运行时脚本技能，经 f-boot-agents 合成 AGENTS/OpenSpec 骨架并写入 f-boot profile，在工作区根 .gitignore 忽略两个子仓，再做启停与接口界面验证。
 
 #### 适用场景
 
@@ -167,11 +167,11 @@ profile 先决与缺键即停、模块/依赖/framework 红线、租户与 DB/�
 
 #### 主要覆盖内容
 
-空目录确认、模板拉取与 origin 改名、Maven/包与库名迁移、后端 package 与前端 build:prod、运行时脚本、f-boot profile 与 AGENTS/OpenSpec 骨架、start-all 与三步接口及可选界面验证、九项完成报告。
+空目录确认、模板拉取与 origin 改名、工作区根 .gitignore 与四层忽略验证、Maven/包与库名迁移、后端 package 与前端 build:prod、运行时脚本、f-boot profile 与 AGENTS/OpenSpec 骨架、start-all 与三步接口及可选界面验证、十项完成报告。
 
 #### 注意事项
 
-目标非空即停。不改旧初始化技能，不调 create-agentsmd，不克隆 vben。未授权不建库、不推送。端口只写运行时 env；骨架目录改为 .fan-skills/f-boot。
+目标非空即停。阶段 2 全部改名完成后写根 .gitignore；符号链接、非普通文件、只读、硬链接数 > 1 停机。不改旧初始化技能，不调 create-agentsmd，不克隆 vben。未授权不建库、不推送。端口只写运行时 env；骨架目录改为 .fan-skills/f-boot。
 
 ### `f-boot-vue3`
 
