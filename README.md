@@ -8,7 +8,7 @@ Fan 项目选用的 Agent Skills **目录库**：供其他新项目按技术栈�
 | --- | --- |
 | `.agents/skills/` | **真相源**（经 `skills-lock.json` 安装/更新） |
 | `skills/` | **只读派生产物**（按分类多副本，禁止手改） |
-| `commands/` | opsx / superpowers 配套 slash 命令（canonical 嵌套；可占位） |
+| `commands/` | 仅存说明；OpenSpec 2.x 与 Superpowers 7.x 不再使用 slash 命令 |
 | `skills-catalog.json` | 分类映射（无中文文案） |
 
 本仓只保留内容库（`.agents/skills` 与派生 `skills/`）。运维脚本在父工作区 **`fan-skills-dir`**：
