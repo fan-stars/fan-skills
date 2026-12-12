@@ -72,7 +72,7 @@ npx skills add <owner/repo>            # or owner/repo/skill-name
 
 ## Categories
 
-Defined in `skills-catalog.json` → `categories` (web/react, web/vue, web/design, java, spec, docs, workflow, mcp, testing, fan, openspec-legacy, opsx/*, …). A skill may list **multiple** categories.
+Defined in `skills-catalog.json` → `categories` (web/react, web/vue, web/design, java, spec, docs, workflow, mcp, testing, fan, opsx/*, …). A skill may list **multiple** categories.
 
 ## Copying skills into another project
 

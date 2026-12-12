@@ -55,10 +55,8 @@ python3 .agents/skills/f-skills-sync/scripts/sync.py apply --skill NAME
 - `skills/web/vue` — Nuxt / Vben  
 - `skills/web/design` — 视觉与界面规范（含 Finesse / Frame-smith）  
 - `skills/java` — Spring Boot / Fan 后端 / GraalVM  
-- `skills/openspec-legacy` — 旧版 OpenSpec 套件  
-- `skills/opsx/openspec` — 新 OpenSpec（`/opsx:*`）  
-- `skills/opsx/superpowers` — Superpowers（`/superpowers:*`）  
-- `commands/opsx` · `commands/superpowers` — 配套 slash 命令（canonical；可占位）  
+- `skills/opsx/openspec` — OpenSpec 2.4.0 套件  
+- `skills/opsx/superpowers` — Superpowers 7.1.0  
 - `skills/spec` — 通用规格（create-agentsmd 等，不含 OpenSpec 套件）  
 - `skills/docs` — 办公文档  
 - `skills/workflow` — 质询与建模  
