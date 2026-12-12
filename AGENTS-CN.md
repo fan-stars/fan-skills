@@ -174,3 +174,9 @@ python3 .agents/skills/f-skills-catalog/scripts/sync.py validate
 
 - 面向人的概览见 [README.md](README.md)，其内容可能略有滞后；Agent 应优先以本文件、`AGENTS.md` 与 `skills/README.md` 为准。
 - 重新生成中文说明时，应优先复用 `skill-docs.json` 中 `contentHash` 未变化的条目，避免无意义差异。
+
+## 执行纪律（OpenSpec × Superpowers）
+
+- 规划与验收以 OpenSpec 为准：proposal/specs/design/tasks 是唯一计划，不另写计划。
+- 开工先读 `using-superpowers`；实现按 TDD，调试用 `systematic-debugging`。
+- apply/archive 必须按 mode 处理：`suggest` 询问一次，拒绝则跳过；`auto` 不询问，直接执行。`openspec update` 在本仓只允许 `--dry-run`。
