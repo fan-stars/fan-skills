@@ -21,7 +21,6 @@ Fan 团队自行编写、非来自公开开源项目的 skills
 | `f-git-origin-doc` | `skills/fan/f-git-origin-doc/` | 读旧机器块与本机盘点合并后覆盖写回工作区 .git-origin/README.md。 | 暂无 | [GitHub](https://github.com/fan-stars/fan-skills/blob/master/.agents/skills/f-git-origin-doc/SKILL.md) |
 | `f-git-origin-pull` | `skills/fan/f-git-origin-pull/` | 按 .git-origin 机器块 clone 或 fetch 独立仓，不合并不切换分支。 | 暂无 | [GitHub](https://github.com/fan-stars/fan-skills/blob/master/.agents/skills/f-git-origin-pull/SKILL.md) |
 | `f-java-springboot` | `skills/fan/f-java-springboot/` | Fan 后端 Spring Boot 硬性约定：MyBatis-Plus、Lombok 日志与仓库外本地配置。 | 暂无 | [GitHub](https://github.com/fan-stars/fan-skills/blob/master/.agents/skills/f-java-springboot/SKILL.md) |
-| `f-openspec-profile-switch` | `skills/fan/f-openspec-profile-switch/` | 在 legacy 与 opsx 两套 OpenSpec 技能配置间切换。 | 暂无 | [GitHub](https://github.com/fan-stars/fan-skills/blob/master/.agents/skills/f-openspec-profile-switch/SKILL.md) |
 | `f-project-runtime-manager` | `skills/fan/f-project-runtime-manager/` | 按探测结果为 Java/Spring Boot 与 React/Next/Vue/Nuxt 等 Node 应用生成可移植启停脚本。 | 暂无 | [GitHub](https://github.com/fan-stars/fan-skills/blob/master/.agents/skills/f-project-runtime-manager/SKILL.md) |
 | `f-site-rewrite-implement` | `skills/fan/f-site-rewrite-implement/` | 按既有脚手架推进站点重写实现与对照。。用于目录浏览与选型。 | 暂无 | [GitHub](https://github.com/fan-stars/fan-skills/blob/master/.agents/skills/f-site-rewrite-implement/SKILL.md) |
 | `f-site-rewrite-init` | `skills/fan/f-site-rewrite-init/` | 站点重写项目的脚手架与索引初始化。。用于目录浏览与选型。 | 暂无 | [GitHub](https://github.com/fan-stars/fan-skills/blob/master/.agents/skills/f-site-rewrite-init/SKILL.md) |
@@ -292,26 +291,6 @@ profile 先决、工作树位置与建立命令、GIT/TEST/CODEGEN/DB 红线、�
 #### 注意事项
 
 常规 CRUD 不要引入 JPA。勿把个人路径或密钥写进仓库内 yml。新增配置前先确认项目是否已有 `.fan-local-config` 约定。
-
-### `f-openspec-profile-switch`
-
-**路径**：`skills/fan/f-openspec-profile-switch/`
-
-#### 核心能力
-
-通过中央 vault 停放/投影 skills 与 commands，并同步仓库 spec 根。
-
-#### 适用场景
-
-需要从旧 OpenSpec 技能切到 /opsx 套件或反向时使用。也可在用户明确点名该技能时启用。
-
-#### 主要覆盖内容
-
-覆盖 init/switch/specs-only、ACTIVE 与投影根。细节以仓库内 SKILL.md 与引用文档为准。
-
-#### 注意事项
-
-默认 dry-run；--apply 后建议重启 Agent 会话。与用户显式指令冲突时以用户指令为准。
 
 ### `f-project-runtime-manager`
 

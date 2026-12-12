@@ -1,6 +1,6 @@
 # Opsx / OpenSpec
 
-OpenSpec CLI 新技能套件（/opsx:*），与 commands/opsx 对应
+OpenSpec 2.4.0 技能套件（项目内 skills，无 slash 命令）
 
 > 本目录由同步脚本从 `.agents/skills` 全量生成，请勿手改。简介与详细说明由 AI 基于各 skill 的 `SKILL.md` 生成。
 
@@ -8,6 +8,7 @@ OpenSpec CLI 新技能套件（/opsx:*），与 commands/opsx 对应
 
 | Skill 名称 | 路径 | 简介 | skills.sh | GitHub |
 | --- | --- | --- | --- | --- |
+| `openspec` | `skills/opsx/openspec/openspec/` | OpenSpec 的入口技能：判断用户要问、要交给哪一个专项技能，还是要按顺序跑多步。 | 暂无 | [GitHub](https://github.com/Fission-AI/OpenSpec/blob/v2.4.0/skills/openspec/SKILL.md) |
 | `openspec-apply-change` | `skills/opsx/openspec/openspec-apply-change/` | 按 OpenSpec change 的 tasks 逐步实现代码。 | 暂无 | [GitHub](https://github.com/Fission-AI/OpenSpec/blob/main/skills/openspec-apply-change/SKILL.md) |
 | `openspec-archive-change` | `skills/opsx/openspec/openspec-archive-change/` | 归档已完成的 OpenSpec change 并同步主规格。 | 暂无 | [GitHub](https://github.com/Fission-AI/OpenSpec/blob/main/skills/openspec-archive-change/SKILL.md) |
 | `openspec-bulk-archive-change` | `skills/opsx/openspec/openspec-bulk-archive-change/` | 批量归档多个已完成的 OpenSpec change。 | 暂无 | [GitHub](https://github.com/Fission-AI/OpenSpec/blob/main/skills/openspec-bulk-archive-change/SKILL.md) |
@@ -22,6 +23,26 @@ OpenSpec CLI 新技能套件（/opsx:*），与 commands/opsx 对应
 | `openspec-verify-change` | `skills/opsx/openspec/openspec-verify-change/` | 在归档前核对实现与 change 工件是否一致。 | 暂无 | [GitHub](https://github.com/Fission-AI/OpenSpec/blob/main/skills/openspec-verify-change/SKILL.md) |
 
 ## 详细介绍
+
+### `openspec`
+
+**路径**：`skills/opsx/openspec/openspec/`
+
+#### 核心能力
+
+先确认项目是否已有 OpenSpec 根，再在回答问题、把请求交给 propose、apply、archive 等专项技能、或按探索、提案、实现、验证、归档的顺序串起来这三件事里选一件。
+
+#### 适用场景
+
+用户只说 OpenSpec、没点名具体技能、不确定下一步、想知道某个 change 走到哪，或一次提出好几步 OpenSpec 工作时使用。
+
+#### 主要覆盖内容
+
+覆盖入口判断、项目根检查、未初始化时的停止条件，以及把工作交给专项技能或按顺序串联。详细答案在技能自己的 references 里。
+
+#### 注意事项
+
+目录名与上游一致，都是 openspec。不要把它登记成 slash 命令。规格正文仍以 openspec/changes 与 openspec/specs 为准。
 
 ### `openspec-apply-change`
 

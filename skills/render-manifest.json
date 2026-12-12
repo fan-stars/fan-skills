@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "generatedAt": "2026-12-12T02:55:50Z",
+  "generatedAt": "2026-12-12T16:57:07Z",
   "skills": {
     "agent-browser": {
       "contentHash": "ecc7641aea05f85ca3b11e7759d32aaf52fe05946ab4b63739c7bf78a41237a2",
@@ -93,10 +93,6 @@
     "f-java-springboot": {
       "contentHash": "cedffacd0b5722b43181bcfc63d9a17f1556c31d664e974da34582b82fbde2cb",
       "copyCount": 2
-    },
-    "f-openspec-profile-switch": {
-      "contentHash": "bba4961d200bdb55b1b2bc6835d938ab0fd52467c64d281e47957c174c434e05",
-      "copyCount": 1
     },
     "f-project-runtime-manager": {
       "contentHash": "77080ae61585c777eacecee3ed8fdb0b7a39413e2c5b71f2f2fe8abab4b6c0bc",
@@ -202,72 +198,56 @@
       "contentHash": "e142fa5c8c70c97cae023af58cd9156379af235ab4911e37d84c92f5cecb23ae",
       "copyCount": 1
     },
+    "openspec": {
+      "contentHash": "869bad44616b5c2fd86f97ea14fc4b6229b7e0641c83b96ce68be4b07b0d7c2c",
+      "copyCount": 1
+    },
     "openspec-apply-change": {
-      "contentHash": "ca92bda61b33011cbeeb5354ad7bd1b373fd89b9d2ce7117c2b615ccac7e95c6",
+      "contentHash": "e6afe7de8b0a2fe2b15d25fd19ab737b0ff2009d9b384650c3f3faa439ffaae0",
       "copyCount": 1
     },
     "openspec-archive-change": {
-      "contentHash": "f3106940540a13f90d8f980ec1c54f4d12aac5c2b57fb82dea48d9e04e1b6284",
-      "copyCount": 1
-    },
-    "openspec-archiving": {
-      "contentHash": "df652ac8e4d3c5b3d12658e0fa905c677b1e51031796377a7bf099983841a44a",
+      "contentHash": "c365ebdc5bd3aa915be0656566a48f4da2c4cccf1d02a0ccf5db40bfa4b19e22",
       "copyCount": 1
     },
     "openspec-bulk-archive-change": {
-      "contentHash": "38b3b56304a4353899932198361303332c8da26f8e6de41a28b230d5a248d908",
-      "copyCount": 1
-    },
-    "openspec-context-loading": {
-      "contentHash": "075bbc70a7e77f7f9167c2aa81ea5c685e4f56fb12324628d447d98835476207",
+      "contentHash": "d3931710f6892b1a723d95d5709a15e5eba193df1ccb4d1aa8defdf135241135",
       "copyCount": 1
     },
     "openspec-continue-change": {
-      "contentHash": "22a9f9e49dee677debb71f1c2aace952b25995398c2f59f4ce88f78fab5d4279",
+      "contentHash": "5a9422dac36fdeee234f88301e90d8398269db1d5e0eba29f6786cd282ccd2e8",
       "copyCount": 1
     },
     "openspec-explore": {
-      "contentHash": "d463202b29fd9642944a611cf0da5940f56575b62f7406a2edece52439cf56d0",
+      "contentHash": "af010dabab77023337d597d4bc05f670446b527049daef436a531acb6b0c3c3a",
       "copyCount": 1
     },
     "openspec-ff-change": {
-      "contentHash": "30f4cab9b1e04c86e40f3d614de17e9eb5dbd4031429970b07ebb11d8a626bd0",
-      "copyCount": 1
-    },
-    "openspec-implementation": {
-      "contentHash": "5b9487c1664f117042bc742220b09960403769128bcef552350c4896ab2ba118",
+      "contentHash": "984f9bf1f2ede9c0ac6131094b115790b504e0375b47aeb6dd633fcdf666c072",
       "copyCount": 1
     },
     "openspec-new-change": {
-      "contentHash": "1b8869de38c9f03ab46631899a5cf74ef562a5cce87ed1ae3c364f55f1bc46e5",
+      "contentHash": "790cfaa226465d07d6d28af6d721b5ea357a797176a7f37d67addea91eefd2cf",
       "copyCount": 1
     },
     "openspec-onboard": {
-      "contentHash": "678cbf6df1029e95cff7da11017292d81ef1ded6f745c736b625fd6a4e12d90c",
-      "copyCount": 1
-    },
-    "openspec-proposal-creation": {
-      "contentHash": "cec3595c036ef9a00ab01698cdd36801a1d0ef360eb78995f8f00c06c086ccea",
-      "copyCount": 1
-    },
-    "openspec-proposal-creation-cn": {
-      "contentHash": "22e527c99186ef43372b18937870e56624632759b6c107437481533c3a48b928",
+      "contentHash": "46ebe9cc4dbab18a0142e24e4a6044caa997ecbf80ea7dc912ea8a67374f4e2e",
       "copyCount": 1
     },
     "openspec-propose": {
-      "contentHash": "8a14113136028be0f21a773aee067be4a73c3676700103b1f548f569c948eeda",
+      "contentHash": "081ad761494818475d5fa99cd33ff4c7c723411401e7c89c801042d9607a4d77",
       "copyCount": 1
     },
     "openspec-sync-specs": {
-      "contentHash": "1a4a68f33749ad4efb32f77a365b67feda031693b0d99640f54bc47e9eca3215",
+      "contentHash": "48f8776f680c881ccbcc09480aec35b299f637527ec9d1ab57345e72230d79de",
       "copyCount": 1
     },
     "openspec-update-change": {
-      "contentHash": "bb104d093700c112d83869b5e8d53c30f48bba76d9615a5cfba4b82ddf1cd826",
+      "contentHash": "5b93558f3c511584ca751084c17aa5b728f5da6746a6b363467dfbd778410d63",
       "copyCount": 1
     },
     "openspec-verify-change": {
-      "contentHash": "d6dd7fdecbc1b1ed4033f1fa08b1654d7ca24c7c88b7b5be2252c695f350597a",
+      "contentHash": "56da35fb751798877669690da7776ed73d8853bed44b37bd6a878b2396962bb7",
       "copyCount": 1
     },
     "pdf": {
@@ -295,59 +275,63 @@
       "copyCount": 1
     },
     "superpowers-brainstorming": {
-      "contentHash": "31aab7fd68f917c6ab5475377e14001dd6f4f72a88679bc9faef9ac2c6cc17ca",
+      "contentHash": "d931e6f2a04ba8080f63fc0f4dd028d49025136f69a6ebdc7143a87cf2264fd3",
+      "copyCount": 1
+    },
+    "superpowers-diagnosing": {
+      "contentHash": "98f6e7a318eb3517a5112120c9a063277f0c707aa369348b8ef1c0cc6b759b64",
       "copyCount": 1
     },
     "superpowers-dispatching-parallel-agents": {
-      "contentHash": "6f85a00af7ae36fae408382d663cbcb440964a8a53ee4ee12ae32fccb9b3a841",
+      "contentHash": "1acb899b23c2bdb5af5961e7b97ba43fb2a5593822db755747ef3d5db9f825a4",
       "copyCount": 1
     },
     "superpowers-executing-plans": {
-      "contentHash": "547f982d4ce5769963206a14fa3ba9dd1584173a06e18c04400dc55a5b83bfe7",
+      "contentHash": "cbd216aff16fdb5e8409586d6a5ebc4079c8c40ddb144602ce924d123c3c702e",
       "copyCount": 1
     },
     "superpowers-finishing-a-development-branch": {
-      "contentHash": "a29b2da762c9d8705f422ad91b8057d2d5147cd069aa09a69bb809726619cdbe",
+      "contentHash": "fe5f3d3ca3e5deb812b6561c99680e4767b89df4d153f948d0bdcb167cdc9158",
       "copyCount": 1
     },
     "superpowers-receiving-code-review": {
-      "contentHash": "b90b1e180f11fa06053fc0f9fb0a957935dce35168897d1aff6be33e14545b3e",
+      "contentHash": "e5dd23be2d93f751c8b28d647c4b139754aedfe75648cd8e1100e47f5da0c3c5",
       "copyCount": 1
     },
     "superpowers-requesting-code-review": {
-      "contentHash": "4ac36baa8e00f0460ea480baf965e83b837a65e66a784055c46ee24f5f94a7c1",
+      "contentHash": "d82aa5f267ea89177072b869bec705de505c0da4e77b0dc63fccf2c78cea27dd",
       "copyCount": 1
     },
     "superpowers-subagent-driven-development": {
-      "contentHash": "1a5b2633feb47c7317f46b748747806209b2a393c22dc3fa96a923f0f283ef77",
+      "contentHash": "d209b2d848e402776d4544341c06aac07d171af79911eeed2068b2111a433d31",
       "copyCount": 1
     },
     "superpowers-systematic-debugging": {
-      "contentHash": "81f5e240ad23978fa09d6701bb75190f0ff03c08addbba2bc07f23be7707b349",
+      "contentHash": "7367e2614a0ab0228a7718048ebf3faf7d94150249bd5d2dac4730ab7ba90a77",
       "copyCount": 1
     },
     "superpowers-test-driven-development": {
-      "contentHash": "b078532e190983b849818c11a7d4797dcbae9dfe04fadabf9b90ca5ee63650c8",
+      "contentHash": "8e8772822d25e4dfc9295cf4526c6251a10458c7417ac50c4b42e5d9fc91e0b0",
       "copyCount": 1
     },
     "superpowers-using-git-worktrees": {
-      "contentHash": "20806a49e07faff9d830c15d882fbad4f9e40a6762c34c64f42f07a02c28d3bd",
+      "contentHash": "c6afd0747e4e8545ec718e60717a9d5f6397b9356fe333381610837891aae93a",
       "copyCount": 1
     },
     "superpowers-using-superpowers": {
-      "contentHash": "b3ead3c48558d7cec17c078a2ecba24404e6e8b2df6246d352cc14823741d170",
+      "contentHash": "35ef24c559fb730df6f8ffa139bb81969b6059c76423382c989651a26236c28f",
       "copyCount": 1
     },
     "superpowers-verification-before-completion": {
-      "contentHash": "9f704f1335e61a3ce258270d9f492cf487af55f1db0b9fc1bc5fa2173ebd38fa",
+      "contentHash": "d8a53168f152b6163bd3447f7d4c20b6b4cddf6bd907f9aa5856b514c032db0e",
       "copyCount": 1
     },
     "superpowers-writing-plans": {
-      "contentHash": "6d34ebebd29f4131bf098bbd85dc0ed59b12c84beff1c911770896f6a7183c73",
+      "contentHash": "0da342a77f570d0d12cce3f8e67a1dbc430c7810e7677afc9551103985796cb2",
       "copyCount": 1
     },
     "superpowers-writing-skills": {
-      "contentHash": "125cf2c0e5424a646210ce0a8f8b1903b4c6603a66c38147915a23e43762d674",
+      "contentHash": "d1d81ffd3e0f4299b448aa6dd7b78be0467659d0d90d4c7d5c8df00f7db8750d",
       "copyCount": 1
     },
     "vben": {

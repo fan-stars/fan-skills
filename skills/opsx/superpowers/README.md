@@ -1,6 +1,6 @@
 # Opsx / Superpowers
 
-Superpowers 工作流技能（/superpowers:*），与 commands/superpowers 对应
+Superpowers 7.1.0 工作流技能（无 slash 命令）
 
 > 本目录由同步脚本从 `.agents/skills` 全量生成，请勿手改。简介与详细说明由 AI 基于各 skill 的 `SKILL.md` 生成。
 
@@ -9,6 +9,7 @@ Superpowers 工作流技能（/superpowers:*），与 commands/superpowers 对�
 | Skill 名称 | 路径 | 简介 | skills.sh | GitHub |
 | --- | --- | --- | --- | --- |
 | `superpowers-brainstorming` | `skills/opsx/superpowers/superpowers-brainstorming/` | 创意与需求澄清：实现前先对齐意图与方案。。用于目录浏览与选型。 | 暂无 | [GitHub](https://github.com/obra/superpowers/blob/main/skills/brainstorming/SKILL.md) |
+| `superpowers-diagnosing` | `skills/opsx/superpowers/superpowers-diagnosing/` | 事后和人对齐一次走歪的 Superpowers 会话，只根据记录报告发生了什么。 | 暂无 | [GitHub](https://github.com/obra/superpowers/blob/v7.1.0/skills/diagnosing-superpowers/SKILL.md) |
 | `superpowers-dispatching-parallel-agents` | `skills/opsx/superpowers/superpowers-dispatching-parallel-agents/` | 把互不依赖的工作拆给并行子代理处理。。用于目录浏览与选型。 | 暂无 | [GitHub](https://github.com/obra/superpowers/blob/main/skills/dispatching-parallel-agents/SKILL.md) |
 | `superpowers-executing-plans` | `skills/opsx/superpowers/superpowers-executing-plans/` | 按既有实现计划逐步执行并设检查点。。用于目录浏览与选型。 | 暂无 | [GitHub](https://github.com/obra/superpowers/blob/main/skills/executing-plans/SKILL.md) |
 | `superpowers-finishing-a-development-branch` | `skills/opsx/superpowers/superpowers-finishing-a-development-branch/` | 实现完成后选择合并、PR 或清理的收尾路径。。用于目录浏览与选型。 | 暂无 | [GitHub](https://github.com/obra/superpowers/blob/main/skills/finishing-a-development-branch/SKILL.md) |
@@ -44,6 +45,26 @@ Superpowers 工作流技能（/superpowers:*），与 commands/superpowers 对�
 #### 注意事项
 
 未澄清前不要直接写代码；用户指令优先于技能默认。与用户显式指令冲突时以用户指令为准。
+
+### `superpowers-diagnosing`
+
+**路径**：`skills/opsx/superpowers/superpowers-diagnosing/`
+
+#### 核心能力
+
+先把问题收成可观察的陈述，再定位会话记录，按时间线、计划依从、重复劳动和绊倒等维度取证。每条发现都要有 path:line，没有出处就不算发现。
+
+#### 适用场景
+
+会话里出现重复劳动、计划被忽略、技能没触发、耗时或 token 异常，或要给 Superpowers 维护者写缺陷报告时使用。
+
+#### 主要覆盖内容
+
+覆盖问题收口、会话定位、分维度取证和带出处的报告。它不负责修改 Superpowers 本身，是否改上游由后续分拣决定。
+
+#### 注意事项
+
+上游目录名是 diagnosing-superpowers，本地目录是 superpowers-diagnosing，frontmatter 的 name 保持 diagnosing-superpowers。不要改技能正文。
 
 ### `superpowers-dispatching-parallel-agents`
 
