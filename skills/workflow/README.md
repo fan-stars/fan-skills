@@ -126,7 +126,7 @@ dialect/categories/mode 参数校验、init 分段 stdout、sync 追加 RED-*、
 
 #### 注意事项
 
-本技能不直接写完整 AGENTS.md；init 只渲染片段。categories 为空即停。openspec 模式另需项目名与前后端目录等必填参数。分支口径：feature/X 可回并 devLine，test 线不回 devLine；worktree 覆盖祖仓与子仓，细则在 f-boot-workflow。
+本技能不直接写完整 AGENTS.md；init 只渲染片段。categories 为空即停。openspec 模式另需项目名与前后端目录等必填参数。分支口径：feature/X 可回并 devLine，test 线不回 devLine；worktree 覆盖祖仓与子仓，细则在 f-boot-workflow。OpenSpec 正文要 MUST/SHALL；Superpowers 与红线冲突时听红线。
 
 ### `f-boot-init`
 
