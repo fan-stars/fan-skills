@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "generatedAt": "2026-12-12T18:05:05Z",
+  "generatedAt": "2026-12-13T03:33:58Z",
   "skills": {
     "agent-browser": {
       "contentHash": "ecc7641aea05f85ca3b11e7759d32aaf52fe05946ab4b63739c7bf78a41237a2",
@@ -199,7 +199,7 @@
       "copyCount": 1
     },
     "openspec": {
-      "contentHash": "869bad44616b5c2fd86f97ea14fc4b6229b7e0641c83b96ce68be4b07b0d7c2c",
+      "contentHash": "1b1c2119ec73b7f3bf79ccb01670d45a1c69477fe1b46e23034e7cfc00d0e127",
       "copyCount": 1
     },
     "openspec-apply-change": {
@@ -219,7 +219,7 @@
       "copyCount": 1
     },
     "openspec-explore": {
-      "contentHash": "af010dabab77023337d597d4bc05f670446b527049daef436a531acb6b0c3c3a",
+      "contentHash": "d2937e16f67226faec7dd04d750e6ff653ad53b5275601327ff078de549d259f",
       "copyCount": 1
     },
     "openspec-ff-change": {

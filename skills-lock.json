@@ -233,7 +233,7 @@
       "source": "Fission-AI/OpenSpec",
       "sourceType": "github",
       "skillPath": "skills/openspec-explore/SKILL.md",
-      "computedHash": "ac415d02f5f26087426857121e5845f4b7dfc2f8b669c44980b4473fba123c33"
+      "computedHash": "a112b3b8739af80a36c27b678f0d0ebfaa9e55794729b663d7ba5b8c5a59d211"
     },
     "openspec-ff-change": {
       "source": "Fission-AI/OpenSpec",
@@ -431,7 +431,7 @@
       "source": "Fission-AI/OpenSpec",
       "sourceType": "github",
       "skillPath": "skills/openspec/SKILL.md",
-      "computedHash": "45ffd80e750302e53d659442368de1340ab20997499bd290e3e7c59819064fa4"
+      "computedHash": "3efb997a866ba916c340a5e2f24ed7b9d0576460e13658849c8cb05d51ca6885"
     }
   }
 }
