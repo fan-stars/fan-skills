@@ -77,9 +77,13 @@ description: fan-base 派生项目的 Java 与后端细则。仅当工作区存�
 
 ## 出站 Web-REST
 
-`STD-REST-01` 必须。出站 HTTP 使用 Spring HTTP Interface，加 `@HttpExchange`。规范不写 Spring 版本。接口放在 `framework.<业务>.rest.api`，请求和响应 VO 放在该包下的 `request`、`response`。声明式接口是 `*Api`。业务依赖 `*ApiService`，实现类是 `*ApiServiceImpl`。配置类只注册 Service。转换器使用 `FastJsonRestMessageConverters.createFastJsonConverter`，由配置显式挂上。新的请求参数方法写到 `<basePackage>.framework.rest.core.util.RestParamUtils`。这个类可以改。
+`STD-REST-01` 必须。出站 HTTP 使用 Spring HTTP Interface，加 `@HttpExchange`。规范不写 Spring 版本。接口放在 `framework.<业务>.rest.api`，请求和响应 VO 放在该包下的 `request`、`response`。声明式接口是 `*Api`。业务依赖 `*ApiService`，实现类是 `*ApiServiceImpl`。配置类只注册 Service。新的请求参数方法写到 `<basePackage>.framework.rest.core.util.RestParamUtils`。这个类可以改。
 
-正例、反例、检查见 `references/examples.md` 的 `STD-REST-01`。
+`STD-REST-02` 必须。先按 `references/examples.md` 的「升级前的老仓」两条命令确认掩码真接上了：前缀是 `yudao.rest`，且 `HttpServiceFactoryImpl` 引用了 `RestLogMaskSpec`。只看到 `core/log` 包不算数——中间版本有类但工厂没用，注解是空的。没接上就停下，先按 `RED-FW-01` 取得授权再升级，不要把新类名硬搬进来。确认后每个 `*Api` 声明 `@RestLogMask`，`query`、`json`、`pathAfter` 覆盖该接口全部凭证与个人信息字段，含嵌套字段。凭证是签名、密钥、token、一次性验证码；手机号、证件号按个人信息同样打码。文本类业务文本不打码，例如短信模板里的签名内容 `sms_signature`，日志要能看出是哪条业务。给接口加字段前先把凭证找全：漏一个，就等于默认打开的出站日志把它打进 INFO。赛邮的验证码在 `vars.code`、收件手机号在 `to`，都在 json 集合里。掩码规则：长度小于 5 打 `****`，否则保留前 2 后 2。掩码同时作用于请求与响应体：响应里同名的业务字段（例如赛邮响应体的 `code` 平台状态码）也会被抹成 `****`，所以名单只放凭证与个人信息，别把要看的业务码塞进去。掩码只改日志文本，发出去的报文不经掩码。
+
+`STD-REST-03` 必须，前提同 `STD-REST-02`。消费方走工厂，不自己装转换器。纯 JSON 接口写一行 `createHttpService(XxxApi.class, BASE_URL)`；声明式客户端由 Service 内部持有，不放进容器。需要文本响应或原始 JSON 时用四参 `createHttpService(Class, String, RestJsonProfile, Consumer)`：`RestJsonProfile.TEXT_BODY_AND_RAW` 同时保留文本响应与原始 JSON，第四参是 `HttpServiceProxyFactory.Builder` 定制器，只能写参数解析、转换服务这类代理层配置，`RestClient.Builder` 的方法（如状态处理）写进去编译不过。不要自己调用 `FastJsonRestMessageConverters.createFastJsonConverter` 或 `apply(...)`：工厂已按接口掩码挂好转换器，自己再挂一遍会把掩码换回 `none()`，compare 日志随即打印明文凭证。配置前缀是 `yudao.rest`；`log.enabled` 默认打开，`log.compare-enabled` 默认关闭，只有 `fan-local` 打开。
+
+正例、反例、检查见 `references/examples.md` 的 `STD-REST-01`、`STD-REST-02`、`STD-REST-03`；命中老仓见同文件「升级前的老仓」。
 
 ## 数据访问
 

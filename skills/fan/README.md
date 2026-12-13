@@ -13,7 +13,7 @@ Fan 团队自行编写、非来自公开开源项目的 skills
 | `f-base-project-initializer` | `skills/fan/f-base-project-initializer/` | 从固定 fan-base / fan-base-vben 模板克隆并重命名，生成可运行的 Fan 全栈新项目。 | 暂无 | [GitHub](https://github.com/fan-stars/fan-skills/blob/master/.agents/skills/f-base-project-initializer/SKILL.md) |
 | `f-base-project-initializer-cn` | `skills/fan/f-base-project-initializer-cn/` | 中文指引：从固定 fan-base / fan-base-vben 模板初始化并重命名 Fan 全栈项目。 | 暂无 | [GitHub](https://github.com/fan-stars/fan-skills/blob/master/.agents/skills/f-base-project-initializer-cn/SKILL.md) |
 | `f-boot-agents` | `skills/fan/f-boot-agents/` | 维护 yudao 与 fan 共用的 AGENTS 红线、通用章节和 OpenSpec 骨架渲染。 | 暂无 | [本仓库](../../.agents/skills/f-boot-agents/SKILL.md) |
-| `f-boot-backend` | `skills/fan/f-boot-backend/` | fan-base 派生项目的 Java 后端细则，含租户上下文与异步传租入口，一律以 f-boot profile 为准不猜默认值。 | 暂无 | [本仓库](../../.agents/skills/f-boot-backend/SKILL.md) |
+| `f-boot-backend` | `skills/fan/f-boot-backend/` | fan-base 派生项目的 Java 后端细则，含租户上下文、异步传租与出站客户端掩码，一律以 f-boot profile 为准不猜默认值。 | 暂无 | [本仓库](../../.agents/skills/f-boot-backend/SKILL.md) |
 | `f-boot-init` | `skills/fan/f-boot-init/` | 从 fan-base 与 fan-base-vue3 固定模板，在空工作区初始化可验证的 Fan 新项目。 | 暂无 | [本仓库](../../.agents/skills/f-boot-init/SKILL.md) |
 | `f-boot-vue3` | `skills/fan/f-boot-vue3/` | fan-base 派生项目的 Vue3 前端细则，含租户标识读写约定，目录与版本以 f-boot profile 为准。 | 暂无 | [本仓库](../../.agents/skills/f-boot-vue3/SKILL.md) |
 | `f-boot-workflow` | `skills/fan/f-boot-workflow/` | fan-base 派生项目的分支、提交、格式化与 codegen 核对细则。 | 暂无 | [本仓库](../../.agents/skills/f-boot-workflow/SKILL.md) |
@@ -138,7 +138,7 @@ dialect/categories/mode 参数校验、init 分段 stdout、sync 追加 RED-*、
 
 #### 核心能力
 
-在存在 .fan-skills/f-boot/profile.yaml 时约束模块依赖、租户、REST、数据库、错误码与安全等后端红线，并从 profile 读取包名、目录与 SQL 指针；租户按 STD-TENANT-02 取上下文（请求线程外通常为空，用 getRequiredTenantId 失败即停），切换只用 TenantUtils.execute，事件/消息体带 tenantId，新增 Job 用 @TenantJob。
+在存在 `.fan-skills/f-boot/profile.yaml` 时约束模块依赖、租户、REST、数据库、错误码与安全等后端红线，并从 profile 读取包名、目录与 SQL 指针；租户按 STD-TENANT-02 取上下文（请求线程外通常为空，用 getRequiredTenantId 失败即停），切换只用 TenantUtils.execute，事件/消息体带 tenantId，新增 Job 用 @TenantJob；出站 Spring HTTP Interface 由 STD-REST-02 要求每个 *Api 用 @RestLogMask 覆盖凭证与个人信息，STD-REST-03 要求走工厂一行创建、禁止自行挂 Fastjson 转换器以免掩码失效。
 
 #### 适用场景
 
@@ -146,11 +146,11 @@ dialect/categories/mode 参数校验、init 分段 stdout、sync 追加 RED-*、
 
 #### 主要覆盖内容
 
-profile 先决与缺键即停、模块/依赖/framework 红线、STD-TENANT-02 的正例反例与检查、RED-TENANT-05/06/07、SmsCodeDO 的 @TenantIgnore 存量例外、DB/异常返回约定、错误码活号取自 ServiceErrorCodeRange、codegen 与阅读红线。
+profile 先决与缺键即停、模块/依赖/framework 红线、STD-TENANT-02 的正例反例与检查、RED-TENANT-05/06/07、SmsCodeDO 的 @TenantIgnore 存量例外、STD-REST-01/02/03 的包结构、接口级掩码与工厂定制入口及升级前老仓判定、DB/异常返回约定、错误码活号取自 ServiceErrorCodeRange、codegen 与阅读红线。
 
 #### 注意事项
 
-无 profile 立即停止。租户列默认值以 paths.sqlReadme 为准，GLOBAL_TENANT_ID（0）只用于平台共享行。错误码第二段只看 ServiceErrorCodeRange 下一号。不关闭既有安全防护，基础 CRUD 只用 f-base-codegen-mcp。
+无 profile 立即停止。租户列默认值以 paths.sqlReadme 为准，GLOBAL_TENANT_ID（0）只用于平台共享行。错误码第二段只看 ServiceErrorCodeRange 下一号。不关闭既有安全防护，基础 CRUD 只用 f-base-codegen-mcp。出站日志默认打开，新增或改动 *Api 字段后按 STD-REST-02 复查掩码，漏配即泄露凭证；本仓 starter 若无 framework.rest.core.log.RestLogMask，先按 RED-FW-01 取授权再升级。
 
 ### `f-boot-init`
 

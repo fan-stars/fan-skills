@@ -34,6 +34,75 @@
 
 检查：新的出站客户端能找到对应的 `*RestConfiguration`。
 
+## `STD-REST-02`
+
+正例：赛邮接口的 `appid`、`signature` 既可能出现在查询串，也可能出现在 JSON；验证码在 `vars.code`，收件手机号在 `to`。四个凭证位全覆盖，且查询名单不硬塞只在 body 里出现的字段：
+
+```java
+@HttpExchange
+@RestLogMask(query = {"signature", "appid"}, json = {"signature", "appid", "code", "to"})
+public interface SubmailSmsApi {
+
+    @PostExchange(url = "/sms/xsend.json", contentType = MediaType.APPLICATION_JSON_VALUE)
+    SubmailSmsRespVO xsend(@RequestBody SubmailSmsSendReqVO request);
+}
+```
+
+反例：只打码 `appid`、`signature`。`vars.code` 是一次性登录验证码，`to` 是手机号，出站日志默认打开，等于把真实验证码写进 INFO。
+
+反例：把短信模板签名 `sms_signature` 也加进 `json`。它是业务文本，打码后日志看不出是哪条业务，排查只剩一串 `****`。
+
+检查：打开 `*Api`，把它声明的字段逐个回答「打印出来会不会泄露」。漏掉的字段就是漏洞。
+
+## `STD-REST-03`
+
+正例：纯 JSON 接口一行拿到代理，工厂自动挂 FastJson 与本接口掩码：
+
+```java
+this.api = httpServiceFactory.createHttpService(DingTalkRobotGroupApi.class, BASE_URL);
+```
+
+正例：需要文本响应与原始 JSON 做比对时用四参形式。第四参是 `HttpServiceProxyFactory.Builder`，只能定制参数解析、转换服务这类代理层能力；自定义参数解析写在这里：
+
+```java
+this.api = httpServiceFactory.createHttpService(SubmailSmsApi.class, BASE_URL,
+        RestJsonProfile.TEXT_BODY_AND_RAW,
+        proxy -> proxy.customArgumentResolver(new SubmailQueryArgumentResolver()));
+```
+
+反例：把 `RestClient.Builder` 的方法写进第四参。第四参不是 `RestClient` 定制器，`defaultStatusHandler` 之类的状态处理属于 `RestClient.Builder`，塞进 `proxyCustomizer` 编译不过：
+
+```java
+this.api = httpServiceFactory.createHttpService(SubmailSmsApi.class, BASE_URL,
+        RestJsonProfile.TEXT_BODY_AND_RAW, builder -> builder.defaultStatusHandler(...));
+```
+
+反例：照旧写法自己装转换器。掩码被换回 `none()`，compare 日志随即打印明文凭证：
+
+```java
+this.api = httpServiceFactory.createHttpService(SubmailSmsApi.class, BASE_URL,
+        builder -> builder.configureMessageConverters(converters ->
+                converters.configureMessageConvertersList(FastJsonRestMessageConverters::apply)));
+```
+
+反例：把代理注册进容器交给 Spring 管理。声明式客户端只由 `*ApiServiceImpl` 内部持有。
+
+检查：`*ApiServiceImpl` 里搜 `FastJsonRestMessageConverters`，命中就是没按本规则写；再搜 `@RestLogMask`，没有就是漏了 `STD-REST-02`。
+
+## 升级前的老仓（`STD-REST-02` 的例外）
+
+识别分两档，两个条件都满足才算新版：
+
+```bash
+BASE=<paths.backendRoot>
+rg -n 'prefix = "yudao.rest"' "$BASE/yudao-framework"
+rg -n 'RestLogMaskSpec' "$BASE/yudao-framework/yudao-spring-boot-starter-web-rest/src/main/java/cn/iocoder/yudao/framework/rest/core/impl/HttpServiceFactoryImpl.java"
+```
+
+只看 `core/log` 包存在不够：中间版本已经有了 `RestLogMask` 与 `RestLogMaskSpec`，但工厂还没消费它、前缀仍是 `fan.rest`、`compareEnabled` 仍是 `true`，此时加了注解也不打码，等于假安全。第二条命令必须命中工厂，才能证明掩码真的接上了。
+
+2026-12-13 之后 demo 与 MCP 两条产品线都已合并到新版，正常情况下两档都通过；只有更早分叉出去的工作区会落在老仓。落在老仓时不要照抄本节的 `@RestLogMask` 与四参工厂，先按 `RED-FW-01` 取得升级授权，不要就地改 `yudao-framework`。
+
 ## `STD-DATA-01`
 
 正例：`cn.iocoder.yudao.module.system.dal.redis.oauth2.OAuth2AccessTokenRedisDAO`。
