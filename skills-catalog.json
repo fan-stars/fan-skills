@@ -41,17 +41,13 @@
       "title": "Fan 自研",
       "description": "Fan 团队自行编写、非来自公开开源项目的 skills"
     },
-    "openspec-legacy": {
-      "title": "OpenSpec（旧版）",
-      "description": "仓内原有 OpenSpec 技能套件（proposal-creation 等），与 opsx 新套件并存但不混用"
-    },
     "opsx/openspec": {
       "title": "Opsx / OpenSpec",
-      "description": "OpenSpec CLI 新技能套件（/opsx:*），与 commands/opsx 对应"
+      "description": "OpenSpec 2.4.0 技能套件（项目内 skills，无 slash 命令）"
     },
     "opsx/superpowers": {
       "title": "Opsx / Superpowers",
-      "description": "Superpowers 工作流技能（/superpowers:*），与 commands/superpowers 对应"
+      "description": "Superpowers 7.1.0 工作流技能（无 slash 命令）"
     }
   },
   "skills": {
@@ -225,12 +221,6 @@
       "skillsShUrl": null,
       "githubUrl": "https://github.com/fan-stars/fan-skills/blob/master/.agents/skills/f-java-springboot/SKILL.md"
     },
-    "f-openspec-profile-switch": {
-      "categories": [
-        "fan"
-      ],
-      "githubUrl": "https://github.com/fan-stars/fan-skills/blob/master/.agents/skills/f-openspec-profile-switch/SKILL.md"
-    },
     "f-project-runtime-manager": {
       "categories": [
         "workflow",
@@ -400,6 +390,12 @@
       "skillsShUrl": "https://skills.sh/antfu/skills/nuxt",
       "githubUrl": "https://github.com/antfu/skills/blob/main/skills/nuxt/SKILL.md"
     },
+    "openspec": {
+      "categories": [
+        "opsx/openspec"
+      ],
+      "githubUrl": "https://github.com/Fission-AI/OpenSpec/blob/v2.4.0/skills/openspec/SKILL.md"
+    },
     "openspec-apply-change": {
       "categories": [
         "opsx/openspec"
@@ -412,25 +408,11 @@
       ],
       "githubUrl": "https://github.com/Fission-AI/OpenSpec/blob/main/skills/openspec-archive-change/SKILL.md"
     },
-    "openspec-archiving": {
-      "categories": [
-        "openspec-legacy"
-      ],
-      "skillsShUrl": "https://skills.sh/forztf/open-skilled-sdd/openspec-archiving",
-      "githubUrl": "https://github.com/forztf/open-skilled-sdd/blob/main/skills/openspec-archiving/SKILL.md"
-    },
     "openspec-bulk-archive-change": {
       "categories": [
         "opsx/openspec"
       ],
       "githubUrl": "https://github.com/Fission-AI/OpenSpec/blob/main/skills/openspec-bulk-archive-change/SKILL.md"
-    },
-    "openspec-context-loading": {
-      "categories": [
-        "openspec-legacy"
-      ],
-      "skillsShUrl": "https://skills.sh/forztf/open-skilled-sdd/openspec-context-loading",
-      "githubUrl": "https://github.com/forztf/open-skilled-sdd/blob/main/skills/openspec-context-loading/SKILL.md"
     },
     "openspec-continue-change": {
       "categories": [
@@ -450,13 +432,6 @@
       ],
       "githubUrl": "https://github.com/Fission-AI/OpenSpec/blob/main/skills/openspec-ff-change/SKILL.md"
     },
-    "openspec-implementation": {
-      "categories": [
-        "openspec-legacy"
-      ],
-      "skillsShUrl": "https://skills.sh/forztf/open-skilled-sdd/openspec-implementation",
-      "githubUrl": "https://github.com/forztf/open-skilled-sdd/blob/main/skills/openspec-implementation/SKILL.md"
-    },
     "openspec-new-change": {
       "categories": [
         "opsx/openspec"
@@ -468,20 +443,6 @@
         "opsx/openspec"
       ],
       "githubUrl": "https://github.com/Fission-AI/OpenSpec/blob/main/skills/openspec-onboard/SKILL.md"
-    },
-    "openspec-proposal-creation": {
-      "categories": [
-        "openspec-legacy"
-      ],
-      "skillsShUrl": "https://skills.sh/forztf/open-skilled-sdd/openspec-proposal-creation",
-      "githubUrl": "https://github.com/forztf/open-skilled-sdd/blob/main/skills/openspec-proposal-creation/SKILL.md"
-    },
-    "openspec-proposal-creation-cn": {
-      "categories": [
-        "openspec-legacy"
-      ],
-      "skillsShUrl": "https://skills.sh/forztf/open-skilled-sdd/openspec-proposal-creation-cn",
-      "githubUrl": "https://github.com/forztf/open-skilled-sdd/blob/main/skills/openspec-proposal-creation-cn/SKILL.md"
     },
     "openspec-propose": {
       "categories": [
@@ -554,6 +515,12 @@
         "opsx/superpowers"
       ],
       "githubUrl": "https://github.com/obra/superpowers/blob/main/skills/brainstorming/SKILL.md"
+    },
+    "superpowers-diagnosing": {
+      "categories": [
+        "opsx/superpowers"
+      ],
+      "githubUrl": "https://github.com/obra/superpowers/blob/v7.1.0/skills/diagnosing-superpowers/SKILL.md"
     },
     "superpowers-dispatching-parallel-agents": {
       "categories": [

@@ -1,12 +1,5 @@
-# Commands（opsx 配套）
+# Commands
 
-本目录存放与 `opsx/openspec`、`opsx/superpowers` 技能对应的 slash 命令，布局对齐
-`~/.openspec-profiles/opsx/commands/` 的 **嵌套规范**：
+OpenSpec 2.x 与 Superpowers 7.x 起不再使用 slash 命令。工作流以 `fan-skills/.agents/skills/` 里的技能为准。
 
-- `opsx/<id>.md` → 用户输入 `/opsx:<id>`（Cursor 投影时常变为扁平 `opsx-<id>.md`）
-- `superpowers/<id>.md` → `/superpowers:<id>`
-
-本仓只保存 **canonical 嵌套** 形态。部署到各工具由 `f-openspec-profile-switch` 负责整形。
-
-若文件正文含 `PLACEHOLDER`，表示收录时本机 vault 命令为空，应以 skill 为准，并用
-`openspec update` / profile-switch 再生后覆盖。
+本目录不再存放 `opsx/` 或 `superpowers/` 占位文件。

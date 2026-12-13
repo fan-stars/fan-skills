@@ -97,12 +97,6 @@
       "skillPath": ".agents/skills/f-java-springboot/SKILL.md",
       "computedHash": "84160ddd530eb880450cc2dfa28791c854eaf507f4e708a0d02fda41a992102d"
     },
-    "f-openspec-profile-switch": {
-      "source": "fan-stars/fan-skills",
-      "sourceType": "github",
-      "skillPath": ".agents/skills/f-openspec-profile-switch/SKILL.md",
-      "computedHash": "21e828046b0f15cb81be799863c86a90749123af21748184939f4ffcc35d7d22"
-    },
     "f-project-runtime-manager": {
       "source": "fan-stars/fan-skills",
       "sourceType": "github",
@@ -215,103 +209,73 @@
       "source": "Fission-AI/OpenSpec",
       "sourceType": "github",
       "skillPath": "skills/openspec-apply-change/SKILL.md",
-      "computedHash": "6ca955e45037068b324c2b5c13fdec37e492c7570d8dae8c576e5b1c2b194e43"
+      "computedHash": "db257a5123c9552bbc37da1c16bbfd388111d3e11c967d7b734aa05216e08e64"
     },
     "openspec-archive-change": {
       "source": "Fission-AI/OpenSpec",
       "sourceType": "github",
       "skillPath": "skills/openspec-archive-change/SKILL.md",
-      "computedHash": "561dcd49c458fe34b4b1a511b674ea7313c00205172b8e726aa4e80b46eab9ee"
-    },
-    "openspec-archiving": {
-      "source": "forztf/open-skilled-sdd",
-      "sourceType": "github",
-      "skillPath": "skills/openspec-archiving/SKILL.md",
-      "computedHash": "618b070a388486ae98d95f12235c9e98ea3d6697352b5ead353982f7d090cffc"
+      "computedHash": "f640747037f784e5efea61d85e6110339035480944513b50ff92301eb97e08c0"
     },
     "openspec-bulk-archive-change": {
       "source": "Fission-AI/OpenSpec",
       "sourceType": "github",
       "skillPath": "skills/openspec-bulk-archive-change/SKILL.md",
-      "computedHash": "0b812774fc010f187d771160f7e0cad87a6f20dc7320a315c365c8868280493b"
-    },
-    "openspec-context-loading": {
-      "source": "forztf/open-skilled-sdd",
-      "sourceType": "github",
-      "skillPath": "skills/openspec-context-loading/SKILL.md",
-      "computedHash": "1689b4b16cef43b1f6da7b1b9c80180d4ccf7a26f4f762f5e307fc027f3919b7"
+      "computedHash": "3c0f601b335dca8fbe2be006708d2cb5a884706a3f3f92d59b7f747c7f4dda70"
     },
     "openspec-continue-change": {
       "source": "Fission-AI/OpenSpec",
       "sourceType": "github",
       "skillPath": "skills/openspec-continue-change/SKILL.md",
-      "computedHash": "92df838cb3cb230499eed8f2500d4c7563d478ba1d0501843785ab88c3940662"
+      "computedHash": "fefdb1d0bf284b22dc7dac270a110b083a905d49d0a9b4e998620c65ced98710"
     },
     "openspec-explore": {
       "source": "Fission-AI/OpenSpec",
       "sourceType": "github",
       "skillPath": "skills/openspec-explore/SKILL.md",
-      "computedHash": "54f242e5deb3090186460fdeaff437585aaf9c314571859466625aa86dda6b57"
+      "computedHash": "ac415d02f5f26087426857121e5845f4b7dfc2f8b669c44980b4473fba123c33"
     },
     "openspec-ff-change": {
       "source": "Fission-AI/OpenSpec",
       "sourceType": "github",
       "skillPath": "skills/openspec-ff-change/SKILL.md",
-      "computedHash": "2eefb9ad58410681c031e0e7604b218d65d269f25631d31787e23cc53bf615a7"
-    },
-    "openspec-implementation": {
-      "source": "forztf/open-skilled-sdd",
-      "sourceType": "github",
-      "skillPath": "skills/openspec-implementation/SKILL.md",
-      "computedHash": "07da259f3bad1632ced61cb553d35c16f4f263d1d041712b6a4e0802653e502d"
+      "computedHash": "529ca0f084e7081d63f37d1f7f350267e459c0fd2f0aeddba552f153d918268d"
     },
     "openspec-new-change": {
       "source": "Fission-AI/OpenSpec",
       "sourceType": "github",
       "skillPath": "skills/openspec-new-change/SKILL.md",
-      "computedHash": "8eaf2431b79f8c6b06644296d0ecb21a7b897623d28f69f1e7968fa55a7eba99"
+      "computedHash": "914c8202a299e391b8b29f8e9a9c025e0e8cc9b50f152b8a25a53576ec26202e"
     },
     "openspec-onboard": {
       "source": "Fission-AI/OpenSpec",
       "sourceType": "github",
       "skillPath": "skills/openspec-onboard/SKILL.md",
-      "computedHash": "aa3a2f9a1c052e543f59e5d0d646114564c45a659a4fcd03919a97c8606d6a02"
-    },
-    "openspec-proposal-creation": {
-      "source": "forztf/open-skilled-sdd",
-      "sourceType": "github",
-      "skillPath": "skills/openspec-proposal-creation/SKILL.md",
-      "computedHash": "4daf55467d064d664d2ca6eb5434ee9c1bfb6c14c94ec43b02aee477e55da684"
-    },
-    "openspec-proposal-creation-cn": {
-      "source": "forztf/open-skilled-sdd",
-      "sourceType": "github",
-      "skillPath": "skills/openspec-proposal-creation-cn/SKILL.md",
-      "computedHash": "49392b0868376bf851ede067a7faaa4408b8c6764169fa4b0608e35593b2e050"
+      "computedHash": "f72abc4d4b5ea2ed4f278e2e11389318798843eee59ad4c1471ace008a286f38"
     },
     "openspec-propose": {
       "source": "Fission-AI/OpenSpec",
       "sourceType": "github",
       "skillPath": "skills/openspec-propose/SKILL.md",
-      "computedHash": "522946d165990f1de9ca7040cca289e1c708db0c2ceae9bc9ff4c28f8500ac1f"
+      "computedHash": "b293df391b46cc3f8e2de010d87ba6798e6a63bef90436daf6d4469f7b7e9992"
     },
     "openspec-sync-specs": {
       "source": "Fission-AI/OpenSpec",
       "sourceType": "github",
       "skillPath": "skills/openspec-sync-specs/SKILL.md",
-      "computedHash": "6011e1aea392133f4cefc2009ec9fc60f298ffb9e8a75122d929c51037381fa5"
+      "computedHash": "282d66a928e6548bb70436e3dee129410a4b4a676a614934da84bda1a054a7e4"
     },
     "openspec-update-change": {
       "source": "Fission-AI/OpenSpec",
       "sourceType": "github",
       "skillPath": "skills/openspec-update-change/SKILL.md",
-      "computedHash": "ecc52f20f6fb303e2b87508576c340895e92775ae19f511cb8afb625ee1aa2e8"
+      "computedHash": "1351cbf78f8662eeab888848a0f210ebddcb0bb3bbf7a94a978b4f93bff9fa6a"
     },
     "openspec-verify-change": {
       "source": "Fission-AI/OpenSpec",
       "sourceType": "github",
       "skillPath": "skills/openspec-verify-change/SKILL.md",
-      "computedHash": "7951fec6573354da03974d7708742160ac3277e63827bb56a2a5f9689d990f91"
+      "computedHash": "dcb3bf9c19835f269e3df8009dc7c57baa9a5652cea5edef4a65c4b2814f086c"
     },
     "pdf": {
       "source": "anthropics/skills",
@@ -335,85 +299,85 @@
       "source": "obra/superpowers",
       "sourceType": "github",
       "skillPath": "skills/brainstorming/SKILL.md",
-      "computedHash": "bba47904a7f6bbee3bf8a107ebbe84e65d392be683bbb898ded736b29e415f90"
+      "computedHash": "76fc1645fc9f1d0945e523808d7cbcc4df5edc03dfa6b634f52bc20d7f7733d3"
     },
     "superpowers-dispatching-parallel-agents": {
       "source": "obra/superpowers",
       "sourceType": "github",
       "skillPath": "skills/dispatching-parallel-agents/SKILL.md",
-      "computedHash": "76806091c7f923ba2596546b19cccd98a08e57a68745df77c3a7b998fe838e2b"
+      "computedHash": "1968923066f3b707eb01d1992cdf4c42284c3855f70253b9cd5000ff45fca13c"
     },
     "superpowers-executing-plans": {
       "source": "obra/superpowers",
       "sourceType": "github",
       "skillPath": "skills/executing-plans/SKILL.md",
-      "computedHash": "e2102f11631433939f162d383d769f8257d859d6639e0e14969cda3ef0a95eca"
+      "computedHash": "a567f05258a0613e5dce5f00c4e56a0d1be10f58278f8de0855365135890f45e"
     },
     "superpowers-finishing-a-development-branch": {
       "source": "obra/superpowers",
       "sourceType": "github",
       "skillPath": "skills/finishing-a-development-branch/SKILL.md",
-      "computedHash": "5c8d4b59aedb14c94e2f5d787a3265e858e8f53d4ceffe7ff1c15878a52b0e91"
+      "computedHash": "7824c297fbe22e14d21d7622c7ebdc24c23aac3e2887762586ab2de860a8f9b9"
     },
     "superpowers-receiving-code-review": {
       "source": "obra/superpowers",
       "sourceType": "github",
       "skillPath": "skills/receiving-code-review/SKILL.md",
-      "computedHash": "c9382e92b8f32363566068ecfed19d3b2651eaf40d3942b24840f839dedfc406"
+      "computedHash": "091df1629510af1b92fc4abd6f96732ebedb4cb2c0f3457e8f2740b0504a2438"
     },
     "superpowers-requesting-code-review": {
       "source": "obra/superpowers",
       "sourceType": "github",
       "skillPath": "skills/requesting-code-review/SKILL.md",
-      "computedHash": "5a3a44a3667800e2dc836829c6b92fada51e6dc58ac144ec05fe59f47d6bcd84"
+      "computedHash": "945314838339f49893344b64a86a3efc6cefba961a369595d46d7c16ca82d331"
     },
     "superpowers-subagent-driven-development": {
       "source": "obra/superpowers",
       "sourceType": "github",
       "skillPath": "skills/subagent-driven-development/SKILL.md",
-      "computedHash": "905a2b9be59b734dbe166525ad31dcaaf712a75926135adee1f554557aba5744"
+      "computedHash": "f1fb1d55d7d3b98b35c6991851fbdcb8183ea9c72fa95e87513e3e643eb6d25c"
     },
     "superpowers-systematic-debugging": {
       "source": "obra/superpowers",
       "sourceType": "github",
       "skillPath": "skills/systematic-debugging/SKILL.md",
-      "computedHash": "4999cb851360485eca5074e727bbdd62ef20549c5d5b01216fcbf5831badb473"
+      "computedHash": "4dde5f76c1be1fa303299b7396dfe628ea91ed46e77287886894192647ef7ea8"
     },
     "superpowers-test-driven-development": {
       "source": "obra/superpowers",
       "sourceType": "github",
       "skillPath": "skills/test-driven-development/SKILL.md",
-      "computedHash": "7dee67b4af6bdccc7a914ca34533184d64592d0f5b23aeae631538168db14994"
+      "computedHash": "64b03fce4aee5a97a93160cea8111f3ba13a17b7c001db4bd5836d67fd10705d"
     },
     "superpowers-using-git-worktrees": {
       "source": "obra/superpowers",
       "sourceType": "github",
       "skillPath": "skills/using-git-worktrees/SKILL.md",
-      "computedHash": "085a45ee3de432bdb2768011591d9a882cb6c759e2317f379226451c5618fe8e"
+      "computedHash": "6bbbcfc3efe0babb016239d0a9faa487a5dc4714e4a20f45994c19950a3ecdd0"
     },
     "superpowers-using-superpowers": {
       "source": "obra/superpowers",
       "sourceType": "github",
       "skillPath": "skills/using-superpowers/SKILL.md",
-      "computedHash": "316e29381219adf0cac62190c67aeabf427d6e6e5f2735541d502b3d339be7aa"
+      "computedHash": "82c5c8866ad7f5dd4440ce66bd7806ba48a2f13771beae5cf112e53f08fe36ba"
     },
     "superpowers-verification-before-completion": {
       "source": "obra/superpowers",
       "sourceType": "github",
       "skillPath": "skills/verification-before-completion/SKILL.md",
-      "computedHash": "ea52d15aabaf72bc6b558efe2c126f161b53961090ddcd712000273bfe8c7b6c"
+      "computedHash": "2befe7fc55bcadaa3d97dd9e8efeb633d2561c0ebe74c5a8b17c4d9e7e4520b3"
     },
     "superpowers-writing-plans": {
       "source": "obra/superpowers",
       "sourceType": "github",
       "skillPath": "skills/writing-plans/SKILL.md",
-      "computedHash": "4fd4627d2c02367879c0307d7249270bed633317ff9be82e926a6d57bf5d331b"
+      "computedHash": "8b9dc99f47da6f61983203fe4dc0f47d4ca7bdb75bfe81964b2ccbf3b32e3b3b"
     },
     "superpowers-writing-skills": {
       "source": "obra/superpowers",
       "sourceType": "github",
       "skillPath": "skills/writing-skills/SKILL.md",
-      "computedHash": "38ba648975ae6ba512d6695676f146163db61a496b867f716f4bdfb0ee3aca3e"
+      "computedHash": "cbcc3623470fe1a73b81c5f67fd61856e7fe9318129661949355976872bab233"
     },
     "vben": {
       "source": "vbenjs/skills",
@@ -456,6 +420,18 @@
       "sourceType": "github",
       "skillPath": "skills/xlsx/SKILL.md",
       "computedHash": "f5945e6e76dc7c178375e5cdf3140959b30cbcd4570ec3dc62296812259fc38d"
+    },
+    "superpowers-diagnosing": {
+      "source": "obra/superpowers",
+      "sourceType": "github",
+      "skillPath": "skills/diagnosing-superpowers/SKILL.md",
+      "computedHash": "ab305a571efeeaf0273c2401328e8ab87caf99747664360da4b420846260b601"
+    },
+    "openspec": {
+      "source": "Fission-AI/OpenSpec",
+      "sourceType": "github",
+      "skillPath": "skills/openspec/SKILL.md",
+      "computedHash": "45ffd80e750302e53d659442368de1340ab20997499bd290e3e7c59819064fa4"
     }
   }
 }

@@ -7,3 +7,5 @@
 # Python 运行时缓存（render 复制派生树时会带入，不入库）
 __pycache__/
 *.pyc
+
+.superpowers/
