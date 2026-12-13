@@ -13,9 +13,9 @@ Fan 团队自行编写、非来自公开开源项目的 skills
 | `f-base-project-initializer` | `skills/fan/f-base-project-initializer/` | 从固定 fan-base / fan-base-vben 模板克隆并重命名，生成可运行的 Fan 全栈新项目。 | 暂无 | [GitHub](https://github.com/fan-stars/fan-skills/blob/master/.agents/skills/f-base-project-initializer/SKILL.md) |
 | `f-base-project-initializer-cn` | `skills/fan/f-base-project-initializer-cn/` | 中文指引：从固定 fan-base / fan-base-vben 模板初始化并重命名 Fan 全栈项目。 | 暂无 | [GitHub](https://github.com/fan-stars/fan-skills/blob/master/.agents/skills/f-base-project-initializer-cn/SKILL.md) |
 | `f-boot-agents` | `skills/fan/f-boot-agents/` | 维护 yudao 与 fan 共用的 AGENTS 红线、通用章节和 OpenSpec 骨架渲染。 | 暂无 | [本仓库](../../.agents/skills/f-boot-agents/SKILL.md) |
-| `f-boot-backend` | `skills/fan/f-boot-backend/` | fan-base 派生项目的 Java 后端细则，一律以 f-boot profile 为准不猜默认值。 | 暂无 | [本仓库](../../.agents/skills/f-boot-backend/SKILL.md) |
+| `f-boot-backend` | `skills/fan/f-boot-backend/` | fan-base 派生项目的 Java 后端细则，含租户上下文与异步传租入口，一律以 f-boot profile 为准不猜默认值。 | 暂无 | [本仓库](../../.agents/skills/f-boot-backend/SKILL.md) |
 | `f-boot-init` | `skills/fan/f-boot-init/` | 从 fan-base 与 fan-base-vue3 固定模板，在空工作区初始化可验证的 Fan 新项目。 | 暂无 | [本仓库](../../.agents/skills/f-boot-init/SKILL.md) |
-| `f-boot-vue3` | `skills/fan/f-boot-vue3/` | fan-base 派生项目的 Vue3 前端细则，目录与版本以 f-boot profile 为准。 | 暂无 | [本仓库](../../.agents/skills/f-boot-vue3/SKILL.md) |
+| `f-boot-vue3` | `skills/fan/f-boot-vue3/` | fan-base 派生项目的 Vue3 前端细则，含租户标识读写约定，目录与版本以 f-boot profile 为准。 | 暂无 | [本仓库](../../.agents/skills/f-boot-vue3/SKILL.md) |
 | `f-boot-workflow` | `skills/fan/f-boot-workflow/` | fan-base 派生项目的分支、提交、格式化与 codegen 核对细则。 | 暂无 | [本仓库](../../.agents/skills/f-boot-workflow/SKILL.md) |
 | `f-enterprise-source-reverse-engineering` | `skills/fan/f-enterprise-source-reverse-engineering/` | 面向双 PHP 遗留系统的项目强隔离、增量证据索引、可恢复运行与失败关闭质量门禁技能。 | 暂无 | [GitHub](https://github.com/fan-stars/fan-skills/blob/master/.agents/skills/f-enterprise-source-reverse-engineering/SKILL.md) |
 | `f-git-origin-doc` | `skills/fan/f-git-origin-doc/` | 读旧机器块与本机盘点合并后覆盖写回工作区 .git-origin/README.md。 | 暂无 | [GitHub](https://github.com/fan-stars/fan-skills/blob/master/.agents/skills/f-git-origin-doc/SKILL.md) |
@@ -118,7 +118,7 @@ Ant Design 6 项目出现间距混乱、迁移或 PR 审计时使用。也可在
 
 #### 核心能力
 
-按 dialect 与 categories 提供 init 渲染、向已有 AGENTS 追加缺失 RED-* 的 sync，以及在 openspec/config.yaml 缺失时写出 OpenSpec 骨架；分支段与骨架写明 feature/X 可回并 devLine、test 线不回 devLine；正文放在 references，由脚本输出分段结果供调用方合成。
+按 dialect 与 categories 提供 init 渲染、向已有 AGENTS 追加缺失 RED-* 的 sync，以及在 openspec/config.yaml 缺失时写出 OpenSpec 骨架；分支段与骨架写明 feature/X 可回并 devLine、test 线不回 devLine；租户红线含 RED-TENANT-05/06/07：租户列默认值以 profile 的 paths.sqlReadme 为准、异步/消息/任务入口显式传租户、无 tenant_id 的新表必须 @TenantIgnore 并写明平台域；正文放在 references，由脚本输出分段结果供调用方合成。
 
 #### 适用场景
 
@@ -126,7 +126,7 @@ Ant Design 6 项目出现间距混乱、迁移或 PR 审计时使用。也可在
 
 #### 主要覆盖内容
 
-dialect/categories/mode 参数校验、init 分段 stdout、sync 追加 RED-*、openspec 骨架写出、调用方 16 步合成约定与版本写入协作关系声明。
+dialect/categories/mode 参数校验、init 分段 stdout、sync 追加 RED-*、RED-TENANT-05/06/07 及指纹、openspec 骨架写出、调用方 16 步合成约定与版本写入协作关系声明。
 
 #### 注意事项
 
@@ -138,7 +138,7 @@ dialect/categories/mode 参数校验、init 分段 stdout、sync 追加 RED-*、
 
 #### 核心能力
 
-在存在 .fan-skills/f-boot/profile.yaml 时约束模块依赖、租户、REST、数据库、错误码与安全等后端红线，并从 profile 读取包名、目录与 SQL 指针。
+在存在 .fan-skills/f-boot/profile.yaml 时约束模块依赖、租户、REST、数据库、错误码与安全等后端红线，并从 profile 读取包名、目录与 SQL 指针；租户按 STD-TENANT-02 取上下文（请求线程外通常为空，用 getRequiredTenantId 失败即停），切换只用 TenantUtils.execute，事件/消息体带 tenantId，新增 Job 用 @TenantJob。
 
 #### 适用场景
 
@@ -146,11 +146,11 @@ dialect/categories/mode 参数校验、init 分段 stdout、sync 追加 RED-*、
 
 #### 主要覆盖内容
 
-profile 先决与缺键即停、模块/依赖/framework 红线、租户与 DB/异常返回约定、错误码活号取自 ServiceErrorCodeRange、codegen 与阅读红线。
+profile 先决与缺键即停、模块/依赖/framework 红线、STD-TENANT-02 的正例反例与检查、RED-TENANT-05/06/07、SmsCodeDO 的 @TenantIgnore 存量例外、DB/异常返回约定、错误码活号取自 ServiceErrorCodeRange、codegen 与阅读红线。
 
 #### 注意事项
 
-无 profile 立即停止。错误码第二段只看 ServiceErrorCodeRange 下一号。不关闭既有安全防护，基础 CRUD 只用 f-base-codegen-mcp。
+无 profile 立即停止。租户列默认值以 paths.sqlReadme 为准，GLOBAL_TENANT_ID（0）只用于平台共享行。错误码第二段只看 ServiceErrorCodeRange 下一号。不关闭既有安全防护，基础 CRUD 只用 f-base-codegen-mcp。
 
 ### `f-boot-init`
 
@@ -178,7 +178,7 @@ profile 先决与缺键即停、模块/依赖/framework 红线、租户与 DB/�
 
 #### 核心能力
 
-约束前端改动范围、Element Plus 组件与 SearchForm 列表约定、API 目录与分页字段，以及 catalog 版本来源；测试只写测试分支。
+约束前端改动范围、Element Plus 组件与 SearchForm 列表约定、API 目录与分页字段，以及 catalog 版本来源；租户按 STD-FE-09 只用 @/utils/auth 的 getTenantId/setTenantId/getVisitTenantId/setVisitTenantId，上传等绕过 axios 拦截器的请求自己设 tenant-id 头；测试只写测试分支。
 
 #### 适用场景
 
@@ -186,11 +186,11 @@ profile 先决与缺键即停、模块/依赖/framework 红线、租户与 DB/�
 
 #### 主要覆盖内容
 
-profile 先决、RED-FE 与测试红线、catalog 版本栈、src/api 与 axios 约定、pageNo/pageSize 分页、示例与检查条目。
+profile 先决、RED-FE 与测试红线、STD-FE-09 租户正反例与检查条目、RED-TENANT-05/06/07 的前端口径、catalog 版本栈、src/api 与 axios 约定、pageNo/pageSize 分页、示例与检查条目。
 
 #### 注意事项
 
-无 profile 立即停止。未点名不改 referenceRoot。版本号不写死在技能正文，一律读 catalog 文件。
+无 profile 立即停止。VITE_APP_TENANT_ENABLE 控制登录页租户选择与顶栏切换，为假时不渲染入口；禁止直接读写 localStorage 的 tenantId。未点名不改 referenceRoot。版本号不写死在技能正文，一律读 catalog 文件。
 
 ### `f-boot-workflow`
 
@@ -198,7 +198,7 @@ profile 先决、RED-FE 与测试红线、catalog 版本栈、src/api 与 axios 
 
 #### 核心能力
 
-按 f-boot profile 执行任务工作树布局（.tmp/.worktree/<slug> 下的 ancestor/后端/前端，worktree 覆盖祖仓与子仓）、分支拓扑（feature/X 可回并 devLine，test 线不回 devLine）、非合并提交前缀、改动范围格式化（Eclipse JDT/impsort）以及基础 CRUD 生成后的 8 项核对。
+按 f-boot profile 执行任务工作树布局（.tmp/.worktree/<slug> 下的 ancestor/后端/前端，worktree 覆盖祖仓与子仓）、分支拓扑（feature/X 可回并 devLine，test 线不回 devLine）、非合并提交前缀、改动范围格式化（Eclipse JDT/impsort）、租户 DO 基线（有 tenant_id 继承 TenantBaseDO，无 tenant_id 的新表必须 @TenantIgnore）以及基础 CRUD 生成后的 8 项核对。
 
 #### 适用场景
 
@@ -206,11 +206,11 @@ profile 先决、RED-FE 与测试红线、catalog 版本栈、src/api 与 axios 
 
 #### 主要覆盖内容
 
-profile 先决、工作树位置与建立命令、GIT/TEST/CODEGEN/DB 红线、分支占位符与合并方向（feature/X 可回并 devLine、test 线不回 devLine）、提交模板与合并例外、格式化脚本与 fixtures、task-worktree 范围脚本、codegen 核对清单。
+profile 先决、工作树位置与建立命令、GIT/TEST/CODEGEN/DB 红线、租户 DO 与租户列默认值口径、RED-TENANT-05/06/07 指纹、分支占位符与合并方向（feature/X 可回并 devLine、test 线不回 devLine）、提交模板与合并例外、格式化脚本与 fixtures、task-worktree 范围脚本、codegen 核对清单。
 
 #### 注意事项
 
-无 profile 立即停止。合并提交不套前缀模板。格式化只动本次改动文本；未点名不 push。分支口径：feature/X 可回并 devLine，test 线不回 devLine；worktree 覆盖祖仓与子仓，清理后两边各查一次。
+无 profile 立即停止。合并提交不套前缀模板。格式化只动本次改动文本；未点名不 push。分支口径：feature/X 可回并 devLine，test 线不回 devLine；worktree 覆盖祖仓与子仓，清理后两边各查一次。租户列默认值以 profile 的 paths.sqlReadme 为准，无 tenant_id 的新表 DO 必须 @TenantIgnore 并写明平台域。
 
 ### `f-enterprise-source-reverse-engineering`
 

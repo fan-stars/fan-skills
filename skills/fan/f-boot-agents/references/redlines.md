@@ -13,6 +13,9 @@
 - `RED-TENANT-02` 代码按租户开启编写。部署配置里的关闭只是部署态。
 - `RED-TENANT-03` `tenantId` 只来自租户上下文，不从请求参数取。
 - `RED-TENANT-04` 忽略租户只用 `@TenantIgnore`、`TenantUtils.executeIgnore`、`@TenantJob`，并写明原因。
+- `RED-TENANT-05` 租户级表的 `tenant_id` 默认值以 profile 的 `paths.sqlReadme` 为准；`0` 只用于 `TenantUtils.GLOBAL_TENANT_ID` 的平台共享行，不得作为租户级表的缺省归属；`@TenantIgnore` 存量表的列默认值见 `sqlReadme` 例外。
+- `RED-TENANT-06` 新增异步、消息、任务入口必须显式传租户：新增消息/事件体带 `tenantId`，消费前 `TenantUtils.execute`；新增 Job 用 `@TenantJob`，不得读请求上下文；存量 Spring `@Async` 且线程池已由 `TtlRunnable` 装饰的，可继续依赖 TTL；未装饰线程池、裸线程、第三方线程不得依赖上下文。
+- `RED-TENANT-07` 没有 `tenant_id` 的新表必须 `@TenantIgnore` 并写明平台域；新表不得采用“有 `tenant_id` 但 `@TenantIgnore`”的形态（`system_sms_code` 仅存量例外）；禁止既无字段也无注解。
 - `RED-DB-01` 业务库只用 MySQL。有逻辑删除的表不建唯一索引。
 - `RED-DB-02` DDL、号段、自增以 profile 的 `paths.sqlReadme` 为准，不在规范里复制第二份。
 - `RED-DB-03` 新表名按段数切：一段时模块与业务同名、类名为该段 Pascal；二段时模块为第一段、业务与类名为第二段；三段及以上仍是一段模块、一段或两段业务、再加至少一段实体。存量表不改名。建表后允许人工覆盖 `moduleName` / `businessName` / `className`，由人指定、工具不猜；覆盖不算违规。拆分与正例见 profile 的 `paths.sqlReadme`。

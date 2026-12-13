@@ -63,3 +63,12 @@
 反例：把新增、导出放进查询表单的按钮项，或给 `SearchForm` 再写 `:inline` / `-mb-15px`。
 
 检查：新列表页没有 `el-form :inline` 的搜索区；页面级按钮位于 `el-table` 之前；弹框内查询带 `:max-columns`，页面级列表不带。仓库里 `:inline="true"` 只应出现在 `SearchForm` 内部；存量手写搜索区已全部迁移。
+
+## `STD-FE-09`
+
+正例：请求前用 `getTenantId()` 取当前租户，切换租户走 `setTenantId()` 后刷新页面数据。上传组件自己拼 header 时同样用 `getTenantId()`。
+
+反例：页面里直接 `localStorage.getItem('tenantId')`，或把租户号硬编码进请求参数。
+
+检查：前端出现 `localStorage` 读租户的地方都改为 `@/utils/auth`；`VITE_APP_TENANT_ENABLE` 为假时不渲染切换入口。
+

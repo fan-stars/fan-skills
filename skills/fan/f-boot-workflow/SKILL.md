@@ -160,7 +160,7 @@ Native 规格若要 TDD，测试写在 `<testBranchPattern>` 匹配的分支，�
 
 基础类生成使用技能 `f-base-codegen-mcp`。生成后人工核对：
 
-1. 有 `tenant_id` 的 DO 继承 `TenantBaseDO`。
+1. 有 `tenant_id` 的 DO 继承 `TenantBaseDO`；列默认值以 `sqlReadme` 为准。没有 `tenant_id` 的新表 DO 必须 `@TenantIgnore` 并写明平台域。
 2. `moduleName` 是显式写入的，不是从表名前缀猜的。
 3. 错误码第二段等于 `ServiceErrorCodeRange` 为该模块登记的号。空常量文件不得停在既有已占编号上，示例见 `references/workflow-details.md`。
 4. 菜单号落在 `<sqlReadme>` 的模块号段内。

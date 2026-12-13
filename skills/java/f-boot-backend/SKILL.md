@@ -26,6 +26,9 @@ description: fan-base 派生项目的 Java 与后端细则。仅当工作区存�
 - `RED-TENANT-02` 代码按租户开启编写。
 - `RED-TENANT-03` `tenantId` 只来自租户上下文。
 - `RED-TENANT-04` 忽略租户只走既有三种写法并写明原因。
+- `RED-TENANT-05` 租户列的默认值以 SQL README 为准，`0` 不作缺省归属，见 `STD-TENANT-02`。
+- `RED-TENANT-06` 异步、消息、任务入口显式传租户，见 `STD-TENANT-02`。
+- `RED-TENANT-07` 无 `tenant_id` 的新表 `@TenantIgnore` 并写明平台域，见 `STD-TENANT-02`。
 - `RED-DB-01` 业务库只用 MySQL，有逻辑删除的表不建唯一索引。
 - `RED-DB-02` DDL、号段、自增以 profile 的 SQL README 为准。
 - `RED-DB-03` 新表名按段数切，存量表不改名。
@@ -104,11 +107,15 @@ description: fan-base 派生项目的 Java 与后端细则。仅当工作区存�
 
 正例、反例、检查见 `references/examples.md` 的 `STD-JAVA-02`。
 
-## 租户
+## 租户上下文与异步
 
 `STD-TENANT-01` 必须。表有 `tenant_id` 则 DO 继承 `TenantBaseDO`，没有则继承 `BaseDO`。代码按租户开启编写。`application.yaml` 里的关闭只是部署态。`tenantId` 只来自租户上下文。忽略租户只用 `@TenantIgnore`、`TenantUtils.executeIgnore` 或 `@TenantJob`，并写明原因。
 
 正例、反例、检查见 `references/examples.md` 的 `STD-TENANT-01`。历史例外见 `references/exceptions.md`，不作为新代码的理由。
+
+`STD-TENANT-02` 必须。`TenantContextHolder.getTenantId()` 可空，请求线程之外通常为空；需要非空时用 `getRequiredTenantId()`，缺失即失败，不补默认值。切换租户只用 `TenantUtils.execute`，读跨租户数据用 `executeIgnore`，两者都要在方法注释写明原因。租户列的默认值以 `paths.sqlReadme` 为准，`TenantUtils.GLOBAL_TENANT_ID`（`0`）只用于平台共享行，不得当作「未设置」的缺省归属。新增事件、消息、MQ 体的字段里带 `tenantId`，消费端在 `TenantUtils.execute` 内执行；`@TenantJob` 的方法不读请求上下文。存量 Spring `@Async` 且线程池已由 `TtlRunnable` 装饰的，可继续依赖 TTL；未装饰的线程池、裸线程与第三方回调线程一律显式传租户。Spring Cache 的 key 会自动加租户前缀，`StringRedisTemplate` 的 key 要自己拼。平台域硬校验不写在业务方法里。
+
+正例、反例、检查见 `references/examples.md` 的 `STD-TENANT-02`。
 
 ## 事务、幂等与并发
 

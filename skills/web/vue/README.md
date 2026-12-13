@@ -8,7 +8,7 @@ Vue、Nuxt 与 Vben Admin 相关 skills
 
 | Skill 名称 | 路径 | 简介 | skills.sh | GitHub |
 | --- | --- | --- | --- | --- |
-| `f-boot-vue3` | `skills/web/vue/f-boot-vue3/` | fan-base 派生项目的 Vue3 前端细则，目录与版本以 f-boot profile 为准。 | 暂无 | [本仓库](../../../.agents/skills/f-boot-vue3/SKILL.md) |
+| `f-boot-vue3` | `skills/web/vue/f-boot-vue3/` | fan-base 派生项目的 Vue3 前端细则，含租户标识读写约定，目录与版本以 f-boot profile 为准。 | 暂无 | [本仓库](../../../.agents/skills/f-boot-vue3/SKILL.md) |
 | `nuxt` | `skills/web/vue/nuxt/` | Nuxt 4 全栈 Vue：目录约定、路由、数据获取、模块与混合渲染。 | [skills.sh](https://skills.sh/antfu/skills/nuxt) | [GitHub](https://github.com/antfu/skills/blob/main/skills/nuxt/SKILL.md) |
 | `vben` | `skills/web/vue/vben/` | Vben Admin 5.0 中后台开发：Vue3、Vite、路由权限与 Monorepo 约定。 | [skills.sh](https://skills.sh/vbenjs/skills/vben) | [GitHub](https://github.com/vbenjs/skills/blob/main/skills/SKILL.md) |
 
@@ -20,7 +20,7 @@ Vue、Nuxt 与 Vben Admin 相关 skills
 
 #### 核心能力
 
-约束前端改动范围、Element Plus 组件与 SearchForm 列表约定、API 目录与分页字段，以及 catalog 版本来源；测试只写测试分支。
+约束前端改动范围、Element Plus 组件与 SearchForm 列表约定、API 目录与分页字段，以及 catalog 版本来源；租户按 STD-FE-09 只用 @/utils/auth 的 getTenantId/setTenantId/getVisitTenantId/setVisitTenantId，上传等绕过 axios 拦截器的请求自己设 tenant-id 头；测试只写测试分支。
 
 #### 适用场景
 
@@ -28,11 +28,11 @@ Vue、Nuxt 与 Vben Admin 相关 skills
 
 #### 主要覆盖内容
 
-profile 先决、RED-FE 与测试红线、catalog 版本栈、src/api 与 axios 约定、pageNo/pageSize 分页、示例与检查条目。
+profile 先决、RED-FE 与测试红线、STD-FE-09 租户正反例与检查条目、RED-TENANT-05/06/07 的前端口径、catalog 版本栈、src/api 与 axios 约定、pageNo/pageSize 分页、示例与检查条目。
 
 #### 注意事项
 
-无 profile 立即停止。未点名不改 referenceRoot。版本号不写死在技能正文，一律读 catalog 文件。
+无 profile 立即停止。VITE_APP_TENANT_ENABLE 控制登录页租户选择与顶栏切换，为假时不渲染入口；禁止直接读写 localStorage 的 tenantId。未点名不改 referenceRoot。版本号不写死在技能正文，一律读 catalog 文件。
 
 ### `nuxt`
 

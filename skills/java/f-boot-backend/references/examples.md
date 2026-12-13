@@ -74,6 +74,26 @@
 
 检查：对照表结构和 DO 的父类。历史例外见 `exceptions.md`，不作为新代码的理由。
 
+## `STD-TENANT-02`
+
+正例：发布方法取一次租户写进消息体，消费端在租户内执行。
+
+```java
+Long tenantId = TenantContextHolder.getTenantId();
+applicationContext.publishEvent(new NotifySendMessage().setLogId(logId).setTenantId(tenantId));
+
+// 消费端
+TenantUtils.execute(message.getTenantId(), () -> notifySendService.doSend(message.getLogId()));
+```
+
+正例：新表列定义写 `tenant_id` bigint NOT NULL DEFAULT 1，平台共享行显式写 `0`。没有 `tenant_id` 的新表在 DO 上写 `@TenantIgnore`，注释写明平台域。
+
+反例：关闭态把 `0` 当作「未设置」写入租户列，事后靠 `0` 判断未归属。
+
+反例：在未装饰的线程池或裸线程里直接读 `TenantContextHolder.getTenantId()`，读到 `null` 就按无租户执行。
+
+检查：异步入口搜 `@Async`、`@EventListener`、`CompletableFuture`；确认线程池是否由 `TtlRunnable` 装饰，未装饰的必须显式传租户。
+
 ## `STD-TX-01`
 
 正例：一个 Service 方法里连续写两张表，方法上有 `@Transactional`。

@@ -114,7 +114,7 @@
 
 #### 核心能力
 
-按 dialect 与 categories 提供 init 渲染、向已有 AGENTS 追加缺失 RED-* 的 sync，以及在 openspec/config.yaml 缺失时写出 OpenSpec 骨架；分支段与骨架写明 feature/X 可回并 devLine、test 线不回 devLine；正文放在 references，由脚本输出分段结果供调用方合成。
+按 dialect 与 categories 提供 init 渲染、向已有 AGENTS 追加缺失 RED-* 的 sync，以及在 openspec/config.yaml 缺失时写出 OpenSpec 骨架；分支段与骨架写明 feature/X 可回并 devLine、test 线不回 devLine；租户红线含 RED-TENANT-05/06/07：租户列默认值以 profile 的 paths.sqlReadme 为准、异步/消息/任务入口显式传租户、无 tenant_id 的新表必须 @TenantIgnore 并写明平台域；正文放在 references，由脚本输出分段结果供调用方合成。
 
 #### 适用场景
 
@@ -122,7 +122,7 @@
 
 #### 主要覆盖内容
 
-dialect/categories/mode 参数校验、init 分段 stdout、sync 追加 RED-*、openspec 骨架写出、调用方 16 步合成约定与版本写入协作关系声明。
+dialect/categories/mode 参数校验、init 分段 stdout、sync 追加 RED-*、RED-TENANT-05/06/07 及指纹、openspec 骨架写出、调用方 16 步合成约定与版本写入协作关系声明。
 
 #### 注意事项
 

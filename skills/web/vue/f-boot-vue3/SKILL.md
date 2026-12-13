@@ -84,6 +84,12 @@ description: fan-base 派生项目的 Vue3 前端细则。仅当工作区存在 
 
 正例、反例、检查见 `references/examples.md` 的 `STD-FE-08`。
 
+## 租户
+
+`STD-FE-09` 必须。`VITE_APP_TENANT_ENABLE` 控制登录页租户选择、顶栏切换入口与 axios 的 `tenant-id` 头。读写租户标识只用 `@/utils/auth` 的 `getTenantId`、`setTenantId`、`getVisitTenantId`、`setVisitTenantId`，不直接读写 `localStorage`。上传等不走 axios 拦截器的请求，用 `getTenantId()` 自己设置 `tenant-id` 头。
+
+正例、反例、检查见 `references/examples.md` 的 `STD-FE-09`。
+
 ## 参考
 
 | 文件 | 内容 |
