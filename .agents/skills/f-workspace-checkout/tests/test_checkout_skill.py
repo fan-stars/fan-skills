@@ -42,6 +42,14 @@ class TestCheckoutSkillText(unittest.TestCase):
         for phrase in SKILL_PHRASES:
             self.assertIn(phrase, text)
 
+    def test_branch_lookup_sentence_uses_dev_line(self):
+        text = read_text("SKILL.md")
+        self.assertIn("「那三个键」不是查找清单", text)
+        lookup = next(
+            line for line in text.splitlines() if "要决定子仓开发线或分支名时" in line
+        )
+        self.assertIn("git.branches.devLine", lookup)
+
     def test_agents_template_has_eight_blocks(self):
         text = read_text("references/AGENTS.md")
         for title in AGENTS_TITLES:

@@ -29,6 +29,8 @@ description: 按同一套规则做分支、提交、worktree 与检出。祖仓�
 
 `RED-CO-03` 里的「已有规范」在 boot 工作区仍是 profile 的 `featurePattern`、`testBranchPattern` 和 `git.merges`。别的工作区用它自己文档里的分支公式，不套 boot 的下划线公式。测试源码仍只写在测试分支上。开发分支占着主检出、测试分支必须同时存在，且测试线已经存在时，测试分支从测试线建到 `RED-CO-04` 的 worktree。测试线不存在时不创建测试线，不创建 `-test` 分支，也不为它建 worktree，停下来说明测试线缺失。功能分支仍按第 8 节第 3 步选择主检出或 worktree。分支名先取工作区文档，文档没有时只读 profile 的那三个键；都没有时开发线用 `master`，不发明功能分支公式，停下来说明缺公式。
 
+上一段从设计第 7 节原样抄入；其中「那三个键」不是查找清单。
+
 `f-workspace-checkout` 不调用 `f-boot-agents`，不读取 `dialects.yaml`。没有 `.fan-skills/f-boot/profile.yaml` 时照常补齐检出节。要决定子仓开发线或分支名时，先用工作区文档里已经写明的公式；文档没写、且 profile 存在时，只读 `git.branches.devLine`、`featurePattern`、`testBranchPattern` 这三个键，不读 profile 的其余内容。文档和这三个键都没有时，开发线用 `master`，不发明功能分支公式，停下来说明缺公式。
 
 分支名含有斜杠时，Superpowers 会在 `.worktrees/` 下按分支名建嵌套目录。忽略规则写 `.worktrees/`，能盖住这些嵌套目录。
