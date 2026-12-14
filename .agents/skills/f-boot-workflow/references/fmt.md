@@ -11,7 +11,7 @@ bash ~/.agents/skills/f-boot-workflow/scripts/check-changed.sh
 
 两者按 D13 从 cwd 向上找 `.fan-skills/f-boot/profile.yaml`，所以 cwd 要在工作区内；`scripts/lib/format/selftest.sh` 自带临时工作区，与 cwd 无关。
 
-cwd 在 `<工作区>/.tmp/.worktree/<slug>/` 内时（含 slug 根与 `ancestor/`），两个脚本只处理该 slug 下的检出，逐个跑：`ancestor/`、`<backendRoot>/`、`<frontendRoot>/`、`*-test`。这保证从 `ancestor/` 提交文档时，子仓的改动也会被检查到，不会因为祖先仓没有 Java 改动就报 `check-ok`。cwd 不在任务检出内时，仍按主检出选一个 Java 仓。
+祖仓文档提交留在 `master` 主检出。`.tmp/.worktree/<slug>/` 只作为旧目录继续被脚本识别。新的子仓检出是 `<子仓根>/.worktrees/`。从子仓 `.worktrees/` 执行时只处理该 worktree，不把祖仓文档提交放进 `ancestor/`。
 
 ## 引擎与版本
 
