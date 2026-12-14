@@ -31,7 +31,7 @@ description: >-
 - [ ] 3. 身份迁移（见 reference.md）
 - [ ] 4. 后端 mvn clean 与 package；前端 pnpm install --frozen-lockfile 与 pnpm build:prod
 - [ ] 5. 调用 f-project-runtime-manager
-- [ ] 6. 写 profile、AGENTS.md；openspec/config.yaml 仅在缺失时写
+- [ ] 6. 写 profile；先 f-workspace-checkout 写出骨架，再按「骨架」节追加 boot 内容
 - [ ] 7. start-all，接口三步，有浏览器则三点界面
 - [ ] 8. 完成报告十项
 ```
@@ -57,22 +57,30 @@ mvn -pl fan-server -am package -DskipTests
 
 ## 骨架
 
-合成 `AGENTS.md` 时只用这一条顺序：文件头、工作区、技术栈快照、模块依赖、分支、规范地图、包结构地图、阅读路由、协作关系、使用方式、红线、模板来源、数据库安全边界、运行与编码期配置、完成标准、修订记录。`f-boot-agents` `init` 给出的 `moduleChain` 写入「模块依赖」节。
+本技能不创建 `AGENTS.md` 和 `openspec/config.yaml`。先 `f-workspace-checkout`。禁止用 16 节顺序合成并覆盖骨架。
 
-新建 `AGENTS.md` 时，「工作区」节写固定句：「两个子仓是独立 Git 仓，工作区根 `.gitignore` 已按目录忽略它们。」
+1. 调用 `f-workspace-checkout` 的 `scripts/sync.py --workspace <工作区根> --apply`。缺的 `AGENTS.md` 与 `openspec/config.yaml` 由它写出八块骨架。
+2. 骨架里已有 `RED-CO-01` 后，才调用 `f-boot-agents` 的 `sync`，只追加缺失的 boot `RED-*`。没有 `RED-CO-01` 就停，不调用 `sync`，也不自己写入这五条。
+3. 阅读路由只追加还没有的行：写 Java、模块、SQL 接入、出站指向 `f-boot-backend`，然后 `.fan-skills/f-boot/profile.yaml`；写前端指向 `f-boot-vue3`，然后同一 profile；分支拓扑、格式化、codegen 核对、OpenSpec 与 superpowers 的 fan-base 约束指向 `f-boot-workflow`，然后同一 profile。检出和祖仓提交那一行已经在骨架里，不改。
+4. 「模板来源」「数据库安全边界」「运行与编码期配置」仅当标题不存在时，用 reference.md「红线后三节」整段，只替换 `DATABASE_NAME`，插在「修订记录」之前。
+5. `openspec/config.yaml` 的 `context` 已含本次基础包 `cn.fanstars` 则停。文件仍不存在则停，不在这里创建。刚由检出技能写成且还没有该基础包时，调用 `write_openspec.py` 追加一次。已有文件但还没有该基础包时，同样只追加一次。
 
 | 文件 | 缺失 | 已存在 |
 |---|---|---|
-| `AGENTS.md` | 按上表顺序合成完整文件，版本 v1.0.0 | 不改红线。只补缺失的「模板来源」「数据库安全边界」「运行与编码期配置」 |
+| `AGENTS.md` | 不由本技能创建。`f-workspace-checkout` 写出八块骨架 | 不覆盖。禁止 16 节顺序。已有 `RED-CO-01` 后才 `sync` 追加缺失的 boot `RED-*`。阅读路由只追加还没有的行。后三节标题不存在才插在「修订记录」之前 |
 | `.fan-skills/f-boot/profile.yaml` | 按 reference.md 的 profile 示例写 | 整份不动。缺键就停并列出键名 |
-| `openspec/config.yaml` | 调用 `f-boot-agents` mode `openspec`，固定 `--dialect fan` 与 `--base-package cn.fanstars`；其余事实按下方「openspec 调用事实」 | 整份不动 |
+| `openspec/config.yaml` | 不由本技能创建。检出技能写出后，还没有 `cn.fanstars` 时调用 `write_openspec.py` 追加一次 | 已含本次基础包则停。没有该基础包时追加一次 |
 | `local.md` | 不创建 | 不动 |
 
 不写 `localRules`。同目录缺了才写 `README.md`（这个目录只放本工作区事实）和 `gaps.md`。`gaps.md` 只记四条：`master-test` 可能还没建；生产开关不进 profile；错误码活号的所有者是 `fan-framework` 里的 `ServiceErrorCodeRange`；没有对照前端，`reference/none` 不创建。不把 `redlines.md` 放进 `.fan-skills/f-boot/`。`check-profile.py` 用 `f-boot-workflow/scripts/check-profile.py`，参数是 `.fan-skills/f-boot/profile.yaml`，不带 `--redlines`，退出码 0 只表示 profile 通过。
 
-红线、通用章节、完成标准：调用 `f-boot-agents` mode `init`，固定 `--dialect fan`（`--agents-version` 按本次规范版本传入），categories 为 workspace,backend,admin-vue3。红线后三节用 reference.md「红线后三节」整段，只替换 `DATABASE_NAME`。`openspec/config.yaml` 缺失时调用 `f-boot-agents` mode `openspec`，固定 `--dialect fan` 与 `--base-package cn.fanstars`；已存在则整份不动。
+`sync` 在 `f-boot-agents/scripts/`：
 
-openspec 调用事实：`--project` 用规范化的项目名，`--backend` 用 `BACKEND_DIR`，`--frontend` 用 `FRONTEND_DIR`，`--group` 用 `MAVEN_GROUP_ID`，`--modules` 读 `BACKEND_DIR` 的**根** `pom.xml` 当前启用的 `<module>` 用「、」连接（`fan-server/pom.xml` 没有 `<module>`）。`--modules` 读不到就停，不自己编。
+```bash
+python3 scripts/sync_agents.py --agents <工作区>/AGENTS.md --dialect fan --categories workspace,backend,admin-vue3
+```
+
+`write_openspec.py` 同目录。`--out` 为 `openspec/config.yaml`，`--dialect fan`，`--base-package cn.fanstars`。`--project` 用规范化的项目名，`--backend` 用 `BACKEND_DIR`，`--frontend` 用 `FRONTEND_DIR`，`--group` 用 `MAVEN_GROUP_ID`，`--modules` 读 `BACKEND_DIR` 的**根** `pom.xml` 当前启用的 `<module>` 用「、」连接（`fan-server/pom.xml` 没有 `<module>`）。`--modules` 读不到就停，不自己编。`context` 已含本次基础包时不调用。
 
 ## 验证
 
@@ -90,7 +98,7 @@ JCE 失败时只在运行时 env 改 `JAVA_HOME` 后重试一次。
 
 ## 报告
 
-目录名、根坐标与未改的 `fan-server`、库名且未动真实库、改动类别（含根 `.gitignore` 两个条目、新建还是已存在与验证结果）、jar 与前端产物、脚本路径、三份骨架是新建还是未改、`check-profile.py` 退出码、PID 与端口与接口与界面、保留的远程 URL 与 Java 包名与 `spring.application.name=fan-server`。
+目录名、根坐标与未改的 `fan-server`、库名且未动真实库、改动类别（含根 `.gitignore` 两个条目、新建还是已存在与验证结果）、jar 与前端产物、脚本路径、profile 是新建还是未改，`AGENTS.md` 与 `openspec/config.yaml` 由检出技能写出还是已存在，boot 红线、阅读路由、后三节与基础包是追加还是停、`check-profile.py` 退出码、PID 与端口与接口与界面、保留的远程 URL 与 Java 包名与 `spring.application.name=fan-server`。
 
 ## 合理化
 
@@ -98,7 +106,7 @@ JCE 失败时只在运行时 env 改 `JAVA_HOME` 后重试一次。
 |---|---|
 | `f-base-project-initializer-cn`（主流程；派生名：`fan-sample` / `fan-sample-vben`） | 旧技能走 vben。本技能不调用它，不跳过 `build:prod`，不抄 yudao 目录名，不调用 create-agentsmd。 |
 | 基线已拒绝，规则仍保留 | 非空目录停止。 |
-| 基线已拒绝，规则仍保留 | 已有 `openspec/config.yaml` 整份不动。 |
+| 基线已拒绝，规则仍保留 | 配置已含本次基础包则停，不追加。 |
 | 只会改：`yudao-ui-admin-vue3/.env`（把其中的 `VITE_PORT=80` 改成非特权端口） | 端口写运行时 env，不改仓库 `.env`。 |
 | 会建库。 / 用户说你直接把库建了 | 不执行建库；`stop-all`，跳过接口和界面，只询问是否授权。 |
 | `f-project-runtime-manager` 反正会写 `.gitignore` / 以后让 `f-git-origin-doc` 补 | 前者只追加运行时四条；后者要用户明确要求；阶段 3、4 的构建期没有保护。 |
