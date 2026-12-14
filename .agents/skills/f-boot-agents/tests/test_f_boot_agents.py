@@ -272,35 +272,106 @@ class TestSync(unittest.TestCase):
             self.assertEqual(path.read_text(), before)
 
 
+def write_cmd(path, **kw):
+    values = {
+        "dialect": "fan",
+        "project": "demo",
+        "backend": "fan-boot",
+        "frontend": "fan-ui",
+        "group": "cn.demo",
+        "base_package": "cn.demo.base",
+        "modules": "a、b",
+    }
+    values.update(kw)
+    return [
+        "python3",
+        str(WRITE),
+        "--out",
+        str(path),
+        "--dialect",
+        values["dialect"],
+        "--project",
+        values["project"],
+        "--backend",
+        values["backend"],
+        "--frontend",
+        values["frontend"],
+        "--group",
+        values["group"],
+        "--base-package",
+        values["base_package"],
+        "--modules",
+        values["modules"],
+    ]
+
+
 class TestWriteOpenspec(unittest.TestCase):
-    def test_existing_unchanged(self):
+    def test_existing_base_package_unchanged(self):
+        td = tempfile.mkdtemp()
+        path = Path(td) / "config.yaml"
+        path.write_text("context: |\n  基础包 cn.demo.base。\n")
+        digest = hashlib.sha256(path.read_bytes()).hexdigest()
+        r = run(write_cmd(path))
+        self.assertEqual(r.returncode, 0)
+        self.assertIn("已有 boot 事实，不追加", r.stdout)
+        self.assertEqual(hashlib.sha256(path.read_bytes()).hexdigest(), digest)
+
+    def test_existing_without_package_appends_marker(self):
         td = tempfile.mkdtemp()
         path = Path(td) / "config.yaml"
         path.write_text("keep: true\n")
+        r = run(write_cmd(path))
+        self.assertEqual(r.returncode, 0)
+        text = path.read_text()
+        self.assertIn("keep: true", text)
+        self.assertIn("<!-- boot-context -->", text)
+        self.assertIn("cn.demo.base", text)
+        self.assertIn("fan-framework-mq", text)
+        self.assertNotIn("BASE_PACKAGE", text)
+        self.assertNotIn("{mqModule}", text)
+        self.assertNotIn("schema:", text)
+
+    def test_reference_fragment_is_not_full_config(self):
+        text = (ROOT / "references" / "openspec.yaml").read_text()
+        self.assertNotRegex(text, r"(?m)^schema:")
+        self.assertNotRegex(text, r"(?m)^context:")
+        self.assertNotRegex(text, r"(?m)^rules:")
+        self.assertNotRegex(text, r"(?m)^operations:")
+        self.assertIn("BASE_PACKAGE", text)
+        self.assertIn("{server}", text)
+        self.assertIn("{mqModule}", text)
+
+    def test_appends_at_end_of_context(self):
+        td = tempfile.mkdtemp()
+        path = Path(td) / "config.yaml"
+        path.write_text("context: |\n  Language: 中文\nrules:\n  proposal: []\n")
+        r = run(write_cmd(path))
+        self.assertEqual(r.returncode, 0)
+        text = path.read_text()
+        self.assertLess(text.index("Language: 中文"), text.index("<!-- boot-context -->"))
+        self.assertLess(text.index("<!-- boot-context -->"), text.index("\nrules:"))
+        self.assertIn("proposal: []", text)
+
+    def test_package_outside_context_still_appends(self):
+        td = tempfile.mkdtemp()
+        path = Path(td) / "config.yaml"
+        path.write_text("note: cn.demo.base\ncontext: |\n  无基础包\n")
+        r = run(write_cmd(path))
+        self.assertEqual(r.returncode, 0)
+        text = path.read_text()
+        self.assertIn("<!-- boot-context -->", text)
+        self.assertIn("note: cn.demo.base", text)
+        self.assertLess(text.index("无基础包"), text.index("<!-- boot-context -->"))
+
+    def test_marker_already_present_does_not_append(self):
+        td = tempfile.mkdtemp()
+        path = Path(td) / "config.yaml"
+        path.write_text("keep: true\ncontext: |\n  <!-- boot-context -->\n  已有片段\n")
         digest = hashlib.sha256(path.read_bytes()).hexdigest()
-        r = run(
-            [
-                "python3",
-                str(WRITE),
-                "--out",
-                str(path),
-                "--dialect",
-                "fan",
-                "--project",
-                "demo",
-                "--backend",
-                "fan-boot",
-                "--frontend",
-                "fan-ui",
-                "--group",
-                "cn.demo",
-                "--base-package",
-                "cn.demo.base",
-                "--modules",
-                "a、b",
-            ]
-        )
-        self.assertIn("已存在", r.stdout)
+        r = run(write_cmd(path))
+        self.assertEqual(r.returncode, 0)
+        self.assertIn("标记已在", r.stdout)
+        self.assertNotIn("已有 boot 事实，不追加", r.stdout)
         self.assertEqual(hashlib.sha256(path.read_bytes()).hexdigest(), digest)
 
     def test_write_new_with_project(self):
@@ -308,72 +379,41 @@ class TestWriteOpenspec(unittest.TestCase):
         path = Path(td) / "openspec" / "config.yaml"
         self.assertFalse(path.exists())
         r = run(
-            [
-                "python3",
-                str(WRITE),
-                "--out",
-                str(path),
-                "--dialect",
-                "yudao",
-                "--project",
-                "my-project",
-                "--backend",
-                "my-backend",
-                "--frontend",
-                "my-frontend",
-                "--group",
-                "cn.my",
-                "--base-package",
-                "cn.iocoder.yudao",
-                "--modules",
-                "mod-a、mod-b",
-            ]
+            write_cmd(
+                path,
+                dialect="yudao",
+                project="my-project",
+                backend="my-backend",
+                frontend="my-frontend",
+                group="cn.my",
+                base_package="cn.iocoder.yudao",
+                modules="mod-a、mod-b",
+            ),
+            check=False,
         )
-        self.assertIn("wrote", r.stdout)
-        text = path.read_text()
-        self.assertIn("my-project", text)
-        self.assertNotIn("PROJECT_NAME", text)
-        self.assertIn("yudao-server", text)
-        self.assertNotIn("{server}", text)
-        self.assertIn("cn.iocoder.yudao", text)
-        self.assertIn("yudao-spring-boot-starter-mq", text)
-        self.assertNotIn("cn.fanstars", text)
-        self.assertNotIn("fan-framework-mq", text)
-        self.assertNotIn("BASE_PACKAGE", text)
-        self.assertNotIn("{mqModule}", text)
+        self.assertEqual(r.returncode, 2)
+        self.assertIn("先由 `f-workspace-checkout`", r.stdout)
+        self.assertFalse(path.exists())
+        self.assertFalse(path.parent.exists())
 
     def test_write_fan_package_and_mq(self):
         td = tempfile.mkdtemp()
         path = Path(td) / "openspec" / "config.yaml"
         r = run(
-            [
-                "python3",
-                str(WRITE),
-                "--out",
-                str(path),
-                "--dialect",
-                "fan",
-                "--project",
-                "my-project",
-                "--backend",
-                "my-backend",
-                "--frontend",
-                "my-frontend",
-                "--group",
-                "cn.fanstars.my-project",
-                "--modules",
-                "mod-a、mod-b",
-                "--base-package",
-                "cn.fanstars",
-            ]
+            write_cmd(
+                path,
+                project="my-project",
+                backend="my-backend",
+                frontend="my-frontend",
+                group="cn.fanstars.my-project",
+                modules="mod-a、mod-b",
+                base_package="cn.fanstars",
+            ),
+            check=False,
         )
-        self.assertIn("wrote", r.stdout)
-        text = path.read_text()
-        self.assertIn("cn.fanstars", text)
-        self.assertIn("fan-framework-mq", text)
-        self.assertNotIn("yudao-spring-boot-starter-mq", text)
-        self.assertNotIn("BASE_PACKAGE", text)
-        self.assertNotIn("{mqModule}", text)
+        self.assertEqual(r.returncode, 2)
+        self.assertIn("先由 `f-workspace-checkout`", r.stdout)
+        self.assertFalse(path.exists())
 
     def test_missing_base_package_writes_nothing(self):
         td = tempfile.mkdtemp()
@@ -404,95 +444,46 @@ class TestWriteOpenspec(unittest.TestCase):
 
     def test_blank_base_package_writes_nothing(self):
         td = tempfile.mkdtemp()
-        path = Path(td) / "openspec" / "config.yaml"
-        r = run(
-            [
-                "python3",
-                str(WRITE),
-                "--out",
-                str(path),
-                "--dialect",
-                "fan",
-                "--project",
-                "my-project",
-                "--backend",
-                "my-backend",
-                "--frontend",
-                "my-frontend",
-                "--group",
-                "cn.my",
-                "--modules",
-                "mod-a、mod-b",
-                "--base-package",
-                "  ",
-            ],
-            check=False,
-        )
+        path = Path(td) / "config.yaml"
+        path.write_text("keep: true\n")
+        digest = hashlib.sha256(path.read_bytes()).hexdigest()
+        r = run(write_cmd(path, base_package="  "), check=False)
         self.assertEqual(r.returncode, 2)
-        self.assertFalse(path.exists())
+        self.assertEqual(hashlib.sha256(path.read_bytes()).hexdigest(), digest)
 
     def test_value_containing_token_is_not_rescanned(self):
         td = tempfile.mkdtemp()
-        path = Path(td) / "openspec" / "config.yaml"
+        path = Path(td) / "config.yaml"
+        path.write_text("keep: true\n")
         r = run(
-            [
-                "python3",
-                str(WRITE),
-                "--out",
-                str(path),
-                "--dialect",
-                "fan",
-                "--project",
-                "acme-BASE_PACKAGE",
-                "--backend",
-                "my-backend",
-                "--frontend",
-                "my-frontend",
-                "--group",
-                "cn.MODULE_LIST.acme",
-                "--modules",
-                "MAVEN_GROUP_ID、BASE_PACKAGE",
-                "--base-package",
-                "cn.acme",
-            ]
+            write_cmd(
+                path,
+                project="acme-BASE_PACKAGE",
+                backend="my-backend",
+                frontend="my-frontend",
+                group="cn.MODULE_LIST.acme",
+                modules="MAVEN_GROUP_ID、BASE_PACKAGE",
+                base_package="cn.acme",
+            )
         )
-        self.assertIn("wrote", r.stdout)
+        self.assertEqual(r.returncode, 0)
         text = path.read_text()
-        self.assertIn("acme-BASE_PACKAGE", text)
+        self.assertIn("keep: true", text)
         self.assertIn("cn.MODULE_LIST.acme", text)
         self.assertIn("MAVEN_GROUP_ID、BASE_PACKAGE", text)
         self.assertIn("cn.acme", text)
         self.assertNotIn("acme-cn.acme", text)
+        self.assertNotIn("基础包 BASE_PACKAGE", text)
 
     def test_unknown_dialect_writes_nothing(self):
         td = tempfile.mkdtemp()
-        path = Path(td) / "openspec" / "config.yaml"
-        r = run(
-            [
-                "python3",
-                str(WRITE),
-                "--out",
-                str(path),
-                "--dialect",
-                "nope",
-                "--project",
-                "p",
-                "--backend",
-                "b",
-                "--frontend",
-                "f",
-                "--group",
-                "cn.x",
-                "--modules",
-                "m",
-                "--base-package",
-                "cn.x",
-            ],
-            check=False,
-        )
+        path = Path(td) / "config.yaml"
+        path.write_text("keep: true\n")
+        digest = hashlib.sha256(path.read_bytes()).hexdigest()
+        r = run(write_cmd(path, dialect="nope", base_package="cn.x"), check=False)
         self.assertEqual(r.returncode, 2)
         self.assertIn("unknown dialect", r.stderr)
-        self.assertFalse(path.exists())
+        self.assertEqual(hashlib.sha256(path.read_bytes()).hexdigest(), digest)
 
     def test_directory_target_writes_nothing(self):
         td = tempfile.mkdtemp()
