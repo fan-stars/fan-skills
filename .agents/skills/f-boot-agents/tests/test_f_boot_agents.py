@@ -89,6 +89,40 @@ class TestRender(unittest.TestCase):
         tokens = [t for t in ("--base-package", "{mqModule}", "BASE_PACKAGE") if t in skill]
         self.assertEqual(len(tokens), 3, tokens)
 
+    def test_skill_stops_without_red_co_01(self):
+        skill = (ROOT / "SKILL.md").read_text()
+        self.assertNotIn("不存在时写出骨架", skill)
+        self.assertNotIn("目标已存在则停、不改", skill)
+        self.assertIn("没有 `RED-CO-01`", skill)
+        self.assertIn("不得用 16 节顺序覆盖已有骨架", skill)
+        self.assertIn("先跑 `f-workspace-checkout`", skill)
+        self.assertIn("不调用脚本", skill)
+        self.assertIn("不自己写入这五条", skill)
+        self.assertIn("配置不存在时退出码 2", skill)
+        self.assertIn("本次 `--base-package` 已在 `context` 时停", skill)
+        self.assertIn("没有基础包时才追加", skill)
+
+    def test_chapters_point_checkout_away_from_workflow(self):
+        chapters = (ROOT / "references" / "chapters.md").read_text()
+        rendered = render("yudao").split("---MODULE---", 1)[1].split("---CHAPTERS---", 1)[0]
+        for text in (chapters, rendered):
+            self.assertIn(
+                "| `f-boot-workflow` | 分支拓扑、格式化、样式、codegen 核对 |",
+                text,
+            )
+            self.assertNotIn("分支、提交、格式化", text)
+            route = text.split("## 阅读路由", 1)[1].split("## ", 1)[0]
+            self.assertIn("| 检出和祖仓提交 | `f-workspace-checkout` |", route)
+            self.assertIn(
+                "| 分支拓扑、格式化、codegen 核对、OpenSpec 与 superpowers 的 fan-base 约束 | `f-boot-workflow`",
+                route,
+            )
+            collab = text.split("## 协作关系", 1)[1].split("## ", 1)[0]
+            self.assertIn("检出和祖仓提交读 `f-workspace-checkout`", collab)
+            for sentence in collab.split("。"):
+                if "f-boot-workflow" in sentence:
+                    self.assertNotIn("祖仓提交", sentence)
+
 
 class TestSync(unittest.TestCase):
     def _fixture(self, red_body: str) -> Path:
