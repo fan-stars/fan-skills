@@ -12,7 +12,7 @@ Fan 团队自行编写、非来自公开开源项目的 skills
 | `f-base-codegen-mcp` | `skills/fan/f-base-codegen-mcp/` | 远程 MCP 把库表生成 Fan boot/vue3 基础 CRUD，字典中文名必填，菜单与字典种子按 SQL 规范与号段落盘。 | 暂无 | [GitHub](https://github.com/fan-stars/fan-skills/blob/master/.agents/skills/f-base-codegen-mcp/SKILL.md) |
 | `f-base-project-initializer` | `skills/fan/f-base-project-initializer/` | 从固定 fan-base / fan-base-vben 模板克隆并重命名，生成可运行的 Fan 全栈新项目。 | 暂无 | [GitHub](https://github.com/fan-stars/fan-skills/blob/master/.agents/skills/f-base-project-initializer/SKILL.md) |
 | `f-base-project-initializer-cn` | `skills/fan/f-base-project-initializer-cn/` | 中文指引：从固定 fan-base / fan-base-vben 模板初始化并重命名 Fan 全栈项目。 | 暂无 | [GitHub](https://github.com/fan-stars/fan-skills/blob/master/.agents/skills/f-base-project-initializer-cn/SKILL.md) |
-| `f-boot-agents` | `skills/fan/f-boot-agents/` | 维护 yudao 与 fan 共用的 AGENTS 红线、通用章节和 OpenSpec 骨架渲染。 | 暂无 | [本仓库](../../.agents/skills/f-boot-agents/SKILL.md) |
+| `f-boot-agents` | `skills/fan/f-boot-agents/` | 维护 yudao 与 fan 共用的 AGENTS 红线、通用章节，并补齐 OpenSpec boot 事实。 | 暂无 | [本仓库](../../.agents/skills/f-boot-agents/SKILL.md) |
 | `f-boot-backend` | `skills/fan/f-boot-backend/` | fan-base 派生项目的 Java 后端细则，含租户上下文、异步传租与出站客户端掩码，一律以 f-boot profile 为准不猜默认值。 | 暂无 | [本仓库](../../.agents/skills/f-boot-backend/SKILL.md) |
 | `f-boot-init` | `skills/fan/f-boot-init/` | 从 fan-base 与 fan-base-vue3 固定模板，在空工作区初始化可验证的 Fan 新项目。 | 暂无 | [本仓库](../../.agents/skills/f-boot-init/SKILL.md) |
 | `f-boot-vue3` | `skills/fan/f-boot-vue3/` | fan-base 派生项目的 Vue3 前端细则，含租户标识读写约定，目录与版本以 f-boot profile 为准。 | 暂无 | [本仓库](../../.agents/skills/f-boot-vue3/SKILL.md) |
@@ -25,6 +25,7 @@ Fan 团队自行编写、非来自公开开源项目的 skills
 | `f-site-rewrite-implement` | `skills/fan/f-site-rewrite-implement/` | 按既有脚手架推进站点重写实现与对照。。用于目录浏览与选型。 | 暂无 | [GitHub](https://github.com/fan-stars/fan-skills/blob/master/.agents/skills/f-site-rewrite-implement/SKILL.md) |
 | `f-site-rewrite-init` | `skills/fan/f-site-rewrite-init/` | 站点重写项目的脚手架与索引初始化。。用于目录浏览与选型。 | 暂无 | [GitHub](https://github.com/fan-stars/fan-skills/blob/master/.agents/skills/f-site-rewrite-init/SKILL.md) |
 | `f-springboot-native` | `skills/fan/f-springboot-native/` | Spring Boot 应用 GraalVM Native Image 落地指南。 | 暂无 | [GitHub](https://github.com/fan-stars/fan-skills/blob/master/.agents/skills/f-springboot-native/SKILL.md) |
+| `f-workspace-checkout` | `skills/fan/f-workspace-checkout/` | 按统一红线判定祖仓与子仓的检出、分支、提交范围与子仓 worktree。 | 暂无 | [本仓库](../../.agents/skills/f-workspace-checkout/SKILL.md) |
 | `f-yudao-boot-mini-graalvm` | `skills/fan/f-yudao-boot-mini-graalvm/` | 芋道 boot-mini 场景下的 GraalVM 原生构建经验。 | 暂无 | [GitHub](https://github.com/fan-stars/fan-skills/blob/master/.agents/skills/f-yudao-boot-mini-graalvm/SKILL.md) |
 | `f-yudao-mcp-upgrade` | `skills/fan/f-yudao-mcp-upgrade/` | 把已升好的 origin/master 合入 Fan MCP 线 release/mcp/master，按阶段解冲突、过门禁并回填升级台账。 | 暂无 | [本仓库](../../.agents/skills/f-yudao-mcp-upgrade/SKILL.md) |
 | `f-yudao-upstream-upgrade` | `skills/fan/f-yudao-upstream-upgrade/` | 把 Fan master 线的 yudao-boot-mini 与 yudao-ui-admin-vue3 升到上游新版本，按白名单裁剪、过五道门，再补一轮 fan SQL 跟随并生成升级台账。 | 暂无 | [本仓库](../../.agents/skills/f-yudao-upstream-upgrade/SKILL.md) |
@@ -118,19 +119,19 @@ Ant Design 6 项目出现间距混乱、迁移或 PR 审计时使用。也可在
 
 #### 核心能力
 
-按 dialect 与 categories 提供 init 渲染、向已有 AGENTS 追加缺失 RED-* 的 sync，以及在 openspec/config.yaml 缺失时写出 OpenSpec 骨架；分支段与骨架写明 feature/X 可回并 devLine、test 线不回 devLine；租户红线含 RED-TENANT-05/06/07：租户列默认值以 profile 的 paths.sqlReadme 为准、异步/消息/任务入口显式传租户、无 tenant_id 的新表必须 @TenantIgnore 并写明平台域；正文放在 references，由脚本输出分段结果供调用方合成。
+按 dialect 与 categories 提供 init 片段渲染、向已有 AGENTS.md 追加缺失 RED-* 的 sync，以及向已有 openspec/config.yaml 追加 boot 事实；init 不写 AGENTS.md，骨架先由 f-workspace-checkout 写出，片段只插入骨架缺少的章节；分支段与骨架写明 feature/X 可回并 devLine、test 线不回 devLine；租户红线含 RED-TENANT-05/06/07：租户列默认值以 profile 的 paths.sqlReadme 为准、异步/消息/任务入口显式传租户、无 tenant_id 的新表必须 @TenantIgnore 并写明平台域；正文放在 references，由脚本输出分段结果供调用方合成。
 
 #### 适用场景
 
-初始化 AGENTS、补齐缺失红线，或在 fan/yudao 工作区需要写出 OpenSpec 配置骨架时使用。
+初始化 AGENTS 片段、补齐缺失红线，或在已有 OpenSpec 配置上追加 boot 事实时使用；目标 AGENTS.md 没有 RED-CO-01 时先跑 f-workspace-checkout。
 
 #### 主要覆盖内容
 
-dialect/categories/mode 参数校验、init 分段 stdout、sync 追加 RED-*、RED-TENANT-05/06/07 及指纹、openspec 骨架写出、调用方 16 步合成约定与版本写入协作关系声明。
+dialect/categories/mode 参数校验、init 分段 stdout 与「只插缺失章节」约定、sync 追加 RED-*、RED-TENANT-05/06/07 及指纹、openspec 片段写出、缺配置退出 2 且不创建、版本写入协作关系声明。
 
 #### 注意事项
 
-本技能不直接写完整 AGENTS.md；init 只渲染片段。categories 为空即停。openspec 模式另需项目名与前后端目录等必填参数。分支口径：feature/X 可回并 devLine，test 线不回 devLine；worktree 覆盖祖仓与子仓，细则在 f-boot-workflow。OpenSpec 正文要 MUST/SHALL；Superpowers 与红线冲突时听红线。
+本技能不写 AGENTS.md 骨架，也不写 RED-CO-01 至 RED-CO-05；目标缺 RED-CO-01 即停并要求先跑 f-workspace-checkout。调用方不得用 16 节顺序覆盖已有骨架。categories 为空即停；openspec 模式配置不存在时退出 2、不创建。检出与祖仓提交范围以 f-workspace-checkout 为准。OpenSpec 正文要 MUST/SHALL；Superpowers 与红线冲突时听红线。
 
 ### `f-boot-backend`
 
@@ -158,7 +159,7 @@ profile 先决与缺键即停、模块/依赖/framework 红线、STD-TENANT-02 �
 
 #### 核心能力
 
-克隆并改名后端与 Vue3 前端模板，完成身份迁移与构建，调用运行时脚本技能，经 f-boot-agents 合成 AGENTS/OpenSpec 骨架并写入 f-boot profile，在工作区根 .gitignore 忽略两个子仓，再做启停与接口界面验证。
+克隆并改名后端与 Vue3 前端模板，完成身份迁移与构建，调用运行时脚本技能，先由 f-workspace-checkout 写出 AGENTS/OpenSpec 骨架，再按骨架节追加 boot 内容并写入 f-boot profile，在工作区根 .gitignore 忽略两个子仓，再做启停与接口界面验证。
 
 #### 适用场景
 
@@ -166,11 +167,11 @@ profile 先决与缺键即停、模块/依赖/framework 红线、STD-TENANT-02 �
 
 #### 主要覆盖内容
 
-空目录确认、模板拉取与 origin 改名、工作区根 .gitignore 与四层忽略验证、Maven/包与库名迁移、后端 package 与前端 build:prod、运行时脚本、f-boot profile 与 AGENTS/OpenSpec 骨架、start-all 与三步接口及可选界面验证、十项完成报告。
+空目录确认、模板拉取与 origin 改名、工作区根 .gitignore 与四层忽略验证、Maven/包与库名迁移、后端 package 与前端 build:prod、运行时脚本、f-workspace-checkout 骨架与 boot 片段、f-boot profile、start-all 与三步接口及可选界面验证、十项完成报告。
 
 #### 注意事项
 
-目标非空即停。阶段 2 全部改名完成后写根 .gitignore；符号链接、非普通文件、只读、硬链接数 > 1 停机。不改旧初始化技能，不调 create-agentsmd，不克隆 vben。未授权不建库、不推送。端口只写运行时 env；骨架目录改为 .fan-skills/f-boot。profile 的 merges 采用 feature/X 可回并 devLine、test 线不回 devLine 的口径；worktree 覆盖祖仓与子仓，细则在 f-boot-workflow。
+目标非空即停。阶段 2 全部改名完成后写根 .gitignore；符号链接、非普通文件、只读、硬链接数 > 1 停机。不改旧初始化技能，不调 create-agentsmd，不克隆 vben。未授权不建库、不推送。端口只写运行时 env；骨架目录改为 .fan-skills/f-boot。检出与分支口径以 f-workspace-checkout 为准；profile 的 merges 采用 feature/X 可回并 devLine、test 线不回 devLine。
 
 ### `f-boot-vue3`
 
@@ -198,7 +199,7 @@ profile 先决、RED-FE 与测试红线、STD-FE-09 租户正反例与检查条�
 
 #### 核心能力
 
-按 f-boot profile 执行任务工作树布局（.tmp/.worktree/<slug> 下的 ancestor/后端/前端，worktree 覆盖祖仓与子仓）、分支拓扑（feature/X 可回并 devLine，test 线不回 devLine）、非合并提交前缀、改动范围格式化（Eclipse JDT/impsort）、租户 DO 基线（有 tenant_id 继承 TenantBaseDO，无 tenant_id 的新表必须 @TenantIgnore）以及基础 CRUD 生成后的 8 项核对。
+按 f-boot profile 执行任务工作树（仅子仓根下 .worktrees/<分支名>，祖仓不建检出、不切分支）、分支拓扑（feature/X 可回并 devLine，test 线不回 devLine）、非合并提交前缀、改动范围格式化（Eclipse JDT/impsort）、租户 DO 基线（有 tenant_id 继承 TenantBaseDO，无 tenant_id 的新表必须 @TenantIgnore）以及基础 CRUD 生成后的 8 项核对。
 
 #### 适用场景
 
@@ -206,11 +207,11 @@ profile 先决、RED-FE 与测试红线、STD-FE-09 租户正反例与检查条�
 
 #### 主要覆盖内容
 
-profile 先决、工作树位置与建立命令、GIT/TEST/CODEGEN/DB 红线、租户 DO 与租户列默认值口径、RED-TENANT-05/06/07 指纹、分支占位符与合并方向（feature/X 可回并 devLine、test 线不回 devLine）、提交模板与合并例外、格式化脚本与 fixtures、task-worktree 范围脚本、codegen 核对清单。
+profile 先决、子仓 worktree 位置与忽略检查、GIT/TEST/CODEGEN/DB 红线、租户 DO 与租户列默认值口径、RED-TENANT-05/06/07 指纹、分支占位符与合并方向（feature/X 可回并 devLine、test 线不回 devLine）、提交模板与合并例外、格式化脚本与 fixtures、task-worktree 范围脚本、codegen 核对清单。
 
 #### 注意事项
 
-无 profile 立即停止。合并提交不套前缀模板。格式化只动本次改动文本；未点名不 push。分支口径：feature/X 可回并 devLine，test 线不回 devLine；worktree 覆盖祖仓与子仓，清理后两边各查一次。租户列默认值以 profile 的 paths.sqlReadme 为准，无 tenant_id 的新表 DO 必须 @TenantIgnore 并写明平台域。OpenSpec 正文要 MUST/SHALL；Superpowers 与红线冲突时听红线。
+无 profile 立即停止。合并提交不套前缀模板。格式化只动本次改动文本；未点名不 push。检出与祖仓提交范围以 f-workspace-checkout 为准，祖仓不建 worktree。租户列默认值以 profile 的 paths.sqlReadme 为准，无 tenant_id 的新表 DO 必须 @TenantIgnore 并写明平台域。OpenSpec 正文要 MUST/SHALL；Superpowers 与红线冲突时听红线。
 
 ### `f-enterprise-source-reverse-engineering`
 
@@ -371,6 +372,26 @@ init 完成后逐模块迁移页面/数据时使用。也可在用户明确点�
 #### 注意事项
 
 先保证 JVM 模式测试通过，再迭代原生可达性元数据。与用户显式指令冲突时以用户指令为准。
+
+### `f-workspace-checkout`
+
+**路径**：`skills/fan/f-workspace-checkout/`
+
+#### 核心能力
+
+先分辨当前目录属于祖仓还是某个子仓，再按 RED-CO-01 至 RED-CO-05 决定在主检出改动还是从子仓开发线建 .worktrees/<分支名>；检查 .worktrees/ 是否已忽略、提交只暂存本会话改过的路径、暂存越界即撤出并停；并给出 AGENTS.md 与 openspec/config.yaml 的完整骨架模板。
+
+#### 适用场景
+
+工作区需要判断该在祖仓还是子仓改动、要建子仓 worktree、要补 AGENTS/OpenSpec 检出骨架，或不确定当前目录属于哪一层仓库时使用。
+
+#### 主要覆盖内容
+
+祖仓/子仓归属判断五步、RED-CO-01 至 RED-CO-05、暂存范围核对、开发线与分支名来源（工作区文档优先，其次 profile 的 devLine/featurePattern/testBranchPattern）、测试线缺失即停、.worktrees/ 忽略检查与嵌套目录、模板两处红线同步。
+
+#### 注意事项
+
+与 superpowers-using-git-worktrees 或 f-boot-workflow 的目录默认冲突时以本技能为准；祖仓不建 worktree、不切分支。不调用 f-boot-agents，不读 dialects.yaml；没有 profile 时仍补检出节。忽略行单独提交且未点名不 push。
 
 ### `f-yudao-boot-mini-graalvm`
 

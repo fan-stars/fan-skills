@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "generatedAt": "2026-12-13T14:46:16Z",
+  "generatedAt": "2026-12-14T05:29:32Z",
   "skills": {
     "agent-browser": {
       "contentHash": "ecc7641aea05f85ca3b11e7759d32aaf52fe05946ab4b63739c7bf78a41237a2",
@@ -59,7 +59,7 @@
       "copyCount": 2
     },
     "f-boot-agents": {
-      "contentHash": "341b6a878ff03b46834e34a707997556b2be2479265c8e7dc3441f234b20f0c7",
+      "contentHash": "933b8f73d557e642200bc84fde43a1cf0669d935af39a84299d0f2ad0314ecb6",
       "copyCount": 2
     },
     "f-boot-backend": {
@@ -67,7 +67,7 @@
       "copyCount": 2
     },
     "f-boot-init": {
-      "contentHash": "f1e38cc5b5d7e0f5d7d2369c23f727c7d49b8dee33920b70d46ba93c788a7332",
+      "contentHash": "d0513a108c7592f6d6604662c91f899d4ddf3f637aef6bf5750143790a67965f",
       "copyCount": 2
     },
     "f-boot-vue3": {
@@ -75,7 +75,7 @@
       "copyCount": 2
     },
     "f-boot-workflow": {
-      "contentHash": "be01ef4449e8d216fc39146b8d7e6623903eb9f878dc93c29ffa12b5a0d4ca99",
+      "contentHash": "169d93f071cdad59839a12b62e23a668cd54193e2bbdf08629607ab6f89c62c7",
       "copyCount": 1
     },
     "f-enterprise-source-reverse-engineering": {
@@ -108,6 +108,10 @@
     },
     "f-springboot-native": {
       "contentHash": "69d1dfe024473e29a2a1508f04b21706381fd23a2a5b06aecd7fb9130fbdf59a",
+      "copyCount": 2
+    },
+    "f-workspace-checkout": {
+      "contentHash": "8c6d060b8f8b88317ef5bc248c13012f472aa286bc6eef18a1a6188390eaeeef",
       "copyCount": 2
     },
     "f-yudao-boot-mini-graalvm": {

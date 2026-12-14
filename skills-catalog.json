@@ -248,6 +248,14 @@
       ],
       "githubUrl": "https://github.com/fan-stars/fan-skills/blob/master/.agents/skills/f-springboot-native/SKILL.md"
     },
+    "f-workspace-checkout": {
+      "categories": [
+        "fan",
+        "workflow"
+      ],
+      "skillsShUrl": null,
+      "githubUrl": null
+    },
     "f-yudao-boot-mini-graalvm": {
       "categories": [
         "fan",

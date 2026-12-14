@@ -59,67 +59,7 @@ description: fan-base 派生项目的分支、提交、格式化与 codegen 核�
 
 ## 工作树
 
-工作区存在 `.fan-skills/f-boot/profile.yaml` 时，本文件是 worktree 位置的权威。不要用仓库根的 `.worktrees/`。
-
-同一任务的检出只放在：
-
-```text
-<工作区>/.tmp/.worktree/<slug>/
-  ancestor/
-  <backendRoot>/
-  <frontendRoot>/
-```
-
-`<backendRoot>`、`<frontendRoot>` 使用 profile 里 `paths.backendRoot`、`paths.frontendRoot` 的原值。本次不改的子仓不建目录。需要写测试时，再加目录 `<backendRoot>-test` 或 `<frontendRoot>-test`。slug 目录已存在就停，不覆盖。
-
-祖仓主检出停在 `master`，子仓主检出停在各自的 `<devLine>`。任务改动只发生在该 slug 里。
-
-祖仓和要改的子仓使用同一条分支名，形如 `<featurePattern>`。祖仓从 `master` 拉出，只提交文档、plan、spec，不建 `-test`，不为祖先仓新建 `<testLine>`。子仓从自己的 `<devLine>` 拉出。分支已在别的 worktree 检出就停，并打印那个路径。
-
-建立：
-
-```bash
-test -e "$workspace/.tmp/.worktree/$slug" && { echo "slug exists"; exit 2; }
-ancestor=$(git -C "$workspace" rev-parse --show-toplevel)
-rel=$(python3 -c 'import os,sys; print(os.path.relpath(sys.argv[1], sys.argv[2]))' "$workspace" "$ancestor")
-git -C "$ancestor" worktree add -b "$branch" "$workspace/.tmp/.worktree/$slug/ancestor" master
-# 工作区就是祖仓根时 rel 为 .，sparse-checkout 会裁掉 docs/ 等目录，不能执行
-[[ "$rel" != "." ]] && git -C "$workspace/.tmp/.worktree/$slug/ancestor" sparse-checkout set --cone "$rel"
-git -C "$workspace/$backendRoot" worktree add -b "$branch" "$workspace/.tmp/.worktree/$slug/$backendRoot" "$devLine"
-```
-
-`$branch` 是 `<featurePattern>` 替换后的全名。前端要改时，把最后一条里的后端路径换成 `<frontendRoot>`。测试检出把 `-b` 的分支名换成 `<testBranchPattern>` 的全名，目录名加上 `-test`。`sparse-checkout` 需要 git 2.26 及以上；`set` 会覆盖此前的 `add` 条目。
-
-祖仓提交在 `ancestor/` 里进行，每完成一版一次：一份 superpowers design 自检通过；一份 plan 写完；一份 OpenSpec 变更的 proposal、design、tasks 收齐；该变更归档完成。说明用 `<commitAncestor>`。子仓用 `<commitChild>`。未点名不 push。
-
-审查通过后才合并。祖仓在主检出执行 `git merge "$branch"`，不加 `-m`。子仓只走 profile 的 `git.merges.allow`。`feature/X` 可并进 `<devLine>`，评审通过即可；`feature/X` 不直接并进 `<testLine>`。`-test` 只并进 `<testLine>`。
-
-合并完成后：
-
-```bash
-git -C "$ancestor" worktree remove "$workspace/.tmp/.worktree/$slug/ancestor"
-git -C "$workspace/$backendRoot" worktree remove "$workspace/.tmp/.worktree/$slug/$backendRoot"
-git -C "$ancestor" branch -d "$branch"
-git -C "$workspace/$backendRoot" branch -d "$branch"
-rmdir "$workspace/.tmp/.worktree/$slug" 2>/dev/null || true
-```
-
-检出不干净时，`worktree remove` 会失败。不要加 `--force`。祖仓 `branch -d` 在主检出已经并入 `master` 之后执行。子仓 feature 可以进入 `<devLine>`；`branch -d` 失败时先检查分支是否仍被 worktree 占用或未合入 HEAD，不用 `--force`。
-
-`-test` 分支不能按上面两条命令删：分支被该检出占用，且 `branch -d` 的合并检查看的是执行命令那个仓的 HEAD。要删就先在主检出切到 `<testLine>` 并完成合并，再移除 `-test` 检出，最后删分支：
-
-```bash
-git -C "$workspace/$backendRoot" checkout "$testLine"
-git -C "$workspace/$backendRoot" merge "$branch-test"
-git -C "$workspace/$backendRoot" worktree remove "$workspace/.tmp/.worktree/$slug/$backendRoot-test"
-git -C "$workspace/$backendRoot" branch -d "$branch-test"
-```
-
-主检出停在 `<testLine>` 上时，上面 `branch -d` 才会成功；`worktree remove` 必须在 `branch -d` 之前，否则分支仍被占用。删完切回 `<devLine>`。
-
-祖仓的检出是稀疏的，被排除目录里的未跟踪文件（含嵌套的子仓 worktree）在 `git status` 里看不见，`worktree remove` 可能成功并留下子仓的注册。清理后两个仓各跑一次 `git worktree list` 确认。
-
-当前目录已经在 `.tmp/.worktree/<slug>/` 的任意位置（含 slug 根）时，格式化与检查都只处理该 slug 下的检出；从 slug 根或 `ancestor/` 执行也会覆盖子仓的改动。profile 仍从主工作区读。
+检出与祖仓提交范围以 `f-workspace-checkout` 的 `RED-CO-01` 至 `RED-CO-05` 为准。
 
 ## OpenSpec 与 superpowers
 
@@ -134,7 +74,7 @@ git -C "$workspace/$backendRoot" branch -d "$branch-test"
 7. 计划头可以有 Goal、Architecture、Tech Stack、Spec、Global Constraints、Review Focus。第 2 条的对应变更、需求依据、设计依据、边界例外仍然要有。
 8. 计划里的文件边界跟随现有分层：controller、service、dal。不按「按职责拆、不要按技术层拆」另起包。
 9. 开发分支和 `<devLine>` 的验证写编译、检索、容器或手工结果。失败测试只写在 `<testBranchPattern>` 匹配的分支。计划里的提交步服从 `RED-GIT-02`。祖先仓按里程碑提交：设计自检通过、计划写完、OpenSpec 提案/设计/任务收齐、归档完成。未点名不提交、不 push。
-10. 隔离检出只用上文的 `<工作区>/.tmp/.worktree/<slug>/`。不用仓库根 `.worktrees/`，也不另建一套平台 worktree。做完后的去向按该工作区 AGENTS 的分支拓扑。测试线不回主线。收尾技能给出的「合并回基线」不能越过拓扑。
+10. 子仓并发检出只用该子仓根下已忽略的 `.worktrees/`。祖仓不建检出、不切分支。做完后的去向仍按该工作区已有分支拓扑。测试线不回主线。收尾技能给出的「合并回基线」不能越过拓扑。
 11. 可观察行为仍只写 OpenSpec。`docs/superpowers/specs/` 在变更建立前是预研；变更的 `design.md` 建立之后是决策来源。用户要 OpenSpec 时，写实现计划之前先有变更。
 
 声明句与文档链接（D12）：工作区内用相对本文件的 markdown 链接；全局 skill 默认只写名称，若必须链安装副本只用 `~/…`；禁止裸路径充作已读、禁止 `/` 开头本机绝对路径。正反例见 `references/doc-links.md`。

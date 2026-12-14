@@ -5,7 +5,7 @@
 | 本文件 | 红线、地图、声明句 | 正反例和命令细节 |
 | `f-boot-backend` | Java 与后端细则、注释 | DDL 和号段表 |
 | `f-boot-vue3` | Vue3 目录、契约与列表布局 | 后端错误码 |
-| `f-boot-workflow` | 分支、提交、格式化、样式、codegen 核对 | 业务规则 |
+| `f-boot-workflow` | 分支拓扑、格式化、样式、codegen 核对 | 业务规则 |
 | `.fan-skills/f-boot/profile.yaml` | 本仓的包名、目录、分支、前缀 | 规则与判断 |
 | profile 的 `paths.sqlReadme` | DDL、号段、自增 | Java 包名 |
 
@@ -22,13 +22,14 @@
 | 判断能不能做 | 本文件红线 |
 | 写 Java、模块、SQL 接入、出站 | `f-boot-backend`，然后 `.fan-skills/f-boot/profile.yaml` |
 | 写前端 | `f-boot-vue3`，然后同一 profile |
-| 分支、提交、格式化、codegen 核对、OpenSpec 与 superpowers 的 fan-base 约束 | `f-boot-workflow`，然后同一 profile |
+| 检出和祖仓提交 | `f-workspace-checkout` |
+| 分支拓扑、格式化、codegen 核对、OpenSpec 与 superpowers 的 fan-base 约束 | `f-boot-workflow`，然后同一 profile |
 | DDL、号段、自增 | profile 的 `paths.sqlReadme` |
 | 项目比 skill 更严的规则 | profile 同目录的 `local.md`（存在才读） |
 
 ## 协作关系
 
-写 Spec、写 superpower 计划或按计划改代码之前，先读完本文件红线，再读上表。写 Java、模块、SQL 接入、出站或消息读 `f-boot-backend`，改表再读 profile 的 `paths.sqlReadme`。写前端读 `f-boot-vue3`。分支、提交、格式化、codegen 核对与流程约束读 `f-boot-workflow`。三份 skill 与 profile 按上表读，读到哪份列哪份。
+写 Spec、写 superpower 计划或按计划改代码之前，先读完本文件红线，再读上表。写 Java、模块、SQL 接入、出站或消息读 `f-boot-backend`，改表再读 profile 的 `paths.sqlReadme`。写前端读 `f-boot-vue3`。检出和祖仓提交读 `f-workspace-checkout`。分支拓扑、格式化、codegen 核对、OpenSpec 与 superpowers 的 fan-base 约束读 `f-boot-workflow`。三份 skill 与 profile 按上表读，读到哪份列哪份。
 
 产物的 `## 3.0 元数据` 写：「本 spec 或 本 superpower 已遵循 [AGENTS.md](AGENTS.md) {agentsVersion}；如有冲突以 AGENTS.md 为准。」产物不在仓库根时，链接改成能打开本文件的相对路径。声明句下列出读过的文件和本次依据的规则编号。编号必须能在被点名的文件里找到。skill 与 `references/` 指全局安装路径；审阅者在无 skill 的机器上以本文件红线与 profile 为最小可核验集。只有声明句、没有文件和编号，视为没有阅读。
 
