@@ -10,6 +10,7 @@ from pathlib import Path
 
 import yaml
 
+from check_catalog_release import check_release
 from sync_txn import (
     SyncReject,
     digest,
@@ -586,22 +587,56 @@ def cmd_rollback(argv):
     return emit(result, 0 if result["state"] == "rolled_back" else 5)
 
 
+def _stage_projects(stages):
+    projects = {}
+    for item in stages:
+        workspace = item.get("workspace")
+        if workspace not in ("demo", "mcp"):
+            continue
+        projects[workspace] = {
+            "phase": item.get("phase"),
+            "state": item.get("state"),
+            "runId": item.get("runId"),
+        }
+    return projects
+
+
 def cmd_gate(argv):
     parser = argparse.ArgumentParser()
     parser.add_argument("--stage", action="append", required=True)
+    parser.add_argument("--library")
+    parser.add_argument("--roster")
+    parser.add_argument("--machines")
+    parser.add_argument("--retirement")
     args = parser.parse_args(argv)
-    stages = [yaml.safe_load(Path(path).read_text(encoding="utf-8")) for path in args.stage]
+    stages = [yaml.safe_load(Path(path).read_text(encoding="utf-8")) or {} for path in args.stage]
     states = [item.get("state") for item in stages]
     for name in BLOCKERS:
         if name in states:
             return emit({"cutoverComplete": False, "reason": name}, 0)
-    phases = {item.get("phase") for item in stages}
-    if any(state != "verified" for state in states):
+    if not args.library or not args.roster:
         return emit({"cutoverComplete": False, "reason": "unverified"}, 0)
-    needed = {"demo-migrated", "mcp-migrated", "fan127", "mac-mini"}
-    if not needed.issubset(phases):
-        return emit({"cutoverComplete": False, "reason": "unverified"}, 0)
-    return emit({"cutoverComplete": True, "reason": None}, 0)
+    machines = []
+    if args.machines:
+        loaded = yaml.safe_load(Path(args.machines).read_text(encoding="utf-8")) or []
+        if not isinstance(loaded, list):
+            return emit({"cutoverComplete": False, "reason": "unverified"}, 0)
+        machines = loaded
+    retirement = None
+    if args.retirement:
+        retirement = yaml.safe_load(Path(args.retirement).read_text(encoding="utf-8")) or {}
+        if not isinstance(retirement, dict):
+            return emit({"cutoverComplete": False, "reason": "unverified"}, 0)
+    result = check_release(
+        args.library,
+        args.roster,
+        machines,
+        _stage_projects(stages),
+        retirement_result=retirement,
+    )
+    if result.get("cutoverComplete") is True:
+        return emit({"cutoverComplete": True, "reason": None}, 0)
+    return emit({"cutoverComplete": False, "reason": "unverified"}, 0)
 
 
 def main(argv=None):

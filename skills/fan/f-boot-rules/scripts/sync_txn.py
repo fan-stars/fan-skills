@@ -454,19 +454,15 @@ def rollback_saved(workspace, manifest_path):
         return {"result": "rollback_failed", "state": "rollback_failed"}
     snap = manifest_path.parent / "snapshots"
     applied = [index for index, item in enumerate(manifest["files"]) if item["state"] == "applied"]
-    blocked = False
-    for index in applied:
+    failed = False
+    for index in reversed(applied):
         item = manifest["files"][index]
+        # 目标哈希仍匹配的文件继续恢复；外部修改停在该文件，不覆盖。
         if not still_target(workspace, item) or rename_source_changed(workspace, item, snap, index):
             item["externalChange"] = True
             item["state"] = "rollback_failed"
-            blocked = True
-    if blocked:
-        manifest["state"] = "rollback_failed"
-        save_manifest(manifest_path, manifest)
-        return {"result": "rollback_failed", "state": "rollback_failed"}
-    for index in reversed(applied):
-        item = manifest["files"][index]
+            failed = True
+            continue
         meta = json.loads((snap / f"{index}.meta").read_text(encoding="utf-8"))
         path = workspace / item["path"]
         if meta.get("missing"):
@@ -482,6 +478,10 @@ def rollback_saved(workspace, manifest_path):
         else:
             atomic_write(path, (snap / f"{index}.before").read_bytes(), meta.get("mode") or 0o644)
         item["state"] = "rolled_back"
+    if failed:
+        manifest["state"] = "rollback_failed"
+        save_manifest(manifest_path, manifest)
+        return {"result": "rollback_failed", "state": "rollback_failed"}
     manifest["state"] = "rolled_back"
     save_manifest(manifest_path, manifest)
     return {"result": "rolled_back", "state": "rolled_back"}

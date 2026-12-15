@@ -4,7 +4,7 @@
 
 ## 合并方向示例表
 
-下表是某个项目的取值示例。实际允许与禁止的方向以 profile 的 `git.merges.allow`、`git.merges.deny`、`git.forbiddenOps` 为准。
+下表是某个项目的取值示例。实际允许与禁止的方向以 profile 的 `git.merges.allow`、`git.merges.deny`、`git.forbiddenOps` 为准。切换完成前，`.fan-skills/f-boot/profile.yaml` 仍是现行策略。写入仍须通过结构化决策对象，并由 `f-workspace-git` 执行。本表不新增允许方向。
 
 | 方向 | 是否允许 |
 |---|---|
