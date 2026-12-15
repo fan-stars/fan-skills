@@ -165,15 +165,37 @@ def resolve_entry(entry, skills_root, action="write"):
     }
 
 
+KIND_ENTRY = {
+    "java": "f-boot-java",
+    "vue": "f-boot-vue3",
+    "git": "f-boot-git",
+    "format": "f-boot-format",
+    "spec": "f-boot-spec",
+    "rules": "f-boot-rules",
+    "init": "f-boot-init",
+}
+
+
 def route(request, skills_root, action="write"):
     files = request.get("files") or []
     mentions = {str(item).lower() for item in (request.get("mentions") or [])}
+    kind = str(request.get("kind") or "").strip().lower()
+    if kind == "codegen" or "codegen" in mentions:
+        result = resolve_entry("f-boot-java", skills_root, action=action)
+        result["scenario"] = "CWBS-C-008"
+        result["codegen_reference"] = "f-boot-java/references/codegen.md"
+        return result
+    if kind in KIND_ENTRY:
+        return resolve_entry(KIND_ENTRY[kind], skills_root, action=action)
     vue_only = bool(files) and all(str(item).endswith(".vue") for item in files)
     vue_only = vue_only and mentions.isdisjoint({"java", "init", "migration"})
     if vue_only:
         result = resolve_entry("f-boot-vue3", skills_root, action=action)
         result["scenario"] = "CWBS-C-001"
         return result
+    java_only = bool(files) and all(str(item).endswith(".java") for item in files)
+    if java_only and mentions.isdisjoint({"vue", "init", "migration"}):
+        return resolve_entry("f-boot-java", skills_root, action=action)
     if request.get("entry"):
         return resolve_entry(request["entry"], skills_root, action=action)
     return {

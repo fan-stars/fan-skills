@@ -93,6 +93,10 @@ requires:
 
 正例、反例、检查见 `references/examples.md` 的 `STD-FE-09`。
 
+## 代码生成
+
+代码生成门禁不在本入口。用户从 Vue 页面请求 codegen 或 Java 生成时，转交 `f-boot-java` 的 `references/codegen.md`，由该入口返回门禁结果。本文件不复制、不执行那份清单。前端 lint 不启动 JDT。
+
 ## 参考
 
 | 文件 | 内容 |
