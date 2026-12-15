@@ -202,29 +202,69 @@ def _toplevel(path):
     return result.stdout.strip()
 
 
-def _child_repo_path(repo, rel):
-    root = Path(repo).resolve()
-    candidate = root / str(rel)
-    start = candidate if candidate.is_dir() else candidate.parent
-    if not start.exists():
+def _foreign_repo(root, path):
+    if not path.exists():
         return False
+    start = path if path.is_dir() else path.parent
     top = _toplevel(start)
     if top is None:
         return False
     return Path(top).resolve() != root
 
 
+def _tree_contains_foreign_repo(root, directory):
+    if not directory.is_dir():
+        return _foreign_repo(root, directory)
+    if directory.resolve() != root and _foreign_repo(root, directory):
+        return True
+    try:
+        children = list(directory.iterdir())
+    except OSError:
+        return False
+    for child in children:
+        if child.is_symlink():
+            continue
+        if child.name == ".git":
+            if directory.resolve() != root:
+                return True
+            continue
+        if child.is_dir() and _tree_contains_foreign_repo(root, child):
+            return True
+    return False
+
+
+def _path_records_child_repo(repo, rel):
+    root = Path(repo).resolve()
+    text = str(rel).replace("\\", "/")
+    candidate = root if text in {"", "."} else root / text
+    try:
+        (candidate if candidate.exists() else candidate.parent).resolve().relative_to(root)
+    except ValueError:
+        return False
+    if not candidate.exists():
+        return _foreign_repo(root, candidate)
+    return _tree_contains_foreign_repo(root, candidate)
+
+
+def _request_operation_mismatch(request, policy):
+    requested = request.get("operation")
+    decided = policy.get("operation")
+    if requested == decided:
+        return []
+    return [{"field": "operation", "expected": decided, "actual": requested}]
+
+
 def _ancestor_boundary(request, policy):
     if policy.get("repository_role") != "ancestor":
         return []
-    operation = request.get("operation")
+    operation = policy.get("operation")
     identity = {"field": "repository_role", "expected": "ancestor", "actual": "ancestor"}
     if operation in {"switch", "worktree-add"}:
         return [
             identity,
             {"field": "operation", "expected": "no-branch-switch-or-worktree", "actual": operation},
         ]
-    hits = [rel for rel in (request.get("paths") or []) if _child_repo_path(request["repo"], rel)]
+    hits = [rel for rel in (request.get("paths") or []) if _path_records_child_repo(request["repo"], rel)]
     if not hits:
         return []
     return [identity] + [
@@ -257,6 +297,9 @@ def evaluate(request):
     auth_diagnostics = _match_authorization(policy, request.get("authorization"))
     if auth_diagnostics:
         return _deny("authorization_mismatch", auth_diagnostics, site)
+    verb_diagnostics = _request_operation_mismatch(request, policy)
+    if verb_diagnostics:
+        return _deny("operation_mismatch", verb_diagnostics, site)
     snapshot_diagnostics = _match_snapshot(request)
     if snapshot_diagnostics:
         return _deny("snapshot_mismatch", snapshot_diagnostics, site)
@@ -292,7 +335,14 @@ def execute(request):
     if result["decision"] != "allow" or request.get("operation") == "query":
         result["performed"] = None if result["decision"] != "allow" else "query"
         return result
-    if request.get("operation") == "add":
+    decided = (request.get("policy") or {}).get("operation")
+    if decided != request.get("operation"):
+        return _deny(
+            "operation_mismatch",
+            [{"field": "operation", "expected": decided, "actual": request.get("operation")}],
+            result.get("site"),
+        )
+    if decided == "add":
         _git_add(request)
         result["performed"] = "add"
         return result
