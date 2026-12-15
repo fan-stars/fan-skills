@@ -1019,4 +1019,41 @@ for dir in "$root/ws/repo/.worktrees"; do
   check_rc "case36 $(basename "$dir") exit" 2 "$rc"
 done
 
+# case 37：cwd 在 .worktrees 中间层（本身不是 worktree）时退出 2，不回退主检出。
+root=$work/case37
+mkdir -p "$root/ws/.fan-skills/f-boot" "$root/ws/repo/src"
+printf 'paths:\n  backendRoot: repo\n' >"$root/ws/.fan-skills/f-boot/profile.yaml"
+git -C "$root/ws" init -q -b master
+git -C "$root/ws/repo" init -q -b master
+git -C "$root/ws" commit -q --allow-empty -m base
+git -C "$root/ws/repo" commit -q --allow-empty -m base
+printf 'class Mid { int  x ; }\n' >"$root/ws/repo/src/Mid.java"
+mid="$root/ws/repo/.worktrees/mcp-e2e"
+mkdir -p "$mid"
+if out=$(cd "$mid" && bash "$skill/scripts/check-changed.sh" 2>&1); then rc=0; else rc=$?; fi
+printf '%s\n' "$out" >"$work/case37.out"
+check_rc "case37 intermediate check exit" 2 "$rc" "$work/case37.out"
+contains "case37 intermediate no checkout" "task worktree has no git checkout" "$work/case37.out"
+if grep -q 'Mid.java' "$work/case37.out" || grep -q 'check-ok' "$work/case37.out"; then
+  fail "case37 primary not active"
+else
+  ok "case37 primary not active"
+fi
+if out=$(cd "$mid" && bash "$skill/scripts/format-changed.sh" 2>&1); then rc=0; else rc=$?; fi
+printf '%s\n' "$out" >"$work/case37.fmt.out"
+check_rc "case37 intermediate format exit" 2 "$rc" "$work/case37.fmt.out"
+if grep -q 'int  x' "$root/ws/repo/src/Mid.java"; then
+  ok "case37 primary file untouched"
+else
+  fail "case37 primary file untouched"
+fi
+slug="$root/ws/repo/.worktrees/feature/202612/15-001-slug"
+git -C "$root/ws/repo" worktree add -q -b task-nested "$slug" master
+mkdir -p "$slug/src"
+printf 'class Nest {\tint n; } \n' >"$slug/src/Nest.java"
+if out=$(cd "$slug" && bash "$skill/scripts/check-changed.sh" 2>&1); then rc=0; else rc=$?; fi
+printf '%s\n' "$out" >"$work/case37b.out"
+check_rc "case37 nested check exit" 1 "$rc" "$work/case37b.out"
+contains "case37 nested child seen" "Nest.java" "$work/case37b.out"
+
 echo "ALL PASS"

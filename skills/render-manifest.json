@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "generatedAt": "2026-12-15T05:00:52Z",
+  "generatedAt": "2026-12-15T06:01:46Z",
   "skills": {
     "agent-browser": {
       "contentHash": "ecc7641aea05f85ca3b11e7759d32aaf52fe05946ab4b63739c7bf78a41237a2",
@@ -75,7 +75,7 @@
       "copyCount": 2
     },
     "f-boot-workflow": {
-      "contentHash": "45ab8246fa6131e2ec5ed174423677f3e28848466a8bac4e5e0762c07d6d95aa",
+      "contentHash": "d109a14e7ea6a85a3763c71d492f7bb2551a3f0064d6d66ab4ff01e562f60c2b",
       "copyCount": 1
     },
     "f-enterprise-source-reverse-engineering": {
