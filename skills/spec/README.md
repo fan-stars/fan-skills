@@ -10,6 +10,7 @@
 | --- | --- | --- | --- | --- |
 | `create-agentsmd` | `skills/spec/create-agentsmd/` | 按 agents.md 规范为仓库生成面向编码 Agent 的 AGENTS.md 上下文文件。 | [skills.sh](https://skills.sh/github/awesome-copilot/create-agentsmd) | [GitHub](https://github.com/github/awesome-copilot/blob/main/skills/create-agentsmd/SKILL.md) |
 | `create-specification` | `skills/spec/create-specification/` | 编写面向生成式 AI 消费的、结构清晰的解决方案规格说明文件。 | [skills.sh](https://skills.sh/github/awesome-copilot/create-specification) | [GitHub](https://github.com/github/awesome-copilot/blob/main/skills/create-specification/SKILL.md) |
+| `f-boot-spec` | `skills/spec/f-boot-spec/` | 把项目要求用于提案、设计和任务。中文是设计与计划正文的语言。 | 暂无 | [本仓库](../../.agents/skills/f-boot-spec/SKILL.md) |
 
 ## 详细介绍
 
@@ -52,3 +53,23 @@ AGENTS.md 定位与原则、推荐章节结构、与 README 的分工、跨 20+ 
 #### 注意事项
 
 规格须自包含，少依赖外部上下文。命名 purpose 须落在约定集合内；保存路径与格式需严格遵循 skill 模板。
+
+### `f-boot-spec`
+
+**路径**：`skills/spec/f-boot-spec/`
+
+#### 核心能力
+
+项目事实由 f-boot-core 读取。本入口提供 Boot 专属追溯、决策来源，以及开发与测试分支的计划约束。调用现有 OpenSpec 与 Superpowers 流程，不另建生命周期。
+
+#### 适用场景
+
+写提案、设计、任务或实施计划，且需要中文正文、稳定场景编号和可追溯的决策来源时使用。
+
+#### 主要覆盖内容
+
+覆盖 RED-SPEC-01、skip_specs，以及 OpenSpec 与 Superpowers 同时使用时的分工。不把元数据伪装成 Requirement。
+
+#### 注意事项
+
+没有可观察行为变化时不发明 OpenSpec 需求。不修改工作区骨架。两套技能互不感知，当次用哪一套由用户决定。

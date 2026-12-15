@@ -12,11 +12,15 @@
 | `domain-modeling` | `skills/workflow/domain-modeling/` | 主动打磨项目领域模型：统一语言、边界场景与架构决策落盘。 | [skills.sh](https://skills.sh/mattpocock/skills/domain-modeling) | [GitHub](https://github.com/mattpocock/skills/blob/main/skills/engineering/domain-modeling/SKILL.md) |
 | `f-base-project-initializer` | `skills/workflow/f-base-project-initializer/` | 从固定 fan-base / fan-base-vben 模板克隆并重命名，生成可运行的 Fan 全栈新项目。 | 暂无 | [GitHub](https://github.com/fan-stars/fan-skills/blob/master/.agents/skills/f-base-project-initializer/SKILL.md) |
 | `f-base-project-initializer-cn` | `skills/workflow/f-base-project-initializer-cn/` | 中文指引：从固定 fan-base / fan-base-vben 模板初始化并重命名 Fan 全栈项目。 | 暂无 | [GitHub](https://github.com/fan-stars/fan-skills/blob/master/.agents/skills/f-base-project-initializer-cn/SKILL.md) |
-| `f-boot-agents` | `skills/workflow/f-boot-agents/` | 维护 yudao 与 fan 共用的 AGENTS 红线、通用章节，并补齐 OpenSpec boot 事实。 | 暂无 | [本仓库](../../.agents/skills/f-boot-agents/SKILL.md) |
+| `f-boot-agents` | `skills/workflow/f-boot-agents/` | 兼容 shim。规则组装已迁到 f-boot-rules，本入口只保留映射。 | 暂无 | [本仓库](../../.agents/skills/f-boot-agents/SKILL.md) |
+| `f-boot-git` | `skills/workflow/f-boot-git/` | 判断本项目允许哪个分支做什么，解释角色、分支公式、测试线和合并政策。 | 暂无 | [本仓库](../../.agents/skills/f-boot-git/SKILL.md) |
 | `f-boot-init` | `skills/workflow/f-boot-init/` | 从 fan-base 与 fan-base-vue3 固定模板，在空工作区初始化可验证的 Fan 新项目。 | 暂无 | [本仓库](../../.agents/skills/f-boot-init/SKILL.md) |
+| `f-boot-rules` | `skills/workflow/f-boot-rules/` | 组装 Boot 项目需要哪些入口，编排路由、项目边界和 spec 提供的产物片段。 | 暂无 | [本仓库](../../.agents/skills/f-boot-rules/SKILL.md) |
 | `f-enterprise-source-reverse-engineering` | `skills/workflow/f-enterprise-source-reverse-engineering/` | 面向双 PHP 遗留系统的项目强隔离、增量证据索引、可恢复运行与失败关闭质量门禁技能。 | 暂无 | [GitHub](https://github.com/fan-stars/fan-skills/blob/master/.agents/skills/f-enterprise-source-reverse-engineering/SKILL.md) |
 | `f-project-runtime-manager` | `skills/workflow/f-project-runtime-manager/` | 按探测结果为 Java/Spring Boot 与 React/Next/Vue/Nuxt 等 Node 应用生成可移植启停脚本。 | 暂无 | [GitHub](https://github.com/fan-stars/fan-skills/blob/master/.agents/skills/f-project-runtime-manager/SKILL.md) |
-| `f-workspace-checkout` | `skills/workflow/f-workspace-checkout/` | 按统一红线判定祖仓与子仓的检出、分支、提交范围与子仓 worktree。 | 暂无 | [本仓库](../../.agents/skills/f-workspace-checkout/SKILL.md) |
+| `f-workspace-checkout` | `skills/workflow/f-workspace-checkout/` | 兼容 shim。检出规则已迁到 f-workspace-git，本入口只保留映射。 | 暂无 | [本仓库](../../.agents/skills/f-workspace-checkout/SKILL.md) |
+| `f-workspace-git` | `skills/workflow/f-workspace-git/` | 判断操作落在哪个 Git 仓和检出，策略、授权与现场快照一致后才写。 | 暂无 | [本仓库](../../.agents/skills/f-workspace-git/SKILL.md) |
+| `f-workspace-rules` | `skills/workflow/f-workspace-rules/` | 解析技能 requires 闭包，并说明工作区规范文件如何组合，不读 Boot 项目配置。 | 暂无 | [本仓库](../../.agents/skills/f-workspace-rules/SKILL.md) |
 | `find-skills` | `skills/workflow/find-skills/` | 从开放 skills 生态检索并安装可扩展 Agent 能力的技能包。 | [skills.sh](https://skills.sh/vercel-labs/skills/find-skills) | [GitHub](https://github.com/vercel-labs/skills/blob/main/skills/find-skills/SKILL.md) |
 | `grill-me` | `skills/workflow/grill-me/` | 启动一轮严厉质询会话，压力测试计划或设计直至达成共识。 | [skills.sh](https://skills.sh/mattpocock/skills/grill-me) | [GitHub](https://github.com/mattpocock/skills/blob/main/skills/productivity/grill-me/SKILL.md) |
 | `grill-with-docs` | `skills/workflow/grill-with-docs/` | 严厉质询方案的同时，用领域建模把 ADR 与词汇表边问边写下来。 | [skills.sh](https://skills.sh/mattpocock/skills/grill-with-docs) | [GitHub](https://github.com/mattpocock/skills/blob/main/skills/engineering/grill-with-docs/SKILL.md) |
@@ -115,19 +119,39 @@
 
 #### 核心能力
 
-按 dialect 与 categories 提供 init 片段渲染、向已有 AGENTS.md 追加缺失 RED-* 的 sync，以及向已有 openspec/config.yaml 追加 boot 事实；init 不写 AGENTS.md，骨架先由 f-workspace-checkout 写出，片段只插入骨架缺少的章节；分支段与骨架写明 feature/X 可回并 devLine、test 线不回 devLine；租户红线含 RED-TENANT-05/06/07：租户列默认值以 profile 的 paths.sqlReadme 为准、异步/消息/任务入口显式传租户、无 tenant_id 的新表必须 @TenantIgnore 并写明平台域；正文放在 references，由脚本输出分段结果供调用方合成。
+调用时只解析 canonical f-boot-rules 及其 requires 闭包，不加载 Java、Vue 或格式化引擎。文件只包含目标入口、迁移提示和登记元数据。
 
 #### 适用场景
 
-初始化 AGENTS 片段、补齐缺失红线，或在已有 OpenSpec 配置上追加 boot 事实时使用；目标 AGENTS.md 没有 RED-CO-01 时先跑 f-workspace-checkout。
+旧指令仍点名 f-boot-agents，且活动调用或机器证明尚未完成时继续转发到 f-boot-rules。
 
 #### 主要覆盖内容
 
-dialect/categories/mode 参数校验、init 分段 stdout 与「只插缺失章节」约定、sync 追加 RED-*、RED-TENANT-05/06/07 及指纹、openspec 片段写出、缺配置退出 2 且不创建、版本写入协作关系声明。
+覆盖到 f-boot-rules 的映射。不复制红线正文或 OpenSpec 片段算法。
 
 #### 注意事项
 
-本技能不写 AGENTS.md 骨架，也不写 RED-CO-01 至 RED-CO-05；目标缺 RED-CO-01 即停并要求先跑 f-workspace-checkout。调用方不得用 16 节顺序覆盖已有骨架。categories 为空即停；openspec 模式配置不存在时退出 2、不创建。检出与祖仓提交范围以 f-workspace-checkout 为准。OpenSpec 正文要 MUST/SHALL；Superpowers 与红线冲突时听红线。
+任一机器未 verified 时保留本 shim。历史归档里的旧名称不计入活动调用方。
+
+### `f-boot-git`
+
+**路径**：`skills/workflow/f-boot-git/`
+
+#### 核心能力
+
+项目事实由 f-boot-core 读取。没有 profile 就停止。向 f-workspace-git 要现场信息，返回明确允许或拒绝及原因之后，才交给通用层执行。祖先仓非合并提交使用 profile 的提交模板。
+
+#### 适用场景
+
+派生仓要选择分支、判断合并方向、区分开发线与测试线，或写祖先仓提交说明，且工作区已有 profile 时使用。
+
+#### 主要覆盖内容
+
+覆盖 RED-GIT-02、RED-TEST-01、分支占位符和提交前缀。测试只写匹配测试分支模式的分支。
+
+#### 注意事项
+
+无 profile 即停。合并提交保留 git 默认信息。未点名不 push。不在这里切分支。
 
 ### `f-boot-init`
 
@@ -148,6 +172,26 @@ dialect/categories/mode 参数校验、init 分段 stdout 与「只插缺失章�
 #### 注意事项
 
 目标非空即停。阶段 2 全部改名完成后写根 .gitignore；符号链接、非普通文件、只读、硬链接数 > 1 停机。不改旧初始化技能，不调 create-agentsmd，不克隆 vben。未授权不建库、不推送。端口只写运行时 env；骨架目录改为 .fan-skills/f-boot。检出与分支口径以 f-workspace-checkout 为准；profile 的 merges 采用 feature/X 可回并 devLine、test 线不回 devLine。
+
+### `f-boot-rules`
+
+**路径**：`skills/workflow/f-boot-rules/`
+
+#### 核心能力
+
+持有通用红线、通用章节和 OpenSpec 的 boot 事实片段。正文在 references，不在本文件展开。按 dialect、categories 和 mode 选择要组装的入口。
+
+#### 适用场景
+
+初始化或同步项目规则文件，或选择 workspace、backend、admin-vue3 片段时使用。
+
+#### 主要覆盖内容
+
+覆盖 dialect、categories、mode，以及 references 里的章节、方言和 OpenSpec 片段。categories 为空即停。
+
+#### 注意事项
+
+本技能不写入 RED-CO-01 至 RED-CO-05。检出判断在 f-workspace-git。没有第二个调用方时不另造抽象。
 
 ### `f-enterprise-source-reverse-engineering`
 
@@ -195,19 +239,59 @@ dialect/categories/mode 参数校验、init 分段 stdout 与「只插缺失章�
 
 #### 核心能力
 
-先分辨当前目录属于祖仓还是某个子仓，再按 RED-CO-01 至 RED-CO-05 决定在主检出改动还是从子仓开发线建 .worktrees/<分支名>；检查 .worktrees/ 是否已忽略、提交只暂存本会话改过的路径、暂存越界即撤出并停；并给出 AGENTS.md 与 openspec/config.yaml 的完整骨架模板。
+调用时只解析 canonical f-workspace-git 及其 requires 闭包，不加载 Java、Vue 或初始化规则。文件只包含目标入口、迁移提示和登记元数据。
 
 #### 适用场景
 
-工作区需要判断该在祖仓还是子仓改动、要建子仓 worktree、要补 AGENTS/OpenSpec 检出骨架，或不确定当前目录属于哪一层仓库时使用。
+旧指令仍点名 f-workspace-checkout，且登记机器尚未全部 verified 时继续转发，不切换共享项目路由。
 
 #### 主要覆盖内容
 
-祖仓/子仓归属判断五步、RED-CO-01 至 RED-CO-05、暂存范围核对、开发线与分支名来源（工作区文档优先，其次 profile 的 devLine/featurePattern/testBranchPattern）、测试线缺失即停、.worktrees/ 忽略检查与嵌套目录、模板两处红线同步。
+覆盖 legacyEntry、canonicalEntry、owner 与 cataloged=false。不复制检出算法，也不把历史归档引用当成活动调用方。
 
 #### 注意事项
 
-与 superpowers-using-git-worktrees 或 f-boot-workflow 的目录默认冲突时以本技能为准；祖仓不建 worktree、不切分支。不调用 f-boot-agents，不读 dialects.yaml；没有 profile 时仍补检出节。忽略行单独提交且未点名不 push。
+任一登记机器不是 verified 时保留本 shim。退役顺序是 roster 状态、catalog 项、shim 文件、旧指纹；证据缺失则停止并保留旧入口。
+
+### `f-workspace-git`
+
+**路径**：`skills/workflow/f-workspace-git/`
+
+#### 核心能力
+
+没有结构化策略时只返回现场查询并拒绝写入。决策存在时先匹配授权，再复核项目根、仓根、HEAD、分支、引用和路径范围。祖仓写入若包含子仓路径、切换祖仓分支或创建祖仓 worktree，拒绝且不改 Git。
+
+#### 适用场景
+
+需要判断当前目录属于祖仓还是子仓、选择主检出或子仓 .worktrees，或在授权后执行 Git 写入时使用。
+
+#### 主要覆盖内容
+
+覆盖 RED-CO-01 至 RED-CO-05、五步检出判断、开发线与测试线来源，以及现场复核脚本。测试线不存在时不创建。
+
+#### 注意事项
+
+本入口不推导 Boot 分支，不写规则文件。未点名不 push。子仓要同时开发另一条分支时，只用该子仓根下的 .worktrees。
+
+### `f-workspace-rules`
+
+**路径**：`skills/workflow/f-workspace-rules/`
+
+#### 核心能力
+
+运行前读取各入口 frontmatter 的 requires，依赖名必须是 catalog 技能名。脚本计算传递闭包并输出 resolved_skills 与 excluded_skills。缺少依赖、未知技能、循环或版本不兼容时，不可拆分的写动作停止。
+
+#### 适用场景
+
+要计算某入口会加载哪些技能、排除哪些领域，或补齐通用 AGENTS 与 OpenSpec 骨架时使用。
+
+#### 主要覆盖内容
+
+覆盖依赖闭包、通用骨架模板和规范文件组合。不解释 Java、Vue 或项目字段，也不实现规则文件事务。
+
+#### 注意事项
+
+只读诊断在依赖有问题时可以继续。不回退旧规则正文。检出判断在 f-workspace-git。
 
 ### `find-skills`
 

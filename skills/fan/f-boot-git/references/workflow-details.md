@@ -50,8 +50,12 @@
 ## 上游文件与样式
 
 - 上游文件是子仓上游主线分支上已经存在的同路径文件。当前示例是 `yudao/master`。
-- formatter profile 是本 skill 的 `references/eclipse-formatter-profile.xml`（见 `fmt.md` 的 `~/…/f-boot-workflow/references/` 形状）。
+- formatter profile 是 `f-boot-format` 的 `references/eclipse-formatter-profile.xml`（见 `fmt.md` 的 `~/…/f-boot-format/references/` 形状）。
 - 声明句相对链接见 `doc-links.md`。
+
+## 版本管理 pom
+
+`<bomPom>` 是 `dependencyManagement` 的宿主。新模块的版本登记写在这个 pom 里，不写进业务模块 pom。
 
 ## 错误码核对示例
 

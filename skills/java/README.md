@@ -9,7 +9,8 @@ Spring Boot、Fan 后端与 Java 重构
 | Skill 名称 | 路径 | 简介 | skills.sh | GitHub |
 | --- | --- | --- | --- | --- |
 | `f-base-codegen-mcp` | `skills/java/f-base-codegen-mcp/` | 远程 MCP 把库表生成 Fan boot/vue3 基础 CRUD，字典中文名必填，菜单与字典种子按 SQL 规范与号段落盘。 | 暂无 | [GitHub](https://github.com/fan-stars/fan-skills/blob/master/.agents/skills/f-base-codegen-mcp/SKILL.md) |
-| `f-boot-backend` | `skills/java/f-boot-backend/` | fan-base 派生项目的 Java 后端细则，含租户上下文、异步传租与出站客户端掩码，一律以 f-boot profile 为准不猜默认值。 | 暂无 | [本仓库](../../.agents/skills/f-boot-backend/SKILL.md) |
+| `f-boot-backend` | `skills/java/f-boot-backend/` | 兼容 shim。Java 后端规则已迁到 f-boot-java，本入口只保留映射。 | 暂无 | [本仓库](../../.agents/skills/f-boot-backend/SKILL.md) |
+| `f-boot-java` | `skills/java/f-boot-java/` | Java 后端怎么改。持有模块、Web、数据、租户、错误码、安全规则和 Boot CRUD 入口。 | 暂无 | [本仓库](../../.agents/skills/f-boot-java/SKILL.md) |
 | `f-java-springboot` | `skills/java/f-java-springboot/` | Fan 后端 Spring Boot 硬性约定：MyBatis-Plus、Lombok 日志与仓库外本地配置。 | 暂无 | [GitHub](https://github.com/fan-stars/fan-skills/blob/master/.agents/skills/f-java-springboot/SKILL.md) |
 | `f-springboot-native` | `skills/java/f-springboot-native/` | Spring Boot 应用 GraalVM Native Image 落地指南。 | 暂无 | [GitHub](https://github.com/fan-stars/fan-skills/blob/master/.agents/skills/f-springboot-native/SKILL.md) |
 | `f-yudao-boot-mini-graalvm` | `skills/java/f-yudao-boot-mini-graalvm/` | 芋道 boot-mini 场景下的 GraalVM 原生构建经验。 | 暂无 | [GitHub](https://github.com/fan-stars/fan-skills/blob/master/.agents/skills/f-yudao-boot-mini-graalvm/SKILL.md) |
@@ -46,19 +47,39 @@ Spring Boot、Fan 后端与 Java 重构
 
 #### 核心能力
 
-在存在 `.fan-skills/f-boot/profile.yaml` 时约束模块依赖、租户、REST、数据库、错误码与安全等后端红线，并从 profile 读取包名、目录与 SQL 指针；租户按 STD-TENANT-02 取上下文（请求线程外通常为空，用 getRequiredTenantId 失败即停），切换只用 TenantUtils.execute，事件/消息体带 tenantId，新增 Job 用 @TenantJob；出站 Spring HTTP Interface 由 STD-REST-02 要求每个 *Api 用 @RestLogMask 覆盖凭证与个人信息，STD-REST-03 要求走工厂一行创建、禁止自行挂 Fastjson 转换器以免掩码失效。
+调用时只解析 canonical f-boot-java 及其 requires 闭包，不加载 Vue、初始化或格式化引擎。文件只包含目标入口、迁移提示和登记元数据。
 
 #### 适用场景
 
-派生仓后端开发、改模块或落库设计，且工作区已有 f-boot profile 时使用。
+旧指令仍点名 f-boot-backend，且机器证明或项目迁移尚未完成时继续转发到 f-boot-java。
 
 #### 主要覆盖内容
 
-profile 先决与缺键即停、模块/依赖/framework 红线、STD-TENANT-02 的正例反例与检查、RED-TENANT-05/06/07、SmsCodeDO 的 @TenantIgnore 存量例外、STD-REST-01/02/03 的包结构、接口级掩码与工厂定制入口及升级前老仓判定、DB/异常返回约定、错误码活号取自 ServiceErrorCodeRange、codegen 与阅读红线。
+覆盖到 f-boot-java 的映射。不复制模块、租户、REST 或错误码正文。
 
 #### 注意事项
 
-无 profile 立即停止。租户列默认值以 paths.sqlReadme 为准，GLOBAL_TENANT_ID（0）只用于平台共享行。错误码第二段只看 ServiceErrorCodeRange 下一号。不关闭既有安全防护，基础 CRUD 只用 f-base-codegen-mcp。出站日志默认打开，新增或改动 *Api 字段后按 STD-REST-02 复查掩码，漏配即泄露凭证；本仓 starter 若无 framework.rest.core.log.RestLogMask，先按 RED-FW-01 取授权再升级。
+证据缺失或机器离线时保留本 shim 和 catalog 项。不把未验证记成完成，也不删除文件。
+
+### `f-boot-java`
+
+**路径**：`skills/java/f-boot-java/`
+
+#### 核心能力
+
+没有 profile 就停止。约束新模块只依赖 starter 与 common，出站 HTTP 使用 Spring HTTP Interface，有 tenant_id 的 DO 继承 TenantBaseDO，错误码第二段取 ServiceErrorCodeRange 的下一号。基础 CRUD 只走既有生成入口。
+
+#### 适用场景
+
+派生仓改 Java 模块、接口、表或错误码，且工作区已有 f-boot profile 时使用。
+
+#### 主要覆盖内容
+
+覆盖模块、依赖、framework、REST、租户、数据库、异常、返回值、错误码与安全红线。细则在 references，不在本文件展开第二份号段表。
+
+#### 注意事项
+
+缺键即停。不关闭既有安全防护。未经同意不改 framework 子图。不把版本号写进技能正文。
 
 ### `f-java-springboot`
 

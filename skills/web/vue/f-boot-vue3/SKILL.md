@@ -1,6 +1,9 @@
 ---
 name: f-boot-vue3
 description: fan-base 派生项目的 Vue3 前端细则。仅当工作区存在 `.fan-skills/f-boot/profile.yaml` 时使用；从 profile 取目录、catalog 与分支，不猜默认值。
+requires:
+  - f-boot-core
+  - f-boot-git
 ---
 
 # fan-base Vue3 前端细则
@@ -89,6 +92,10 @@ description: fan-base 派生项目的 Vue3 前端细则。仅当工作区存在 
 `STD-FE-09` 必须。`VITE_APP_TENANT_ENABLE` 控制登录页租户选择、顶栏切换入口与 axios 的 `tenant-id` 头。读写租户标识只用 `@/utils/auth` 的 `getTenantId`、`setTenantId`、`getVisitTenantId`、`setVisitTenantId`，不直接读写 `localStorage`。上传等不走 axios 拦截器的请求，用 `getTenantId()` 自己设置 `tenant-id` 头。
 
 正例、反例、检查见 `references/examples.md` 的 `STD-FE-09`。
+
+## 代码生成
+
+代码生成门禁不在本入口。用户从 Vue 页面请求 codegen 或 Java 生成时，转交 `f-boot-java` 的 `references/codegen.md`，由该入口返回门禁结果。本文件不复制、不执行那份清单。前端 lint 不启动 JDT。
 
 ## 参考
 

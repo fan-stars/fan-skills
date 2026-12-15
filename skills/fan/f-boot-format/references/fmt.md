@@ -2,11 +2,11 @@
 
 Java 格式化只走本 skill 的脚本：`scripts/format-changed.sh` 写回，`scripts/check-changed.sh` 只读检查。引擎是 Eclipse JDT + impsort，IDE 只用于查看，规则以本 skill 的 profile 为准。
 
-本文的 `scripts/…`、`references/…` 均相对**已安装的 skill 根**（如 `~/.agents/skills/f-boot-workflow/`；`DEFAULT_ROOTS` 与 `FAN_BASE_WORKFLOW_ROOT` 见 `scripts/resolve-skill-root.sh`）。`format-changed.sh`、`check-changed.sh` 在**工作区内任意子目录**执行：
+本文的 `scripts/…`、`references/…` 均相对**已安装的 skill 根**（如 `~/.agents/skills/f-boot-format/`；`DEFAULT_ROOTS` 与 `FAN_BASE_WORKFLOW_ROOT` 见 `scripts/resolve-skill-root.sh`）。`format-changed.sh`、`check-changed.sh` 在**工作区内任意子目录**执行：
 
 ```bash
-bash ~/.agents/skills/f-boot-workflow/scripts/format-changed.sh
-bash ~/.agents/skills/f-boot-workflow/scripts/check-changed.sh
+bash ~/.agents/skills/f-boot-format/scripts/format-changed.sh
+bash ~/.agents/skills/f-boot-format/scripts/check-changed.sh
 ```
 
 两者按 D13 从 cwd 向上找 `.fan-skills/f-boot/profile.yaml`，所以 cwd 要在工作区内；`scripts/lib/format/selftest.sh` 自带临时工作区，与 cwd 无关。
@@ -90,7 +90,7 @@ bash ~/.agents/skills/f-boot-workflow/scripts/check-changed.sh
   ```
 
   重新生成 new 档 golden 时，把 `fixtures/A.java`、`fixtures/adjacent.java`、`fixtures/java25.java`、`fixtures/javadoc.java`、`fixtures/multi-good.java`、`fixtures/staged.java` 拷进 `/tmp/idea-inputs`；`format -r` 是原地写回，执行后从该目录读输出。`-allowDefaults` 表示 IDEA 工厂默认（Default）scheme。A 档 golden 生成后补 impsort（`removeUnused=true`）；B/C/rename/D/E 的期望输出按范围模式维护。
-- 自测：`bash ~/.agents/skills/f-boot-workflow/scripts/lib/format/selftest.sh`，165 条断言全部 `PASS`，退出 0。首次运行需要网络下载 jar 或预置缓存。
+- 自测：`bash ~/.agents/skills/f-boot-format/scripts/lib/format/selftest.sh`，165 条断言全部 `PASS`，退出 0。首次运行需要网络下载 jar 或预置缓存。
 
 ## 已知局限
 

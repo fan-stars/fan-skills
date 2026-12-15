@@ -169,10 +169,56 @@
       "skillsShUrl": null,
       "githubUrl": null
     },
+    "f-boot-core": {
+      "categories": [
+        "fan"
+      ],
+      "skillsShUrl": null,
+      "githubUrl": null
+    },
+    "f-boot-format": {
+      "categories": [
+        "fan"
+      ],
+      "skillsShUrl": null,
+      "githubUrl": null
+    },
+    "f-boot-git": {
+      "categories": [
+        "fan",
+        "workflow"
+      ],
+      "skillsShUrl": null,
+      "githubUrl": null
+    },
     "f-boot-init": {
       "categories": [
         "fan",
         "workflow"
+      ],
+      "skillsShUrl": null,
+      "githubUrl": null
+    },
+    "f-boot-java": {
+      "categories": [
+        "fan",
+        "java"
+      ],
+      "skillsShUrl": null,
+      "githubUrl": null
+    },
+    "f-boot-rules": {
+      "categories": [
+        "fan",
+        "workflow"
+      ],
+      "skillsShUrl": null,
+      "githubUrl": null
+    },
+    "f-boot-spec": {
+      "categories": [
+        "fan",
+        "spec"
       ],
       "skillsShUrl": null,
       "githubUrl": null
@@ -249,6 +295,22 @@
       "githubUrl": "https://github.com/fan-stars/fan-skills/blob/master/.agents/skills/f-springboot-native/SKILL.md"
     },
     "f-workspace-checkout": {
+      "categories": [
+        "fan",
+        "workflow"
+      ],
+      "skillsShUrl": null,
+      "githubUrl": null
+    },
+    "f-workspace-git": {
+      "categories": [
+        "fan",
+        "workflow"
+      ],
+      "skillsShUrl": null,
+      "githubUrl": null
+    },
+    "f-workspace-rules": {
       "categories": [
         "fan",
         "workflow"

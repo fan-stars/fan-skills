@@ -1,6 +1,6 @@
 # f-boot-init 参考
 
-红线、通用章节、完成标准与 OpenSpec 骨架来自技能 `f-boot-agents`；事实目录是 `.fan-skills/f-boot/`。不要把红线或 OpenSpec 正文贴回本文件。
+红线、通用章节、完成标准与 OpenSpec 骨架来自技能 `f-boot-rules`；事实目录是 `.fan-skills/f-boot/`。不要把红线或 OpenSpec 正文贴回本文件。
 
 ## Maven
 
