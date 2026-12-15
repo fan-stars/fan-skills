@@ -72,7 +72,7 @@ mvn -pl fan-server -am package -DskipTests
 | `openspec/config.yaml` | 不由本技能创建。检出技能写出后，还没有 `cn.fanstars` 时调用 `write_openspec.py` 追加一次 | 已含本次基础包则停。没有该基础包时追加一次 |
 | `local.md` | 不创建 | 不动 |
 
-不写 `localRules`。同目录缺了才写 `README.md`（这个目录只放本工作区事实）和 `gaps.md`。`gaps.md` 只记四条：`master-test` 可能还没建；生产开关不进 profile；错误码活号的所有者是 `fan-framework` 里的 `ServiceErrorCodeRange`；没有对照前端，`reference/none` 不创建。不把 `redlines.md` 放进 `.fan-skills/f-boot/`。`check-profile.py` 用 `f-boot-workflow/scripts/check-profile.py`，参数是 `.fan-skills/f-boot/profile.yaml`，不带 `--redlines`，退出码 0 只表示 profile 通过。
+不写 `localRules`。同目录缺了才写 `README.md`（这个目录只放本工作区事实）和 `gaps.md`。`gaps.md` 只记录当前项目确实存在、且尚无规范覆盖的实施缺口，不重复通用规则；文件头必须使用批准的稳定表述「项目实施缺口（不复述规范）」并维持此固定措辞。不把 `redlines.md` 放进 `.fan-skills/f-boot/`。`check-profile.py` 用 `f-boot-workflow/scripts/check-profile.py`，参数是 `.fan-skills/f-boot/profile.yaml`，不带 `--redlines`，退出码 0 只表示 profile 通过。
 
 `sync` 在 `f-boot-agents/scripts/`：
 

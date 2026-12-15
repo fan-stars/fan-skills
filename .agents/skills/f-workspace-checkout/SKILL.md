@@ -17,7 +17,7 @@ description: 按同一套规则做分支、提交、worktree 与检出。祖仓�
 
 ## 判断顺序
 
-下面五步即设计里的判断顺序。测试线规则中的「第 8 节第 3 步」指第 3 步。
+下面五步即检出判断顺序。
 
 1. 分辨当前目录属于祖仓还是某个子仓。工作区根是祖先仓跟踪树里、不在嵌套 `.git` 仓内、含有 `AGENTS.md` 或 `openspec/config.yaml` 或 `.fan-skills/f-boot/profile.yaml` 的最深目录。当前目录在嵌套仓内时，子仓就是这个嵌套仓，工作区是它上面的那一层工作区根。
 2. 要改的是祖仓跟踪的文件：确认 `git -C <祖仓> branch --show-current` 为 `master`，否则停。直接在主检出改。提交前只 `git add -- <本次会话改过的路径>`。暂存列表里每一条都必须落在当前工作区相对祖仓的路径下，否则把越界路径撤出暂存并停。
@@ -27,9 +27,9 @@ description: 按同一套规则做分支、提交、worktree 与检出。祖仓�
 
 ## 开发线、分支名与测试线
 
-`RED-CO-03` 里的「已有规范」在 boot 工作区仍是 profile 的 `featurePattern`、`testBranchPattern` 和 `git.merges`。别的工作区用它自己文档里的分支公式，不套 boot 的下划线公式。测试源码仍只写在测试分支上。开发分支占着主检出、测试分支必须同时存在，且测试线已经存在时，测试分支从测试线建到 `RED-CO-04` 的 worktree。测试线不存在时不创建测试线，不创建 `-test` 分支，也不为它建 worktree，停下来说明测试线缺失。功能分支仍按第 8 节第 3 步选择主检出或 worktree。分支名先取工作区文档，文档没有时只读 profile 的那三个键；都没有时开发线用 `master`，不发明功能分支公式，停下来说明缺公式。
+`RED-CO-03` 里的「已有规范」在 boot 工作区仍是 profile 的分支规则。别的工作区用它自己文档里的分支公式，不套 boot 的下划线公式。测试源码仍只写在测试分支上。开发分支占着主检出且测试分支必须同时存在时，先检查本地 refs；如本地没有，再检查已知的 `origin` remote-tracking refs（例如 `origin/feature/test`）。仅当对应远端跟踪 ref 已存在时，才可创建本地跟踪分支；测试线不存在时不创建测试线、不创建 `-test` 分支、不建 worktree，停下来说明测试线缺失。远端信息只反映最近一次 fetch 的状态；不得自动 fetch。功能分支仍按判断顺序选择主检出或 worktree。分支名先取工作区文档，文档没有时只读 profile 的 `git.branches.devLine`、`git.branches.featurePattern`、`git.branches.testBranchPattern`；都没有时开发线用 `master`，不发明功能分支公式，停下来说明缺公式。
 
-上一段从设计第 7 节原样抄入；其中「那三个键」不是查找清单。
+分支名查询遵守下方 profile 读取限制；不得把规则描述误解为读取完整 profile。
 
 `f-workspace-checkout` 不调用 `f-boot-agents`，不读取 `dialects.yaml`。没有 `.fan-skills/f-boot/profile.yaml` 时照常补齐检出节。要决定子仓开发线或分支名时，先用工作区文档里已经写明的公式；文档没写、且 profile 存在时，只读 `git.branches.devLine`、`featurePattern`、`testBranchPattern` 这三个键，不读 profile 的其余内容。文档和这三个键都没有时，开发线用 `master`，不发明功能分支公式，停下来说明缺公式。
 

@@ -18,6 +18,8 @@ SKILL_PHRASES = (
     "f-boot-agents",
     "dialects.yaml",
     "测试线不存在",
+    "remote-tracking",
+    "不得自动 fetch",
 )
 
 AGENTS_TITLES = (
@@ -40,6 +42,63 @@ def read_text(relative):
 
 
 class TestCheckoutSkillText(unittest.TestCase):
+    def test_remote_only_test_line_can_be_discovered_and_tracked(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            remote = root / "remote.git"
+            seed = root / "seed"
+            clone = root / "clone"
+            subprocess.run(["git", "init", "--bare", str(remote)], check=True, capture_output=True)
+            subprocess.run(["git", "init", "-b", "master", str(seed)], check=True, capture_output=True)
+            subprocess.run(["git", "-C", str(seed), "config", "user.name", "Checkout Test"], check=True)
+            subprocess.run(["git", "-C", str(seed), "config", "user.email", "checkout@example.test"], check=True)
+            (seed / "base.txt").write_text("base\n", encoding="utf-8")
+            subprocess.run(["git", "-C", str(seed), "add", "base.txt"], check=True)
+            subprocess.run(["git", "-C", str(seed), "commit", "-m", "base"], check=True, capture_output=True)
+            subprocess.run(["git", "-C", str(seed), "branch", "feature/test"], check=True, capture_output=True)
+            subprocess.run(["git", "-C", str(seed), "push", str(remote), "master", "feature/test"], check=True, capture_output=True)
+            subprocess.run(["git", "clone", str(remote), str(clone)], check=True, capture_output=True)
+            subprocess.run(["git", "-C", str(clone), "config", "user.name", "Checkout Test"], check=True)
+            subprocess.run(["git", "-C", str(clone), "config", "user.email", "checkout@example.test"], check=True)
+
+            local = subprocess.run(
+                ["git", "-C", str(clone), "show-ref", "--verify", "--quiet", "refs/heads/feature/test"]
+            )
+            self.assertNotEqual(local.returncode, 0, "test line must initially exist only remotely")
+            remote_ref = subprocess.run(
+                ["git", "-C", str(clone), "show-ref", "--verify", "--quiet", "refs/remotes/origin/feature/test"]
+            )
+            self.assertEqual(remote_ref.returncode, 0, "known origin ref should expose remote-only test line")
+            self.assertIn("origin/feature/test", read_text("SKILL.md"))
+
+            subprocess.run(
+                ["git", "-C", str(clone), "switch", "--track", "-c", "feature/test", "origin/feature/test"],
+                check=True,
+                capture_output=True,
+                text=True,
+            )
+            config = subprocess.run(
+                ["git", "-C", str(clone), "config", "--get", "branch.feature/test.remote"],
+                check=True,
+                capture_output=True,
+                text=True,
+            )
+            self.assertEqual(config.stdout.strip(), "origin")
+            merge = subprocess.run(
+                ["git", "-C", str(clone), "config", "--get", "branch.feature/test.merge"],
+                check=True,
+                capture_output=True,
+                text=True,
+            )
+            self.assertEqual(merge.stdout.strip(), "refs/heads/feature/test")
+            current = subprocess.run(
+                ["git", "-C", str(clone), "branch", "--show-current"],
+                check=True,
+                capture_output=True,
+                text=True,
+            )
+            self.assertEqual(current.stdout.strip(), "feature/test")
+
     def test_skill_locks_checkout_rules(self):
         text = read_text("SKILL.md")
         for phrase in SKILL_PHRASES:
@@ -47,7 +106,7 @@ class TestCheckoutSkillText(unittest.TestCase):
 
     def test_branch_lookup_sentence_uses_dev_line(self):
         text = read_text("SKILL.md")
-        self.assertIn("「那三个键」不是查找清单", text)
+        self.assertIn("分支名查询遵守下方 profile 读取限制", text)
         lookup = next(
             line for line in text.splitlines() if "要决定子仓开发线或分支名时" in line
         )
