@@ -193,21 +193,29 @@ def compare(source, candidate):
         else:
             status = "conflict"
         items.append({"source": original, "candidate": proposed, "status": status})
-    if source_excluded is not None and candidate_excluded is not None:
-        for name in source_excluded:
-            if name not in candidate_excluded:
-                items.append({
-                    "source": {"excludedTarget": name},
-                    "candidate": None,
-                    "status": "weaker",
-                })
-        for name in candidate_excluded:
-            if name not in source_excluded:
-                items.append({
-                    "source": None,
-                    "candidate": {"excludedTarget": name},
-                    "status": "conflict",
-                })
+    if source_excluded is None and candidate_excluded is None:
+        return finish(items)
+    if source_excluded is None or candidate_excluded is None:
+        items.append({
+            "source": None if source_excluded is None else {"excludedTargets": list(source_excluded)},
+            "candidate": None if candidate_excluded is None else {"excludedTargets": list(candidate_excluded)},
+            "status": "weaker" if candidate_excluded is None else "conflict",
+        })
+        return finish(items)
+    for name in source_excluded:
+        if name not in candidate_excluded:
+            items.append({
+                "source": {"excludedTarget": name},
+                "candidate": None,
+                "status": "weaker",
+            })
+    for name in candidate_excluded:
+        if name not in source_excluded:
+            items.append({
+                "source": None,
+                "candidate": {"excludedTarget": name},
+                "status": "conflict",
+            })
     return finish(items)
 
 

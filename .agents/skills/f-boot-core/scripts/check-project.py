@@ -131,31 +131,45 @@ def classify_path(workspace, raw, kind):
         if ".." in parts:
             return "PATH_OUTSIDE_ROOT"
         return None
-    normalized = []
+    workspace_path = Path(workspace).resolve()
+    current = workspace_path
     for part in parts:
         if part == "..":
-            if not normalized:
+            if current.resolve() == workspace_path:
                 return "PATH_OUTSIDE_ROOT"
-            normalized.pop()
+            parent = current.parent
+            try:
+                parent.resolve().relative_to(workspace_path)
+            except ValueError:
+                return "PATH_OUTSIDE_ROOT"
+            current = parent
             continue
-        normalized.append(part)
-    current = Path(workspace).resolve()
-    for part in normalized:
         current = current / part
         if current.is_symlink():
             try:
-                current.resolve().relative_to(Path(workspace).resolve())
+                target = current.resolve()
+                target.relative_to(workspace_path)
             except ValueError:
                 return "SYMLINK_ESCAPE"
-            current = current.resolve()
+            current = target
+    try:
+        current.resolve().relative_to(workspace_path)
+    except ValueError:
+        return "PATH_OUTSIDE_ROOT"
     return None
 
 
-def repo_problem(workspace, repo):
+def repo_path(workspace, repo):
     workspace_path = Path(workspace).resolve()
     raw = Path(repo)
     if not raw.is_absolute():
         raw = workspace_path / raw
+    return raw
+
+
+def repo_problem(workspace, repo):
+    workspace_path = Path(workspace).resolve()
+    raw = repo_path(workspace, repo)
     lexical = Path(os.path.normpath(str(raw)))
     try:
         lexical.relative_to(workspace_path)
@@ -344,7 +358,7 @@ def resolve_text(text, operation, workspace, repo):
     apply_defaults(data, schema["nodes"])
     facts = project(data, schema["operations"][operation])
     facts["workspace_root"] = str(Path(workspace).resolve())
-    facts["declared_repo_root"] = str(Path(repo).resolve())
+    facts["declared_repo_root"] = str(repo_path(workspace, repo).resolve())
     return {"ok": True, "facts": facts}
 
 
