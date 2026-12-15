@@ -1,0 +1,14 @@
+---
+name: f-boot-core
+description: 读取 Boot 项目事实的入口。本任务只登记依赖和共享调用契约，不校验 project.yaml。
+requires:
+  - f-workspace-git
+---
+
+# f-boot-core
+
+共享调用契约：
+
+- 依赖只写在各入口 frontmatter 的 `requires`，值是 catalog 技能名。运行前解析传递闭包，输出 `resolved_skills` 与 `excluded_skills`。
+- 缺少依赖、未知技能、循环依赖或版本不兼容时，不可拆分的写动作停止，不回退旧规则正文。只读诊断可以继续。
+- Git 写入交给 `f-workspace-git`。顺序是策略 decision、授权匹配、现场复核。没有结构化策略决策时 `decision=deny`，`reason_code=missing_policy_decision`。

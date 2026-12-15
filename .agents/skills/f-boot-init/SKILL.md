@@ -5,6 +5,9 @@ description: >-
   templates, or when the user says f-boot-init, 初始化 Fan 项目, or
   fan-base-vue3. Do not use when the user names f-base-project-initializer,
   f-base-project-initializer-cn, or fan-base-vben.
+requires:
+  - f-boot-core
+  - f-boot-rules
 ---
 
 # f-boot-init

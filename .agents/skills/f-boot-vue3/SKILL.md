@@ -1,6 +1,9 @@
 ---
 name: f-boot-vue3
 description: fan-base 派生项目的 Vue3 前端细则。仅当工作区存在 `.fan-skills/f-boot/profile.yaml` 时使用；从 profile 取目录、catalog 与分支，不猜默认值。
+requires:
+  - f-boot-core
+  - f-boot-git
 ---
 
 # fan-base Vue3 前端细则
