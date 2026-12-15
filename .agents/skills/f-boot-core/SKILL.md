@@ -1,11 +1,13 @@
 ---
 name: f-boot-core
-description: 读取 Boot 项目事实的入口。本任务只登记依赖和共享调用契约，不校验 project.yaml。
+description: 读取并校验 Boot 项目事实。按 schemaVersion 2 检查 project.yaml，并按操作返回最小字段。
 requires:
   - f-workspace-git
 ---
 
 # f-boot-core
+
+`references/project-schema-v2.yaml` 是字段契约。`scripts/check-project.py` 校验配置，诊断写到 stderr。`scripts/resolve-project.py` 只返回 `read-facts`、`format`、`git-read`、`git-write` 或 `rules-sync` 所需字段，以及工作区根和声明仓根。策略序列化字段只有 `where`。
 
 共享调用契约：
 

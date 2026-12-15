@@ -1,0 +1,269 @@
+schemaVersion: 2
+serializedPolicyField: where
+forbiddenSerializedField: condition
+errorCodes:
+  - SCHEMA_UNSUPPORTED
+  - UNKNOWN_FIELD
+  - DUPLICATE_KEY
+  - TYPE_INVALID
+  - REQUIRED_MISSING
+  - PATH_OUTSIDE_ROOT
+  - SYMLINK_ESCAPE
+  - REFERENCE_INVALID
+  - POLICY_INVALID
+  - SENSITIVE_VALUE
+topLevel:
+  - project
+  - repositories
+  - java
+  - database
+  - frontend
+  - git
+enums:
+  project.dialect: [yudao, fan]
+  database.engine: [mysql]
+  frontend.framework: [vue3]
+  policy.repositoryRole: [ancestor, child, reference]
+  policy.operations: [merge, pull, rebase, fast-forward]
+  policy.where: [child-repository]
+  policy.decision: [allow, deny]
+retiredKeys:
+  - version
+  - paths
+  - vue3
+  - localRules
+  - merges
+  - devLine
+  - testLine
+  - featurePattern
+  - testBranchPattern
+  - forbiddenOps
+  - ancestor
+  - child
+  - condition
+  - from
+  - to
+  - ops
+  - notes
+operations:
+  read-facts:
+    - project.name
+    - project.dialect
+    - repositories.backend.path
+    - repositories.frontend.path
+    - repositories.reference.path
+    - repositories.reference.readOnly
+  format:
+    - java.basePackage
+    - java.groupId
+    - frontend.framework
+    - frontend.catalogFile
+    - repositories.backend.path
+    - repositories.frontend.path
+  git-read:
+    - git.branches.development
+    - git.branches.testing
+    - git.branches.feature
+    - git.branches.featureTest
+    - git.branches.excluded
+  git-write:
+    - git.branches.development
+    - git.branches.testing
+    - git.branches.feature
+    - git.branches.featureTest
+    - git.branches.excluded
+    - git.commit.ancestorScope
+    - git.policy.allow
+    - git.policy.deny
+  rules-sync:
+    - project.name
+    - project.dialect
+    - repositories.backend.path
+    - repositories.frontend.path
+    - repositories.reference.path
+    - repositories.reference.readOnly
+    - java.basePackage
+    - java.groupId
+    - database.engine
+    - database.sqlReadme
+    - frontend.framework
+    - frontend.catalogFile
+    - git.branches.development
+    - git.branches.testing
+    - git.branches.feature
+    - git.branches.featureTest
+    - git.branches.excluded
+    - git.commit.ancestorScope
+    - git.policy.allow
+    - git.policy.deny
+nodes:
+  project:
+    type: object
+    required: true
+    fields:
+      name:
+        type: string
+        required: true
+        nonEmpty: true
+      dialect:
+        type: string
+        required: true
+        enum: [yudao, fan]
+  repositories:
+    type: object
+    required: true
+    fields:
+      backend:
+        type: object
+        required: true
+        fields:
+          path:
+            type: string
+            required: true
+            nonEmpty: true
+            pathKind: workspace
+      frontend:
+        type: object
+        required: true
+        fields:
+          path:
+            type: string
+            required: true
+            nonEmpty: true
+            pathKind: workspace
+      reference:
+        type: object
+        required: false
+        fields:
+          path:
+            type: string
+            required: true
+            nonEmpty: true
+            pathKind: workspace
+          readOnly:
+            type: boolean
+            required: true
+            const: true
+            constError: REFERENCE_INVALID
+  java:
+    type: object
+    required: true
+    fields:
+      basePackage:
+        type: string
+        required: true
+        nonEmpty: true
+      groupId:
+        type: string
+        required: true
+        nonEmpty: true
+  database:
+    type: object
+    required: true
+    fields:
+      engine:
+        type: string
+        required: true
+        enum: [mysql]
+      sqlReadme:
+        type: string
+        required: true
+        nonEmpty: true
+        pathKind: pointer
+  frontend:
+    type: object
+    required: true
+    fields:
+      framework:
+        type: string
+        required: true
+        enum: [vue3]
+      catalogFile:
+        type: string
+        required: true
+        nonEmpty: true
+        pathKind: pointer
+  git:
+    type: object
+    required: true
+    fields:
+      branches:
+        type: object
+        required: true
+        fields:
+          development:
+            type: string
+            required: true
+            nonEmpty: true
+          testing:
+            type: string
+            required: true
+            nonEmpty: true
+          feature:
+            type: string
+            required: true
+            nonEmpty: true
+          featureTest:
+            type: string
+            required: true
+            nonEmpty: true
+          excluded:
+            type: array
+            required: false
+            default: []
+            itemType: string
+            itemNonEmpty: true
+      commit:
+        type: object
+        required: true
+        fields:
+          ancestorScope:
+            type: string
+            required: true
+            nonEmpty: true
+      policy:
+        type: object
+        required: false
+        default:
+          allow: []
+          deny: []
+        fields:
+          allow:
+            type: rule-array
+            required: false
+            default: []
+          deny:
+            type: rule-array
+            required: false
+            default: []
+rule:
+  type: object
+  fields:
+    repositoryRole:
+      type: string
+      required: true
+      enum: [ancestor, child, reference]
+      enumError: POLICY_INVALID
+    source:
+      type: string
+      required: true
+      nonEmpty: true
+      emptyError: POLICY_INVALID
+    target:
+      type: string
+      required: true
+      nonEmpty: true
+      emptyError: POLICY_INVALID
+    operations:
+      type: array
+      required: true
+      nonEmpty: true
+      emptyError: POLICY_INVALID
+      itemType: string
+      itemEnum: [merge, pull, rebase, fast-forward]
+      enumError: POLICY_INVALID
+    where:
+      type: string
+      required: false
+      enum: [child-repository]
+      enumError: POLICY_INVALID
