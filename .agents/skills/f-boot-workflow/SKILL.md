@@ -19,7 +19,7 @@ migration: "v1 入口只转发到 canonical。任一登记机器未 verified 时
 
 canonical: f-boot-git、f-boot-format、f-boot-spec
 
-本入口是迁移期 shim。调用时只解析 canonical 及其 requires 闭包，不加载无关领域。
+本入口是迁移期 shim。调用时只解析 canonical 及其 requires 闭包，不加载无关领域。格式化引擎在 f-boot-format。
 
 mapping:
 - legacyEntry: f-boot-workflow

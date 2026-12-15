@@ -24,7 +24,7 @@ requires:
 
 ## 模式
 
-`init`、`sync`、`openspec` 开始前先读目标 `AGENTS.md`。没有 `RED-CO-01` 就停，说明先跑 `f-workspace-checkout`。不调用脚本，也不自己写入这五条。
+`init`、`sync`、`openspec` 开始前先读目标 `AGENTS.md`。没有 `RED-CO-01` 就停，说明先跑 `f-workspace-git`。不调用脚本，也不自己写入这五条。
 
 ### init
 
@@ -64,7 +64,7 @@ python3 scripts/write_openspec.py --out <openspecPath> --dialect <dialect> --pro
 
 ## 停机条件
 
-- 目标 `AGENTS.md` 没有 `RED-CO-01`：停，不调用脚本，也不自己写入这五条。说明先跑 `f-workspace-checkout`
+- 目标 `AGENTS.md` 没有 `RED-CO-01`：停，不调用脚本，也不自己写入这五条。说明先跑 `f-workspace-git`
 - 不认识的 `dialect` 或 category id：停，不写文件
 - `sync`：目标不是文件，或没有 `## 红线`：退出码 2，不创建文件
 - `openspec`：配置不存在、未知方言或任一事实为空：退出码 2，不写文件。本次 `--base-package` 已在 `context`，或 `<!-- boot-context -->` 已在：停，不追加
