@@ -477,6 +477,8 @@ def cmd_migrate(argv):
     if PROJECT in dirty:
         return blocked(args, stage_path, status, "external-dirty", git_roots, before_hash)
     action = "replace" if project.is_file() else "create"
+    if project.is_file() and profile.is_file() and project.read_bytes() != text.encode("utf-8"):
+        return blocked(args, stage_path, status, "coexistence", git_roots, before_hash)
     if project.is_file() and project.read_bytes() == text.encode("utf-8"):
         result = prepare_files(
             workspace,
