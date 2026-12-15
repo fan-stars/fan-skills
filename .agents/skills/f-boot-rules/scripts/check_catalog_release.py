@@ -304,11 +304,55 @@ def _mark_manifest(path: Path, state: str) -> None:
     path.write_text(yaml.safe_dump(data, allow_unicode=True, sort_keys=False), encoding="utf-8")
 
 
+def _sha256_bytes(data: bytes) -> str:
+    return hashlib.sha256(data).hexdigest()
+
+
+def _roster_target_bytes(roster_path: Path, name: str):
+    if not roster_path.is_file():
+        return None
+    roster = _load_json(roster_path)
+    skills = roster.get("skills") or {}
+    entry = skills.get(name)
+    if not isinstance(entry, dict):
+        return None
+    entry["status"] = "delete"
+    skills[name] = entry
+    roster["skills"] = skills
+    return (json.dumps(roster, indent=2) + "\n").encode()
+
+
+def _catalog_target_bytes(library: Path, name: str):
+    catalog_path = library / "skills-catalog.json"
+    if not catalog_path.is_file():
+        return None
+    catalog = _load_json(catalog_path)
+    skills = catalog.get("skills") or {}
+    if name not in skills:
+        return None
+    skills.pop(name)
+    catalog["skills"] = skills
+    return (json.dumps(catalog, indent=2) + "\n").encode()
+
+
 def _step_files(library: Path, roster_path: Path, name: str, step: str, state: str) -> list:
     if step == "roster-status":
-        return [_file_record("skills-roster.json", roster_path, "roster", "replace", state)]
+        intended = _roster_target_bytes(roster_path, name)
+        target = _sha256_bytes(intended) if intended is not None else None
+        return [_file_record("skills-roster.json", roster_path, "roster", "replace", state, target)]
     if step == "catalog-item":
-        return [_file_record("skills-catalog.json", library / "skills-catalog.json", "catalog", "replace", state)]
+        intended = _catalog_target_bytes(library, name)
+        target = _sha256_bytes(intended) if intended is not None else None
+        return [
+            _file_record(
+                "skills-catalog.json",
+                library / "skills-catalog.json",
+                "catalog",
+                "replace",
+                state,
+                target,
+            )
+        ]
     if step == "shim-file":
         return [
             _file_record(
@@ -317,6 +361,7 @@ def _step_files(library: Path, roster_path: Path, name: str, step: str, state: s
                 "shim",
                 "delete",
                 state,
+                None,
             )
         ]
     return [
@@ -326,6 +371,7 @@ def _step_files(library: Path, roster_path: Path, name: str, step: str, state: s
             "fingerprint",
             "delete",
             state,
+            None,
         )
     ]
 
@@ -378,80 +424,76 @@ def _restore(library: Path, roster_path: Path, name: str, snap: dict) -> None:
             shutil.copytree(backup, dest, symlinks=True)
 
 
-def _rollback(library: Path, roster_path: Path, name: str, snap: dict, written: list, failed: Path) -> None:
-    _restore(library, roster_path, name, snap)
-    for path in written:
-        _mark_manifest(path, "rolled_back")
-    if failed is not None and failed.is_file():
-        _mark_manifest(failed, "rollback_failed")
+def _matches_fail(fail_at, name: str, step: str) -> bool:
+    if fail_at is None:
+        return False
+    if isinstance(fail_at, tuple):
+        return tuple(fail_at) == (name, step)
+    return fail_at == step
+
+
+def _rollback_all(library: Path, roster_path: Path, backups: list) -> None:
+    for item in reversed(backups):
+        _restore(library, roster_path, item["name"], item["snap"])
+        for path in item["written"]:
+            _mark_manifest(path, "rolled_back")
+        failed = item.get("failed")
+        if failed is not None and failed.is_file():
+            _mark_manifest(failed, "rollback_failed")
+
+
+def _stopped(performed, stopped_at, reason=None) -> dict:
+    result = {
+        "shimDeleted": False,
+        "shimsRetained": list(SHIMS),
+        "performed": list(performed),
+        "stoppedAt": stopped_at,
+        "cutoverComplete": False,
+    }
+    if reason is not None:
+        result["reason"] = reason
+    return result
 
 
 def apply_retirement(library: Path, roster_path: Path, plans: list, enabled: bool, fail_at=None) -> dict:
-    stopped = {"shimDeleted": False, "performed": [], "stoppedAt": None, "cutoverComplete": False}
     if not enabled:
-        return stopped
+        return _stopped([], None)
     library = Path(library)
     roster_path = Path(roster_path)
     performed = []
     completed = []
-    for plan in plans:
-        if plan.get("retain"):
-            return {
-                "shimDeleted": False,
-                "performed": performed,
-                "stoppedAt": plan.get("shim"),
-                "reason": plan.get("reason"),
-                "cutoverComplete": False,
-            }
-        name = plan["shim"]
-        with tempfile.TemporaryDirectory() as directory:
-            snap = _snapshot(library, roster_path, name, Path(directory))
-            written = []
+    with tempfile.TemporaryDirectory() as directory:
+        backups = []
+        base = Path(directory)
+        for index, plan in enumerate(plans):
+            if plan.get("retain"):
+                _rollback_all(library, roster_path, backups)
+                return _stopped(performed, plan.get("shim"), plan.get("reason"))
+            name = plan["shim"]
+            snap = _snapshot(library, roster_path, name, base / f"{index}-{name}")
+            current = {"name": name, "snap": snap, "written": [], "failed": None}
+            backups.append(current)
             for step in plan.get("steps") or []:
                 manifest = library / "retirement" / name / step / "manifest.yaml"
-                if step == fail_at:
-                    _write_manifest(
-                        library,
-                        name,
-                        step,
-                        _step_files(library, roster_path, name, step, "rollback_failed"),
-                        "rollback_failed",
-                    )
-                    _rollback(library, roster_path, name, snap, written, manifest)
-                    return {
-                        "shimDeleted": False,
-                        "performed": list(performed),
-                        "stoppedAt": step,
-                        "cutoverComplete": False,
-                    }
-                if not _perform(library, roster_path, name, step):
-                    _write_manifest(
-                        library,
-                        name,
-                        step,
-                        _step_files(library, roster_path, name, step, "rollback_failed"),
-                        "rollback_failed",
-                    )
-                    _rollback(library, roster_path, name, snap, written, manifest)
-                    return {
-                        "shimDeleted": False,
-                        "performed": list(performed),
-                        "stoppedAt": step,
-                        "cutoverComplete": False,
-                    }
                 _write_manifest(
                     library,
                     name,
                     step,
-                    _step_files(library, roster_path, name, step, "applied"),
-                    "applied",
+                    _step_files(library, roster_path, name, step, "prepared"),
+                    "prepared",
                 )
-                written.append(manifest)
+                if _matches_fail(fail_at, name, step) or not _perform(library, roster_path, name, step):
+                    current["failed"] = manifest
+                    _rollback_all(library, roster_path, backups)
+                    return _stopped(performed, step)
+                _mark_manifest(manifest, "applied")
+                current["written"].append(manifest)
                 performed.append(step)
             completed.append(name)
     finished = set(completed) == set(SHIMS)
     return {
         "shimDeleted": finished,
+        "shimsRetained": [] if finished else [name for name in SHIMS if name not in set(completed)],
         "performed": performed,
         "stoppedAt": None,
         "cutoverComplete": finished,
@@ -538,17 +580,25 @@ def _roster_delta(roster: dict, hashes: dict) -> list:
 
 def _judge_skill(machine_state, detail, expected, checked_at):
     detail = detail or {}
+    caller = detail.get("state")
     if machine_state == "offline":
         return "offline", None, "not-run", "not-run", None
     installed = detail.get("installedContentHash")
     entry = detail.get("entryCheck")
     status = detail.get("statusCheck") or "unchecked"
-    if expected is not None and installed == expected and entry == "present":
+    kept = None
+    if machine_state in ("failed", "rollback_failed"):
+        kept = machine_state
+    elif caller in ("failed", "rollback_failed"):
+        kept = caller
+    if expected is not None and installed == expected and entry == "present" and kept is None:
         return "verified", installed, "present", status, checked_at
     if installed is not None and installed != expected:
         entry = "mismatch"
-    elif entry not in ("missing", "mismatch", "conflict"):
+    elif entry not in ("missing", "mismatch", "conflict", "present"):
         entry = "missing"
+    if kept is not None:
+        return kept, installed, entry or "present", status, None
     return "blocked", installed, entry, status, None
 
 
@@ -582,8 +632,17 @@ def _items(machines, hashes, release_id, checked_at, evidence_path) -> list:
 
 
 def _machine_stage(machine, skill_items, catalog_ok):
-    if machine.get("state") == "offline":
+    caller = machine.get("state")
+    skill_block = next(
+        (item["state"] for item in skill_items if item["state"] in ("failed", "rollback_failed")),
+        None,
+    )
+    if caller == "offline":
         state = "offline"
+    elif caller in ("failed", "rollback_failed"):
+        state = caller
+    elif skill_block:
+        state = skill_block
     elif skill_items and all(item["state"] == "verified" for item in skill_items):
         state = "verified"
     else:
@@ -644,17 +703,33 @@ def check_release(
     machines_ok = {"fan127", "mac-mini"} <= set(machine_states) and all(
         state == "verified" for state in machine_states.values()
     )
-    retirement_done = bool(retirement_result and retirement_result.get("cutoverComplete"))
-    cutover = catalog_ok and machines_ok and _projects_allow(projects) and retirement_done
+    if retirement_result:
+        shim_deleted = bool(retirement_result.get("shimDeleted"))
+        retained = retirement_result.get("shimsRetained")
+        retained = list(SHIMS) if retained is None else list(retained)
+    else:
+        shim_deleted = False
+        retained = list(SHIMS)
+    caller_blocks = any(item["state"] in ("failed", "rollback_failed") for item in items) or any(
+        state in ("failed", "rollback_failed") for state in machine_states.values()
+    )
+    cutover = (
+        catalog_ok
+        and machines_ok
+        and _projects_allow(projects)
+        and shim_deleted
+        and not any(name in retained for name in SHIMS)
+        and not caller_blocks
+    )
     if not catalog_ok:
         phase = "prepared"
-    elif not machines_ok:
+    elif not machines_ok or caller_blocks:
         phase = "catalog-rendered"
     elif cutover:
         phase = "cutover-complete"
     else:
         phase = "machine-verified"
-    install = catalog_ok and not delta and machines_ok
+    install = catalog_ok and not delta and machines_ok and not caller_blocks
     return {
         "ok": catalog_ok,
         "install": install,
@@ -663,8 +738,8 @@ def check_release(
         "rosterApplied": False,
         "phase": phase,
         "cutoverComplete": cutover,
-        "shimDeleted": False,
-        "shimsRetained": list(SHIMS),
+        "shimDeleted": shim_deleted,
+        "shimsRetained": retained,
         "stages": stages,
         "releaseId": release_id,
         "items": items,
