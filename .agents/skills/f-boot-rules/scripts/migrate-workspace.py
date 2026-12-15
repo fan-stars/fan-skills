@@ -238,8 +238,11 @@ def render_project(tree):
 
 
 def git_text(repo, *args):
+    command = ["git", "-C", str(repo)]
+    if args and args[0] == "status":
+        command.append("--no-optional-locks")
     proc = subprocess.run(
-        ["git", "-C", str(repo), *args],
+        [*command, *args],
         text=True,
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,

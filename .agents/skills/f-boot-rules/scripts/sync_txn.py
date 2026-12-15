@@ -434,16 +434,30 @@ def still_target(workspace, item):
     return file_hash(path) == item["targetHash"]
 
 
+def rename_source_changed(workspace, item, snap, index):
+    if item["action"] != "rename":
+        return False
+    source = workspace / normalize(item["managedRegion"].split(":", 1)[1])
+    if not source.exists() and not source.is_symlink():
+        return False
+    before = snap / f"{index}.before"
+    if not before.is_file():
+        return True
+    return source.read_bytes() != before.read_bytes()
+
+
 def rollback_saved(workspace, manifest_path):
     workspace = Path(workspace)
     manifest_path = Path(manifest_path)
     manifest = load_manifest(manifest_path)
+    if manifest.get("state") == "rollback_failed":
+        return {"result": "rollback_failed", "state": "rollback_failed"}
     snap = manifest_path.parent / "snapshots"
     applied = [index for index, item in enumerate(manifest["files"]) if item["state"] == "applied"]
     blocked = False
     for index in applied:
         item = manifest["files"][index]
-        if not still_target(workspace, item):
+        if not still_target(workspace, item) or rename_source_changed(workspace, item, snap, index):
             item["externalChange"] = True
             item["state"] = "rollback_failed"
             blocked = True
