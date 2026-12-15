@@ -40,6 +40,6 @@ requires: []
 
 分支名查询遵守下方 profile 读取限制；不得把规则描述误解为读取完整 profile。
 
-`f-workspace-checkout` 不调用 `f-boot-agents`，不读取 `dialects.yaml`。没有 `.fan-skills/f-boot/profile.yaml` 时照常补齐检出节。要决定子仓开发线或分支名时，先用工作区文档里已经写明的公式；文档没写、且 profile 存在时，只读 `git.branches.devLine`、`featurePattern`、`testBranchPattern` 这三个键，不读 profile 的其余内容。文档和这三个键都没有时，开发线用 `master`，不发明功能分支公式，停下来说明缺公式。
+`f-workspace-git` 不调用 `f-boot-rules`，不读取 `dialects.yaml`。没有 `.fan-skills/f-boot/profile.yaml` 时照常补齐检出节。要决定子仓开发线或分支名时，先用工作区文档里已经写明的公式；文档没写、且 profile 存在时，只读 `git.branches.devLine`、`featurePattern`、`testBranchPattern` 这三个键，不读 profile 的其余内容。文档和这三个键都没有时，开发线用 `master`，不发明功能分支公式，停下来说明缺公式。
 
 分支名含有斜杠时，Superpowers 会在 `.worktrees/` 下按分支名建嵌套目录。忽略规则写 `.worktrees/`，能盖住这些嵌套目录。

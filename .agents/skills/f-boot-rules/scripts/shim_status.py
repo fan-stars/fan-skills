@@ -8,7 +8,9 @@ TEXT_SUFFIXES = {".md", ".py", ".yaml", ".yml", ".json"}
 
 def assess_retirement(machine_states):
     states = list(machine_states)
-    if any(item == "offline" for item in states):
+    if not states:
+        state = "blocked"
+    elif any(item == "offline" for item in states):
         state = "offline"
     elif any(item != "verified" for item in states):
         state = "blocked"
