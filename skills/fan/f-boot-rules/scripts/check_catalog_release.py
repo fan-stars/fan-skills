@@ -11,6 +11,7 @@ import hashlib
 import json
 import shutil
 import sys
+import tempfile
 import unicodedata
 from pathlib import Path
 
@@ -63,6 +64,28 @@ EVIDENCE_KEYS = (
     "legacyRead",
 )
 BLOCKING = {"offline", "blocked", "failed", "rollback_failed"}
+PHASES = {
+    "prepared",
+    "catalog-rendered",
+    "machine-verified",
+    "demo-migrated",
+    "mcp-migrated",
+    "cutover-complete",
+    "rolled_back",
+    "rollback_failed",
+}
+FILE_KEYS = (
+    "path",
+    "existsBefore",
+    "modeBefore",
+    "symlinkBefore",
+    "preconditionHash",
+    "targetHash",
+    "managedRegion",
+    "action",
+    "externalChange",
+    "state",
+)
 TRANSIENT_DIRS = {"__pycache__", ".pytest_cache", ".mypy_cache", ".ruff_cache", ".venv"}
 TRANSIENT_FILES = {".DS_Store"}
 TRANSIENT_SUFFIXES = {".pyc", ".pyo"}
@@ -233,15 +256,144 @@ def _perform(library: Path, roster_path: Path, name: str, step: str) -> bool:
     return False
 
 
-def apply_retirement(library: Path, roster_path: Path, plans: list, enabled: bool) -> dict:
+def _mode_text(path: Path):
+    if not path.exists():
+        return None
+    return format(path.stat().st_mode & 0o777, "04o")
+
+
+def _file_record(rel, path: Path, region, action, state, target_hash=None):
+    exists = path.exists()
+    pre_hash = None
+    if exists and path.is_dir():
+        pre_hash = content_hash(path)
+    elif exists and path.is_file():
+        pre_hash = hashlib.sha256(path.read_bytes()).hexdigest()
+    return {
+        "path": rel,
+        "existsBefore": exists,
+        "modeBefore": _mode_text(path),
+        "symlinkBefore": path.is_symlink() if exists else False,
+        "preconditionHash": pre_hash,
+        "targetHash": target_hash,
+        "managedRegion": region,
+        "action": action,
+        "externalChange": False,
+        "state": state,
+    }
+
+
+def _write_manifest(library: Path, shim: str, step: str, files: list, state: str) -> None:
+    path = library / "retirement" / shim / step / "manifest.yaml"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    payload = {
+        "runId": f"{shim}-{step}",
+        "shim": shim,
+        "step": step,
+        "state": state,
+        "files": files,
+    }
+    path.write_text(yaml.safe_dump(payload, allow_unicode=True, sort_keys=False), encoding="utf-8")
+
+
+def _mark_manifest(path: Path, state: str) -> None:
+    data = yaml.safe_load(path.read_text(encoding="utf-8"))
+    data["state"] = state
+    for item in data.get("files") or []:
+        item["state"] = state
+    path.write_text(yaml.safe_dump(data, allow_unicode=True, sort_keys=False), encoding="utf-8")
+
+
+def _step_files(library: Path, roster_path: Path, name: str, step: str, state: str) -> list:
+    if step == "roster-status":
+        return [_file_record("skills-roster.json", roster_path, "roster", "replace", state)]
+    if step == "catalog-item":
+        return [_file_record("skills-catalog.json", library / "skills-catalog.json", "catalog", "replace", state)]
+    if step == "shim-file":
+        return [
+            _file_record(
+                f".agents/skills/{name}",
+                library / ".agents" / "skills" / name,
+                "shim",
+                "delete",
+                state,
+            )
+        ]
+    return [
+        _file_record(
+            f"legacy-fingerprints/{name}",
+            library / "legacy-fingerprints" / name,
+            "fingerprint",
+            "delete",
+            state,
+        )
+    ]
+
+
+def _snapshot(library: Path, roster_path: Path, name: str, backup: Path) -> dict:
+    catalog_path = library / "skills-catalog.json"
+    categories = ()
+    if catalog_path.is_file():
+        meta = (_load_json(catalog_path).get("skills") or {}).get(name) or {}
+        categories = tuple(meta.get("categories") or SHIMS.get(name, {}).get("categories") or ())
+    else:
+        categories = tuple(SHIMS.get(name, {}).get("categories") or ())
+    derived = {}
+    for category in categories:
+        src = library / "skills" / category / name
+        dest = backup / "derived" / category
+        if src.is_dir():
+            shutil.copytree(src, dest, symlinks=True)
+            derived[category] = dest
+        else:
+            derived[category] = None
+    shim_src = library / ".agents" / "skills" / name
+    shim_dest = backup / "shim"
+    if shim_src.is_dir():
+        shutil.copytree(shim_src, shim_dest, symlinks=True)
+    return {
+        "roster": roster_path.read_bytes() if roster_path.is_file() else None,
+        "catalog": catalog_path.read_bytes() if catalog_path.is_file() else None,
+        "derived": derived,
+        "shim": shim_dest if shim_dest.is_dir() else None,
+    }
+
+
+def _restore(library: Path, roster_path: Path, name: str, snap: dict) -> None:
+    if snap["roster"] is not None:
+        roster_path.write_bytes(snap["roster"])
+    catalog_path = library / "skills-catalog.json"
+    if snap["catalog"] is not None:
+        catalog_path.write_bytes(snap["catalog"])
+    shim = library / ".agents" / "skills" / name
+    if shim.exists() or shim.is_symlink():
+        shutil.rmtree(shim)
+    if snap["shim"] is not None:
+        shutil.copytree(snap["shim"], shim, symlinks=True)
+    for category, backup in snap["derived"].items():
+        dest = library / "skills" / category / name
+        if dest.exists() or dest.is_symlink():
+            shutil.rmtree(dest)
+        if backup is not None:
+            shutil.copytree(backup, dest, symlinks=True)
+
+
+def _rollback(library: Path, roster_path: Path, name: str, snap: dict, written: list, failed: Path) -> None:
+    _restore(library, roster_path, name, snap)
+    for path in written:
+        _mark_manifest(path, "rolled_back")
+    if failed is not None and failed.is_file():
+        _mark_manifest(failed, "rollback_failed")
+
+
+def apply_retirement(library: Path, roster_path: Path, plans: list, enabled: bool, fail_at=None) -> dict:
+    stopped = {"shimDeleted": False, "performed": [], "stoppedAt": None, "cutoverComplete": False}
     if not enabled:
-        return {"shimDeleted": False, "performed": [], "stoppedAt": None}
+        return stopped
     library = Path(library)
     roster_path = Path(roster_path)
-    catalog_path = library / "skills-catalog.json"
-    roster_bytes = roster_path.read_bytes() if roster_path.is_file() else None
-    catalog_bytes = catalog_path.read_bytes() if catalog_path.is_file() else None
     performed = []
+    completed = []
     for plan in plans:
         if plan.get("retain"):
             return {
@@ -249,18 +401,61 @@ def apply_retirement(library: Path, roster_path: Path, plans: list, enabled: boo
                 "performed": performed,
                 "stoppedAt": plan.get("shim"),
                 "reason": plan.get("reason"),
+                "cutoverComplete": False,
             }
         name = plan["shim"]
-        for step in plan.get("steps") or []:
-            if not _perform(library, roster_path, name, step):
-                if roster_bytes is not None:
-                    roster_path.write_bytes(roster_bytes)
-                if catalog_bytes is not None:
-                    catalog_path.write_bytes(catalog_bytes)
-                return {"shimDeleted": False, "performed": list(performed), "stoppedAt": step}
-            performed.append(step)
-    deleted = bool(performed) and all(not plan.get("retain") for plan in plans)
-    return {"shimDeleted": deleted, "performed": performed, "stoppedAt": None}
+        with tempfile.TemporaryDirectory() as directory:
+            snap = _snapshot(library, roster_path, name, Path(directory))
+            written = []
+            for step in plan.get("steps") or []:
+                manifest = library / "retirement" / name / step / "manifest.yaml"
+                if step == fail_at:
+                    _write_manifest(
+                        library,
+                        name,
+                        step,
+                        _step_files(library, roster_path, name, step, "rollback_failed"),
+                        "rollback_failed",
+                    )
+                    _rollback(library, roster_path, name, snap, written, manifest)
+                    return {
+                        "shimDeleted": False,
+                        "performed": list(performed),
+                        "stoppedAt": step,
+                        "cutoverComplete": False,
+                    }
+                if not _perform(library, roster_path, name, step):
+                    _write_manifest(
+                        library,
+                        name,
+                        step,
+                        _step_files(library, roster_path, name, step, "rollback_failed"),
+                        "rollback_failed",
+                    )
+                    _rollback(library, roster_path, name, snap, written, manifest)
+                    return {
+                        "shimDeleted": False,
+                        "performed": list(performed),
+                        "stoppedAt": step,
+                        "cutoverComplete": False,
+                    }
+                _write_manifest(
+                    library,
+                    name,
+                    step,
+                    _step_files(library, roster_path, name, step, "applied"),
+                    "applied",
+                )
+                written.append(manifest)
+                performed.append(step)
+            completed.append(name)
+    finished = set(completed) == set(SHIMS)
+    return {
+        "shimDeleted": finished,
+        "performed": performed,
+        "stoppedAt": None,
+        "cutoverComplete": finished,
+    }
 
 
 def _check_names(library: Path, catalog: dict, problems: list, hashes: dict) -> None:
@@ -341,26 +536,34 @@ def _roster_delta(roster: dict, hashes: dict) -> list:
     return delta
 
 
+def _judge_skill(machine_state, detail, expected, checked_at):
+    detail = detail or {}
+    if machine_state == "offline":
+        return "offline", None, "not-run", "not-run", None
+    installed = detail.get("installedContentHash")
+    entry = detail.get("entryCheck")
+    status = detail.get("statusCheck") or "unchecked"
+    if expected is not None and installed == expected and entry == "present":
+        return "verified", installed, "present", status, checked_at
+    if installed is not None and installed != expected:
+        entry = "mismatch"
+    elif entry not in ("missing", "mismatch", "conflict"):
+        entry = "missing"
+    return "blocked", installed, entry, status, None
+
+
 def _items(machines, hashes, release_id, checked_at, evidence_path) -> list:
     items = []
     for machine in machines:
         alias = machine.get("alias")
-        offline = machine.get("state") == "offline"
         observed = machine.get("skills") or {}
         for name in TRACKED:
-            detail = observed.get(name) or {}
-            if offline:
-                state = "offline"
-                installed = None
-                entry = "not-run"
-                status = "not-run"
-                verified_at = None
-            else:
-                state = detail.get("state") or machine.get("state") or "blocked"
-                installed = detail.get("installedContentHash")
-                entry = detail.get("entryCheck") or ("present" if state == "verified" else "missing")
-                status = detail.get("statusCheck") or ("ok" if state == "verified" else "unchecked")
-                verified_at = checked_at if state == "verified" else None
+            state, installed, entry, status, verified_at = _judge_skill(
+                machine.get("state"),
+                observed.get(name),
+                hashes.get(name),
+                checked_at,
+            )
             items.append(
                 {
                     "machineAlias": alias,
@@ -378,6 +581,24 @@ def _items(machines, hashes, release_id, checked_at, evidence_path) -> list:
     return items
 
 
+def _machine_stage(machine, skill_items, catalog_ok):
+    if machine.get("state") == "offline":
+        state = "offline"
+    elif skill_items and all(item["state"] == "verified" for item in skill_items):
+        state = "verified"
+    else:
+        state = "blocked"
+    if state == "verified":
+        phase = "machine-verified"
+    elif catalog_ok:
+        phase = "catalog-rendered"
+    else:
+        phase = "prepared"
+    if phase not in PHASES:
+        phase = "prepared"
+    return {"phase": phase, "state": state}
+
+
 def check_release(
     library,
     roster_path,
@@ -387,6 +608,7 @@ def check_release(
     checked_at=None,
     evidence_path="release-evidence.yaml",
     retirements=None,
+    retirement_result=None,
 ) -> dict:
     library = Path(library)
     roster_path = Path(roster_path)
@@ -401,37 +623,40 @@ def check_release(
     _check_names(library, catalog, problems, hashes)
     roster = _load_json(roster_path) if roster_path.is_file() else {"skills": {}}
     delta = _roster_delta(roster, hashes)
-    verified = _machines_verified(machines)
-    plans = []
-    if retirements:
-        for name in SHIMS:
-            plans.append(retirement_plan(name, retirements.get(name) or {}, machines))
-    retirement_ready = bool(plans) and all(not plan["retain"] for plan in plans)
-    cutover = not problems and verified and _projects_allow(projects) and retirement_ready
-    if problems:
-        phase = "prepared"
-        catalog_stage = {"phase": "prepared", "state": "blocked"}
-    elif not verified:
-        phase = "catalog-rendered"
-        catalog_stage = {"phase": "catalog-rendered", "state": "verified"}
-    elif cutover:
-        phase = "cutover-complete"
-        catalog_stage = {"phase": "catalog-rendered", "state": "verified"}
-    else:
-        phase = "machine-verified"
-        catalog_stage = {"phase": "catalog-rendered", "state": "verified"}
-    stages = {"catalog": catalog_stage}
-    for machine in machines:
-        state = machine.get("state")
-        stages[machine.get("alias")] = {
-            "phase": "machine-verified" if state == "verified" else state,
-            "state": state,
+    items = _items(machines, hashes, release_id, checked_at, evidence_path)
+    by_alias = {}
+    for item in items:
+        by_alias.setdefault(item["machineAlias"], []).append(item)
+    catalog_ok = not problems
+    stages = {
+        "catalog": {
+            "phase": "catalog-rendered" if catalog_ok else "prepared",
+            "state": "verified" if catalog_ok else "blocked",
         }
+    }
+    machine_states = {}
+    for machine in machines:
+        alias = machine.get("alias")
+        stages[alias] = _machine_stage(machine, by_alias.get(alias) or [], catalog_ok)
+        machine_states[alias] = stages[alias]["state"]
     for name, item in projects.items():
         stages[name] = _copy_project(item)
-    install = not problems and not delta and verified
+    machines_ok = {"fan127", "mac-mini"} <= set(machine_states) and all(
+        state == "verified" for state in machine_states.values()
+    )
+    retirement_done = bool(retirement_result and retirement_result.get("cutoverComplete"))
+    cutover = catalog_ok and machines_ok and _projects_allow(projects) and retirement_done
+    if not catalog_ok:
+        phase = "prepared"
+    elif not machines_ok:
+        phase = "catalog-rendered"
+    elif cutover:
+        phase = "cutover-complete"
+    else:
+        phase = "machine-verified"
+    install = catalog_ok and not delta and machines_ok
     return {
-        "ok": not problems,
+        "ok": catalog_ok,
         "install": install,
         "problems": problems,
         "rosterDelta": delta,
@@ -442,7 +667,7 @@ def check_release(
         "shimsRetained": list(SHIMS),
         "stages": stages,
         "releaseId": release_id,
-        "items": _items(machines, hashes, release_id, checked_at, evidence_path),
+        "items": items,
     }
 
 
