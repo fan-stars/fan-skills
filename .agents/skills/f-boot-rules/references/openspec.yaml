@@ -44,5 +44,5 @@ Redis DAO 在 dal/redis，OAuth2 在 dal/redis/oauth2。细则见 f-boot-java sk
 仅改 openspec/docs/scripts 的规划提交）：
 - 开发分支：feature/<YYYYMM>/<DD>-<NNN>_<slug>
 - 测试分支：同一名字加 -test
-- 开发分支与 master 不写测试源码。feature/X 可回并开发分支（评审通过即可），但不直接并进测试线。
-- feature/X-test 与测试线不回并开发分支或 feature/X；开发分支不直接并进 feature/X-test。拓扑详见 f-boot-git skill。
+- 开发分支与 master 不写测试源码。feature/X 可回并开发线（评审通过即可），但不直接并进测试线。
+- feature/X-test 与测试线不回并开发线或 feature/X；开发线不直接并进 feature/X-test。拓扑详见 f-boot-git skill。
