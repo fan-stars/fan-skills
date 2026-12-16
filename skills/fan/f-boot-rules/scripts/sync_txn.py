@@ -420,6 +420,7 @@ def apply_saved(workspace, manifest_path, interrupt_after=None):
                 fsync_dir(source.parent)
         item["state"] = "applied"
         written += 1
+        save_manifest(manifest_path, manifest)
     manifest["state"] = "applied"
     save_manifest(manifest_path, manifest)
     return {"result": "applied", "state": "applied", "externalChange": False}

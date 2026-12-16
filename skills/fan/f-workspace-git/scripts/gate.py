@@ -148,6 +148,12 @@ def _match_authorization(policy, authorization):
         return [{"field": "authorization", "expected": "present", "actual": None}]
     diagnostics = []
     for field in AUTH_FIELDS:
+        if field not in policy or policy.get(field) in (None, ""):
+            diagnostics.append({"field": field, "expected": "present", "actual": None})
+            continue
+        if field not in authorization or authorization.get(field) in (None, ""):
+            diagnostics.append({"field": field, "expected": policy.get(field), "actual": None})
+            continue
         expected = policy.get(field)
         actual = authorization.get(field)
         if expected != actual:

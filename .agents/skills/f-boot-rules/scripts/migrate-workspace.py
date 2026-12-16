@@ -277,9 +277,10 @@ def display_path(repo, live_root):
         return str(repo.relative_to(live_root))
     except ValueError:
         try:
-            return str(live_root.relative_to(repo))
+            live_root.relative_to(repo)
         except ValueError:
             return "outside-ancestor"
+        return "ancestor"
 
 
 def dirty_for(repo, live_root):

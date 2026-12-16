@@ -139,7 +139,7 @@
 
 #### 核心能力
 
-项目事实由 f-boot-core 读取。没有 profile 就停止。向 f-workspace-git 要现场信息，返回明确允许或拒绝及原因之后，才交给通用层执行。祖先仓非合并提交使用 profile 的提交模板。
+项目事实由 f-boot-core 读取。切换完成前 profile.yaml 仍是现行政策。写操作必须经过结构化决策和 f-workspace-git。完成时运行任务点名的命令，文档用 Git 还原，子仓注释单独提交，不产生运行时数据变更。
 
 #### 适用场景
 
@@ -191,7 +191,7 @@
 
 #### 注意事项
 
-本技能不写入 RED-CO-01 至 RED-CO-05。检出判断在 f-workspace-git。没有第二个调用方时不另造抽象。
+本技能不写入 RED-CO-01 至 RED-CO-05。检出判断在 f-workspace-git。发布切换必须同时满足机器哈希、项目迁移和 shim 退役，不能只看阶段名称。
 
 ### `f-enterprise-source-reverse-engineering`
 
