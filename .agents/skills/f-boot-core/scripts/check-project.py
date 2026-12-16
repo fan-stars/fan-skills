@@ -13,7 +13,7 @@ import yaml
 
 MESSAGES = {
     "SCHEMA_UNSUPPORTED": "不支持的 schemaVersion",
-    "UNKNOWN_FIELD": "未知或已退役字段",
+    "UNKNOWN_FIELD": "未知字段",
     "DUPLICATE_KEY": "重复键",
     "TYPE_INVALID": "字段类型或取值无效",
     "REQUIRED_MISSING": "缺少必填字段",

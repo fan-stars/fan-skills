@@ -7,22 +7,7 @@ import re
 import sys
 from pathlib import Path
 
-ROLES = ("ancestor", "child", "reference")
-OPERATIONS = ("merge", "pull", "rebase", "fast-forward")
-DECISIONS = ("allow", "deny")
-WHERE_ALIASES = {"child-repository": "child-repository", "子仓": "child-repository"}
 STATUSES = ("equal", "missing", "weaker", "conflict", "manual")
-KNOWN_RULE_KEYS = {
-    "repositoryRole",
-    "source",
-    "target",
-    "from",
-    "to",
-    "operations",
-    "ops",
-    "where",
-    "decision",
-}
 
 
 def sort_key(edge):
@@ -217,104 +202,6 @@ def compare(source, candidate):
                 "status": "conflict",
             })
     return finish(items)
-
-
-def tupleize(rule, decision=None):
-    rejected = {"classification": "reject", "status": "manual", "edges": []}
-    manual = {"classification": "manual", "status": "manual", "edges": []}
-    if isinstance(rule, str):
-        if "不得" in rule and ("project.yaml" in rule or "写入" in rule):
-            return rejected
-        if rule.strip().startswith("reject:"):
-            return rejected
-        return manual
-    if not isinstance(rule, dict) or "condition" in rule:
-        return rejected
-    if any(key not in KNOWN_RULE_KEYS for key in rule):
-        return manual
-    role = rule.get("repositoryRole", "child")
-    if role not in ROLES:
-        return rejected
-    chosen = rule.get("decision", decision)
-    if role != "child":
-        return rejected if chosen == "allow" else manual
-    source = rule.get("source", rule.get("from"))
-    target = rule.get("target", rule.get("to"))
-    if not isinstance(source, str) or not isinstance(target, str) or source.strip() == "" or target.strip() == "":
-        return manual
-    if "operations" in rule:
-        operations = rule["operations"]
-    elif "ops" in rule:
-        operations = rule["ops"]
-    elif decision in DECISIONS:
-        operations = ["merge"]
-    else:
-        return manual
-    if not isinstance(operations, list) or not operations or any(item not in OPERATIONS for item in operations):
-        return rejected
-    where = rule.get("where")
-    if where is not None:
-        if where not in WHERE_ALIASES:
-            return manual
-        where = WHERE_ALIASES[where]
-    if chosen not in DECISIONS:
-        return manual
-    edges = [
-        {
-            "repositoryRole": role,
-            "sourcePattern": source,
-            "targetPattern": target,
-            "operation": operation,
-            "where": where,
-            "decision": chosen,
-        }
-        for operation in operations
-    ]
-    return {"classification": "automatic", "status": "equal", "edges": edges}
-
-
-def dedupe(edges):
-    found = {}
-    for edge in edges:
-        found[sort_key(edge)] = edge
-    return list(found.values())
-
-
-def expand_exclusions(edges, excluded):
-    produced = []
-    for edge in edges:
-        if edge["decision"] != "allow":
-            produced.append(edge)
-            continue
-        if "*" not in edge["targetPattern"] and edge["targetPattern"] in excluded:
-            produced.append({**edge, "decision": "deny"})
-            continue
-        produced.append(edge)
-        for name in excluded:
-            if pattern_match(edge["targetPattern"], name):
-                produced.append({
-                    "repositoryRole": edge["repositoryRole"],
-                    "sourcePattern": edge["sourcePattern"],
-                    "targetPattern": name,
-                    "operation": edge["operation"],
-                    "where": edge["where"],
-                    "decision": "deny",
-                })
-    return dedupe(produced)
-
-
-def preview(source, compiled):
-    report = compare(source, {
-        "edges": compiled.get("edges", []),
-        "excludedTargets": compiled.get("excludedTargets", []),
-    })
-    for record in compiled.get("records", []):
-        report["items"].append({
-            "source": record["classification"],
-            "candidate": None,
-            "status": "manual",
-        })
-    return finish(report["items"])
 
 
 def main(argv=None):

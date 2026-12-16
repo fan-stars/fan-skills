@@ -23,7 +23,7 @@ class CheckProjectUnknownTest(unittest.TestCase):
                 capture_output=True, text=True, check=False,
             )
             self.assertEqual(result.returncode, 1)
-            self.assertEqual(target.read_text(encoding="utf-8"), text)
+            self.assertEqual(target.read_bytes(), text.encode("utf-8"))
         payload = json.loads(result.stderr)
         self.assertIn("UNKNOWN_FIELD", [item["error_code"] for item in payload["errors"]])
 

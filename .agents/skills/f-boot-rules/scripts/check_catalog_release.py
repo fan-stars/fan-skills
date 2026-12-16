@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""只读检查十个现行入口和 fan127 本机发布证据。"""
+"""只读检查十个现行入口、退役记录的残留目录和 fan127 本机发布证据。"""
 
 from __future__ import annotations
 
@@ -121,6 +121,19 @@ def _check_names(library: Path, catalog: dict, problems: list, hashes: dict) -> 
                 _problem(problems, "derived-mismatch", name)
 
 
+def _retained_retirements(library: Path, roster: dict, problems: list) -> list:
+    retained = []
+    for name, entry in (roster.get("skills") or {}).items():
+        if not isinstance(entry, dict) or entry.get("status") != "delete":
+            continue
+        source = library / ".agents/skills" / name
+        derived = (library / "skills").rglob(name)
+        if source.exists() or source.is_symlink() or any(path.exists() or path.is_symlink() for path in derived):
+            _problem(problems, "retired-source-present", name)
+            retained.append(name)
+    return retained
+
+
 def _roster_delta(roster: dict, hashes: dict) -> list:
     skills = roster.get("skills") or {}
     delta = []
@@ -198,7 +211,7 @@ def check_release(library, roster_path, machines, projects, release_id="20261215
         _problem(problems, "missing-catalog", "skills-catalog.json")
     _check_names(library, catalog, problems, hashes)
     roster = _load_json(roster_path) if roster_path.is_file() else {"skills": {}}
-    retained = []
+    retained = _retained_retirements(library, roster, problems)
     delta = _roster_delta(roster, hashes)
     items = _items(machines, hashes, release_id, checked_at, evidence_path)
     catalog_ok = not problems
