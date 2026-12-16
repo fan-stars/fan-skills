@@ -303,35 +303,6 @@ def expand_exclusions(edges, excluded):
     return dedupe(produced)
 
 
-def compile_v1(merges, excluded=None, notes=None):
-    excluded = list(excluded or [])
-    edges = []
-    records = []
-    for decision in ("allow", "deny"):
-        for item in merges.get(decision, []):
-            result = tupleize(item, decision=decision)
-            if result["classification"] == "automatic":
-                edges.extend(result["edges"])
-            else:
-                records.append({
-                    "classification": result["classification"],
-                    "status": "manual",
-                    "edges": [],
-                })
-    for note in notes or []:
-        result = tupleize(note)
-        records.append({
-            "classification": result["classification"],
-            "status": "manual",
-            "edges": [],
-        })
-    return {
-        "edges": expand_exclusions(edges, excluded),
-        "excludedTargets": excluded,
-        "records": records,
-    }
-
-
 def preview(source, compiled):
     report = compare(source, {
         "edges": compiled.get("edges", []),

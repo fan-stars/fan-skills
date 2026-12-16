@@ -269,7 +269,6 @@ def walk_object(data, fields, path, errors, workspace, schema):
     if not isinstance(data, dict):
         errors.append(error("TYPE_INVALID", path or "<root>"))
         return
-    retired = set(schema["retiredKeys"])
     for key, value in data.items():
         if path == "" and key == "schemaVersion":
             continue
@@ -277,7 +276,7 @@ def walk_object(data, fields, path, errors, workspace, schema):
         if sensitive_key(key):
             errors.append(error("SENSITIVE_VALUE", field))
             continue
-        if key in retired or key not in fields:
+        if key not in fields:
             errors.append(error("UNKNOWN_FIELD", field))
             continue
         walk_value(value, fields[key], field, errors, workspace, schema)

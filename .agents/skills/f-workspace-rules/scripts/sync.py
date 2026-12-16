@@ -199,7 +199,7 @@ def route_needs_row(text):
         if not in_section or not line.startswith("|"):
             continue
         found = True
-        if "f-workspace-git" in line or "f-workspace-checkout" in line:
+        if "f-workspace-git" in line:
             return False
     return found
 
@@ -298,7 +298,7 @@ def insert_route(lines):
         if lines[index].startswith("## "):
             break
         if lines[index].startswith("|"):
-            if "f-workspace-git" in lines[index] or "f-workspace-checkout" in lines[index]:
+            if "f-workspace-git" in lines[index]:
                 return lines
             last = index
         elif last is not None and lines[index].strip():
