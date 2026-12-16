@@ -15,10 +15,10 @@ OpenSpec、`docs/`、`scripts/` 留在工作区根。
 - `RED-CO-01` 祖仓一直停在 `master`。不为任务切分支，不建 worktree。发现祖仓不在 `master` 上就停，不自行切回。
 - `RED-CO-02` 祖仓一次提交只包含当前会话在当前工作区改过的路径。不用 `git add -A`，不提交其他工作区或其他会话的改动。未点名不 push。
 - `RED-CO-03` 子仓开发分支仍按本工作区已有规范。该子仓主检出停在开发线且工作树干净时，任务使用主检出，不建 worktree。
-- `RED-CO-04` 该子仓主检出已在其他分支上，或工作树不干净时，后到的任务从该子仓开发线建 worktree，目录只用该子仓根下的 `.worktrees/`。同一任务要同时留着另一条分支时，另一条分支同样用这个目录。不在祖仓、不在工作区目录建 `.worktrees/`。与 `superpowers-using-git-worktrees` 或 `f-boot-workflow` 的目录默认冲突时，以本条为准。
+- `RED-CO-04` 该子仓主检出已在其他分支上，或工作树不干净时，后到的任务从该子仓开发线建 worktree，目录只用该子仓根下的 `.worktrees/`。同一任务要同时留着另一条分支时，另一条分支同样用这个目录。不在祖仓、不在工作区目录建 `.worktrees/`。与 `superpowers-using-git-worktrees` 或 `f-boot-git` 的目录默认冲突时，以本条为准。
 - `RED-CO-05` 建 worktree 之前，该子仓 `.gitignore` 已包含 `.worktrees/`。没有这条忽略就不建。
 
-判断步骤读 `f-workspace-checkout`。
+判断步骤读 `f-workspace-git`。
 
 ## 项目概览与目录
 
@@ -36,7 +36,7 @@ OpenSpec、`docs/`、`scripts/` 留在工作区根。
 | 要做的事 | 读 |
 |---|---|
 | 判断能不能做 | 本文件红线 |
-| 检出和祖仓提交 | `f-workspace-checkout` |
+| 检出和祖仓提交 | `f-workspace-git` |
 | <本工作区的细则> | <技能或文档名> |
 
 产物的 `## 3.0 元数据` 写明已遵循本文件哪一版，并列出读过的文件和规则编号。只有声明句、没有文件和编号，视为没有阅读。不要把本文件抄进 Spec、计划或 `openspec/config.yaml`。
@@ -46,7 +46,7 @@ OpenSpec、`docs/`、`scripts/` 留在工作区根。
 - `RED-CO-01` 祖仓一直停在 `master`。不为任务切分支，不建 worktree。发现祖仓不在 `master` 上就停，不自行切回。
 - `RED-CO-02` 祖仓一次提交只包含当前会话在当前工作区改过的路径。不用 `git add -A`，不提交其他工作区或其他会话的改动。未点名不 push。
 - `RED-CO-03` 子仓开发分支仍按本工作区已有规范。该子仓主检出停在开发线且工作树干净时，任务使用主检出，不建 worktree。
-- `RED-CO-04` 该子仓主检出已在其他分支上，或工作树不干净时，后到的任务从该子仓开发线建 worktree，目录只用该子仓根下的 `.worktrees/`。同一任务要同时留着另一条分支时，另一条分支同样用这个目录。不在祖仓、不在工作区目录建 `.worktrees/`。与 `superpowers-using-git-worktrees` 或 `f-boot-workflow` 的目录默认冲突时，以本条为准。
+- `RED-CO-04` 该子仓主检出已在其他分支上，或工作树不干净时，后到的任务从该子仓开发线建 worktree，目录只用该子仓根下的 `.worktrees/`。同一任务要同时留着另一条分支时，另一条分支同样用这个目录。不在祖仓、不在工作区目录建 `.worktrees/`。与 `superpowers-using-git-worktrees` 或 `f-boot-git` 的目录默认冲突时，以本条为准。
 - `RED-CO-05` 建 worktree 之前，该子仓 `.gitignore` 已包含 `.worktrees/`。没有这条忽略就不建。
 - <本工作区自己的红线>
 

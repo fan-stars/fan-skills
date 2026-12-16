@@ -10,7 +10,7 @@ requires:
 
 ## 先决条件
 
-没有 `.fan-skills/f-boot/profile.yaml` 就停止并说明本仓没有 fan-base profile。有 profile 时先读它；声明了 `localRules` 再读那个文件。缺键即停，说出键名。
+没有 `.fan-skills/f-boot/project.yaml` 就停止并说明本仓没有 v2 项目事实。先读它。未解决问题读同目录的 `known-issues.md`，文件不存在就当没有未决缺口。不读 `profile.yaml` 或 `gaps.md`。缺键即停，说出键名。
 
 必填键见 `references/profile.md`，缺键即停。
 

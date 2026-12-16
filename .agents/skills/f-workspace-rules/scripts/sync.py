@@ -14,7 +14,7 @@ OPENSPEC_TEMPLATE = (ROOT / "references" / "openspec.yaml").read_text(encoding="
 MARKERS = (
     "AGENTS.md",
     "openspec/config.yaml",
-    ".fan-skills/f-boot/profile.yaml",
+    ".fan-skills/f-boot/project.yaml",
 )
 VERSION_LINE = re.compile(r"^(- 规范版本：v)(\d+)\.(\d+)\.(\d+)\s*$")
 RED_BULLET = re.compile(r"^- `(RED-CO-0[1-5])` (.+)$")
@@ -47,7 +47,7 @@ CHECKOUT_SECTION = checkout_section()
 ROUTE_ROW = next(
     line.strip()
     for line in AGENTS_TEMPLATE.splitlines()
-    if line.strip().startswith("|") and "f-workspace-checkout" in line
+    if line.strip().startswith("|") and "f-workspace-git" in line
 )
 CONTRACT_LINES = block_from(OPENSPEC_TEMPLATE, "结构标题保持英文", "标题下的正文用中文")
 CHECKOUT_SENTENCES = block_from(
@@ -199,7 +199,7 @@ def route_needs_row(text):
         if not in_section or not line.startswith("|"):
             continue
         found = True
-        if "f-workspace-checkout" in line:
+        if "f-workspace-git" in line or "f-workspace-checkout" in line:
             return False
     return found
 
@@ -298,7 +298,7 @@ def insert_route(lines):
         if lines[index].startswith("## "):
             break
         if lines[index].startswith("|"):
-            if "f-workspace-checkout" in lines[index]:
+            if "f-workspace-git" in lines[index] or "f-workspace-checkout" in lines[index]:
                 return lines
             last = index
         elif last is not None and lines[index].strip():

@@ -8,13 +8,13 @@ OpenSpec / superpowers 产物的「读过的文件」与仓内文档链接遵守
 
 ```markdown
 - [AGENTS.md](../../../AGENTS.md)
-- [profile](../../../.fan-skills/f-boot/profile.yaml)
+- [project](../../../.fan-skills/f-boot/project.yaml)
 ```
 
 **反例：** 裸工作区根路径无链接，充作已读。
 
 ```markdown
-- `.fan-skills/f-boot/profile.yaml`
+- `.fan-skills/f-boot/project.yaml`
 - docs/standards/README.md
 ```
 

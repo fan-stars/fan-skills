@@ -12,7 +12,7 @@ script_dir=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 workspace=$("$script_dir/resolve-workspace.sh")
 
 
-workspace_profile="$workspace/.fan-skills/f-boot/profile.yaml"
+workspace_project="$workspace/.fan-skills/f-boot/project.yaml"
 backendRoot=$(python3 -c '
 import sys
 from pathlib import Path
@@ -21,22 +21,12 @@ text = path.read_text(encoding="utf-8")
 try:
     import yaml
     data = yaml.safe_load(text) or {}
-    print(((data.get("paths") or {}).get("backendRoot") or "").strip())
+    print((((data.get("repositories") or {}).get("backend") or {}).get("path") or "").strip())
 except Exception:
-    in_paths = False
-    for raw in text.splitlines():
-        line = raw.split("#", 1)[0].rstrip()
-        if line == "paths:":
-            in_paths = True
-            continue
-        if in_paths and line and not line.startswith((" ", "\t")):
-            break
-        if in_paths and "backendRoot:" in line:
-            print(line.split(":", 1)[1].strip().strip("\"'\''"))
-            break
-' "$workspace_profile")
+    print("")
+' "$workspace_project")
 if [[ -z "$backendRoot" ]]; then
-  echo "paths.backendRoot missing in profile" >&2
+  echo "repositories.backend.path missing in project.yaml" >&2
   exit 2
 fi
 

@@ -67,11 +67,11 @@ Spring Boot、Fan 后端与 Java 重构
 
 #### 核心能力
 
-没有 profile 就停止。约束新模块只依赖 starter 与 common，出站 HTTP 使用 Spring HTTP Interface，有 tenant_id 的 DO 继承 TenantBaseDO，错误码第二段取 ServiceErrorCodeRange 的下一号。基础 CRUD 只走既有生成入口。
+没有 project.yaml 就停止，未解决问题读 known-issues.md。约束新模块只依赖 starter 与 common，出站 HTTP 使用 Spring HTTP Interface，有 tenant_id 的 DO 继承 TenantBaseDO，错误码第二段取 ServiceErrorCodeRange 的下一号。基础 CRUD 只走既有生成入口。
 
 #### 适用场景
 
-派生仓改 Java 模块、接口、表或错误码，且工作区已有 f-boot profile 时使用。
+派生仓改 Java 模块、接口、表或错误码，且工作区已有 project.yaml 时使用。
 
 #### 主要覆盖内容
 

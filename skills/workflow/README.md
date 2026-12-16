@@ -139,11 +139,11 @@
 
 #### 核心能力
 
-项目事实由 f-boot-core 读取。切换完成前 profile.yaml 仍是现行政策。写操作必须经过结构化决策和 f-workspace-git。完成时运行任务点名的命令，文档用 Git 还原，子仓注释单独提交，不产生运行时数据变更。
+项目事实由 f-boot-core 读取 project.yaml。不读 profile.yaml。写操作必须经过结构化决策和 f-workspace-git。完成时运行任务点名的命令，文档用 Git 还原，子仓注释单独提交，不产生运行时数据变更。
 
 #### 适用场景
 
-派生仓要选择分支、判断合并方向、区分开发线与测试线，或写祖先仓提交说明，且工作区已有 profile 时使用。
+派生仓要选择分支、判断合并方向、区分开发线与测试线，或写祖先仓提交说明，且工作区已有 project.yaml 时使用。
 
 #### 主要覆盖内容
 
@@ -151,7 +151,7 @@
 
 #### 注意事项
 
-无 profile 即停。合并提交保留 git 默认信息。未点名不 push。不在这里切分支。
+没有 project.yaml 即停，不读 profile.yaml。合并提交保留 git 默认信息。未点名不 push。不在这里切分支。
 
 ### `f-boot-init`
 
@@ -159,7 +159,7 @@
 
 #### 核心能力
 
-克隆并改名后端与 Vue3 前端模板，完成身份迁移与构建，调用运行时脚本技能，先由 f-workspace-checkout 写出 AGENTS/OpenSpec 骨架，再按骨架节追加 boot 内容并写入 f-boot profile，在工作区根 .gitignore 忽略两个子仓，再做启停与接口界面验证。
+克隆并改名后端与 Vue3 前端模板，完成身份迁移与构建，调用运行时脚本技能，先由 f-workspace-git 写出 AGENTS/OpenSpec 骨架，再按骨架节追加 boot 内容并写入 f-boot project.yaml，在工作区根 .gitignore 忽略两个子仓，再做启停与接口界面验证。
 
 #### 适用场景
 
@@ -167,11 +167,11 @@
 
 #### 主要覆盖内容
 
-空目录确认、模板拉取与 origin 改名、工作区根 .gitignore 与四层忽略验证、Maven/包与库名迁移、后端 package 与前端 build:prod、运行时脚本、f-workspace-checkout 骨架与 boot 片段、f-boot profile、start-all 与三步接口及可选界面验证、十项完成报告。
+空目录确认、模板拉取与 origin 改名、工作区根 .gitignore 与四层忽略验证、Maven/包与库名迁移、后端 package 与前端 build:prod、运行时脚本、f-workspace-git 骨架与 boot 片段、f-boot project.yaml、start-all 与三步接口及可选界面验证、十项完成报告。
 
 #### 注意事项
 
-目标非空即停。阶段 2 全部改名完成后写根 .gitignore；符号链接、非普通文件、只读、硬链接数 > 1 停机。不改旧初始化技能，不调 create-agentsmd，不克隆 vben。未授权不建库、不推送。端口只写运行时 env；骨架目录改为 .fan-skills/f-boot。检出与分支口径以 f-workspace-checkout 为准；profile 的 merges 采用 feature/X 可回并 devLine、test 线不回 devLine。
+目标非空即停。阶段 2 全部改名完成后写根 .gitignore；符号链接、非普通文件、只读、硬链接数 > 1 停机。不改旧初始化技能，不调 create-agentsmd，不克隆 vben。未授权不建库、不推送。端口只写运行时 env；骨架目录改为 .fan-skills/f-boot。检出与分支口径以 f-workspace-git 为准；project.yaml 的 git.policy 采用 feature/X 可回并 development、测试线不回 development。不写 profile.yaml。
 
 ### `f-boot-rules`
 
@@ -191,7 +191,7 @@
 
 #### 注意事项
 
-本技能不写入 RED-CO-01 至 RED-CO-05。检出判断在 f-workspace-git。发布切换必须同时满足机器哈希、项目迁移和 shim 退役，不能只看阶段名称。
+本技能不写入 RED-CO-01 至 RED-CO-05。章节和红线指向 project.yaml 与 known-issues.md，不指向 profile.yaml 或 gaps.md。检出判断在 f-workspace-git。发布切换必须同时满足机器哈希、项目迁移和 shim 退役，不能只看阶段名称。
 
 ### `f-enterprise-source-reverse-engineering`
 
@@ -271,7 +271,7 @@
 
 #### 注意事项
 
-本入口不推导 Boot 分支，不写规则文件。未点名不 push。子仓要同时开发另一条分支时，只用该子仓根下的 .worktrees。
+不写规则文件。文档没写分支名时只读 project.yaml 的 development、feature、featureTest，不读 profile.yaml。未点名不 push。子仓要同时开发另一条分支时，只用该子仓根下的 .worktrees。
 
 ### `f-workspace-rules`
 

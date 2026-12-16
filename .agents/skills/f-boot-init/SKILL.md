@@ -64,18 +64,18 @@ mvn -pl fan-server -am package -DskipTests
 
 1. 调用 `f-workspace-rules` 的 `scripts/sync.py --workspace <工作区根> --apply`。缺的 `AGENTS.md` 与 `openspec/config.yaml` 由它写出八块骨架。
 2. 骨架里已有 `RED-CO-01` 后，才调用 `f-boot-rules` 的 `sync`，只追加缺失的 boot `RED-*`。没有 `RED-CO-01` 就停，不调用 `sync`，也不自己写入这五条。
-3. 阅读路由只追加还没有的行：写 Java、模块、SQL 接入、出站指向 `f-boot-java`，然后 `.fan-skills/f-boot/profile.yaml`；写前端指向 `f-boot-vue3`，然后同一 profile；分支政策指向 `f-boot-git`，格式化指向 `f-boot-format`，OpenSpec 与 superpowers 指向 `f-boot-spec`，然后同一 profile。检出和祖仓提交那一行已经在骨架里，不改。
+3. 阅读路由只追加还没有的行：写 Java、模块、SQL 接入、出站指向 `f-boot-java`，然后 `.fan-skills/f-boot/project.yaml`；写前端指向 `f-boot-vue3`，然后同一 `project.yaml`；分支政策指向 `f-boot-git`，格式化指向 `f-boot-format`，OpenSpec 与 superpowers 指向 `f-boot-spec`，然后同一 `project.yaml`。检出和祖仓提交那一行已经在骨架里，不改。不写 `profile.yaml`。
 4. 「模板来源」「数据库安全边界」「运行与编码期配置」仅当标题不存在时，用 reference.md「红线后三节」整段，只替换 `DATABASE_NAME`，插在「修订记录」之前。
 5. `openspec/config.yaml` 的 `context` 已含本次基础包 `cn.fanstars` 则停。文件仍不存在则停，不在这里创建。刚由检出技能写成且还没有该基础包时，调用 `write_openspec.py` 追加一次。已有文件但还没有该基础包时，同样只追加一次。
 
 | 文件 | 缺失 | 已存在 |
 |---|---|---|
 | `AGENTS.md` | 不由本技能创建。`f-workspace-rules` 写出八块骨架 | 不覆盖。禁止 16 节顺序。已有 `RED-CO-01` 后才 `sync` 追加缺失的 boot `RED-*`。阅读路由只追加还没有的行。后三节标题不存在才插在「修订记录」之前 |
-| `.fan-skills/f-boot/profile.yaml` | 按 reference.md 的 profile 示例写 | 整份不动。缺键就停并列出键名 |
+| `.fan-skills/f-boot/project.yaml` | 按 v2 契约写 | 整份不动。缺键就停并列出键名。不写 `profile.yaml` |
 | `openspec/config.yaml` | 不由本技能创建。检出技能写出后，还没有 `cn.fanstars` 时调用 `write_openspec.py` 追加一次 | 已含本次基础包则停。没有该基础包时追加一次 |
 | `local.md` | 不创建 | 不动 |
 
-不写 `localRules`。同目录缺了才写 `README.md`（这个目录只放本工作区事实）和 `gaps.md`。`gaps.md` 只记录当前项目确实存在、且尚无规范覆盖的实施缺口，不重复通用规则；文件头必须使用批准的稳定表述「项目实施缺口（不复述规范）」并维持此固定措辞。不把 `redlines.md` 放进 `.fan-skills/f-boot/`。`check-profile.py` 用 `f-boot-rules/scripts/check-profile.py`，参数是 `.fan-skills/f-boot/profile.yaml`，不带 `--redlines`，退出码 0 只表示 profile 通过。
+不写 `localRules`，也不写 `profile.yaml` 或 `gaps.md`。同目录缺了才写 `README.md`（这个目录只放本工作区事实）和 `known-issues.md`。`known-issues.md` 只记录当前未解决、且尚无规范覆盖的实施缺口，不重复通用规则，不记录已修复历史。不把 `redlines.md` 放进 `.fan-skills/f-boot/`。项目事实用 `f-boot-core` 的 `check-project.py` 检查 `project.yaml`。
 
 `sync` 在 `f-boot-rules/scripts/`：
 

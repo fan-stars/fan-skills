@@ -20,7 +20,7 @@ requires:
 
 上游文件是子仓上游主线分支上已经存在的同路径文件（分支名见 `f-boot-git/references/workflow-details.md`）。本仓新写的文件，包括之后再次修改，都按新开发处理。
 
-格式化用 `scripts/format-changed.sh`：Eclipse JDT 3.41.0 做格式，impsort 1.13.0 整理 import。工作区根按 D13：从 cwd 向上找最近的含 `.fan-skills/f-boot/profile.yaml` 的目录（`scripts/resolve-workspace.sh`）。skill 根按 D6：`scripts/resolve-skill-root.sh`（当前脚本目录优先，再 `FAN_BASE_WORKFLOW_ROOT`，再 DEFAULT_ROOTS）。JDT jar 由 `scripts/lib/ensure-eclipse.sh`、impsort 依赖由 `scripts/lib/ensure-impsort.sh` 缓存/校验，profile 在 `references/eclipse-formatter-profile.xml`（契约见 `references/fmt.md`）。Java git 根取 profile 的 `paths.backendRoot`，禁止字面写死某个后端目录名。
+格式化用 `scripts/format-changed.sh`：Eclipse JDT 3.41.0 做格式，impsort 1.13.0 整理 import。工作区根按 D13：从 cwd 向上找最近的含 `.fan-skills/f-boot/project.yaml` 的目录（`scripts/resolve-workspace.sh`）。skill 根按 D6：`scripts/resolve-skill-root.sh`（当前脚本目录优先，再 `FAN_BASE_WORKFLOW_ROOT`，再 DEFAULT_ROOTS）。JDT jar 由 `scripts/lib/ensure-eclipse.sh`、impsort 依赖由 `scripts/lib/ensure-impsort.sh` 缓存/校验，格式化样式在 `references/eclipse-formatter-profile.xml`（契约见 `references/fmt.md`）。Java git 根取 `project.yaml` 的 `repositories.backend.path`，禁止字面写死某个后端目录名。不读 `profile.yaml`。
 
 - 本次新增的文件全量格式化，import 排序并删除无用 import。
 - 已经入库的新开发文件只格式化改动行所在的语句，import 全段排序、不删。

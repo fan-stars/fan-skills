@@ -21,7 +21,7 @@ Fan 团队自行编写、非来自公开开源项目的 skills
 | `f-boot-java` | `skills/fan/f-boot-java/` | Java 后端怎么改。持有模块、Web、数据、租户、错误码、安全规则和 Boot CRUD 入口。 | 暂无 | [本仓库](../../.agents/skills/f-boot-java/SKILL.md) |
 | `f-boot-rules` | `skills/fan/f-boot-rules/` | 组装 Boot 项目需要哪些入口，编排路由、项目边界和 spec 提供的产物片段。 | 暂无 | [本仓库](../../.agents/skills/f-boot-rules/SKILL.md) |
 | `f-boot-spec` | `skills/fan/f-boot-spec/` | 把项目要求用于提案、设计和任务。中文是设计与计划正文的语言。 | 暂无 | [本仓库](../../.agents/skills/f-boot-spec/SKILL.md) |
-| `f-boot-vue3` | `skills/fan/f-boot-vue3/` | fan-base 派生项目的 Vue3 前端细则，含租户标识读写约定，目录与版本以 f-boot profile 为准。 | 暂无 | [本仓库](../../.agents/skills/f-boot-vue3/SKILL.md) |
+| `f-boot-vue3` | `skills/fan/f-boot-vue3/` | fan-base 派生项目的 Vue3 前端细则，含租户标识读写约定，目录与版本以 project.yaml 为准。 | 暂无 | [本仓库](../../.agents/skills/f-boot-vue3/SKILL.md) |
 | `f-boot-workflow` | `skills/fan/f-boot-workflow/` | 兼容 shim。分支、格式化和规格已迁到 f-boot-git、f-boot-format、f-boot-spec。 | 暂无 | [本仓库](../../.agents/skills/f-boot-workflow/SKILL.md) |
 | `f-enterprise-source-reverse-engineering` | `skills/fan/f-enterprise-source-reverse-engineering/` | 面向双 PHP 遗留系统的项目强隔离、增量证据索引、可恢复运行与失败关闭质量门禁技能。 | 暂无 | [GitHub](https://github.com/fan-stars/fan-skills/blob/master/.agents/skills/f-enterprise-source-reverse-engineering/SKILL.md) |
 | `f-git-origin-doc` | `skills/fan/f-git-origin-doc/` | 读旧机器块与本机盘点合并后覆盖写回工作区 .git-origin/README.md。 | 暂无 | [GitHub](https://github.com/fan-stars/fan-skills/blob/master/.agents/skills/f-git-origin-doc/SKILL.md) |
@@ -179,7 +179,7 @@ Boot 技能要读项目事实、解析依赖闭包，或在没有结构化策略
 
 #### 注意事项
 
-本入口不加载 Java 或 Vue 规则正文。没有结构化策略决策时不改 Git。字段细节以 references 与 scripts 为准。
+本入口不加载 Java 或 Vue 规则正文。项目事实只读 project.yaml，未解决问题只读 known-issues.md。没有结构化策略决策时不改 Git。字段细节以 references 与 scripts 为准。
 
 ### `f-boot-format`
 
@@ -199,7 +199,7 @@ Boot 技能要读项目事实、解析依赖闭包，或在没有结构化策略
 
 #### 注意事项
 
-IDE 只用于查看，不写回仓库。不在这里切分支。没有 profile 或缺少必填键就停止，不猜目录。
+IDE 只用于查看，不写回仓库。不在这里切分支。没有 project.yaml 或缺少 repositories.backend.path 就停止，不读 profile.yaml，不猜目录。
 
 ### `f-boot-git`
 
@@ -207,11 +207,11 @@ IDE 只用于查看，不写回仓库。不在这里切分支。没有 profile �
 
 #### 核心能力
 
-项目事实由 f-boot-core 读取。切换完成前 profile.yaml 仍是现行政策。写操作必须经过结构化决策和 f-workspace-git。完成时运行任务点名的命令，文档用 Git 还原，子仓注释单独提交，不产生运行时数据变更。
+项目事实由 f-boot-core 读取 project.yaml。不读 profile.yaml。写操作必须经过结构化决策和 f-workspace-git。完成时运行任务点名的命令，文档用 Git 还原，子仓注释单独提交，不产生运行时数据变更。
 
 #### 适用场景
 
-派生仓要选择分支、判断合并方向、区分开发线与测试线，或写祖先仓提交说明，且工作区已有 profile 时使用。
+派生仓要选择分支、判断合并方向、区分开发线与测试线，或写祖先仓提交说明，且工作区已有 project.yaml 时使用。
 
 #### 主要覆盖内容
 
@@ -219,7 +219,7 @@ IDE 只用于查看，不写回仓库。不在这里切分支。没有 profile �
 
 #### 注意事项
 
-无 profile 即停。合并提交保留 git 默认信息。未点名不 push。不在这里切分支。
+没有 project.yaml 即停，不读 profile.yaml。合并提交保留 git 默认信息。未点名不 push。不在这里切分支。
 
 ### `f-boot-init`
 
@@ -227,7 +227,7 @@ IDE 只用于查看，不写回仓库。不在这里切分支。没有 profile �
 
 #### 核心能力
 
-克隆并改名后端与 Vue3 前端模板，完成身份迁移与构建，调用运行时脚本技能，先由 f-workspace-checkout 写出 AGENTS/OpenSpec 骨架，再按骨架节追加 boot 内容并写入 f-boot profile，在工作区根 .gitignore 忽略两个子仓，再做启停与接口界面验证。
+克隆并改名后端与 Vue3 前端模板，完成身份迁移与构建，调用运行时脚本技能，先由 f-workspace-git 写出 AGENTS/OpenSpec 骨架，再按骨架节追加 boot 内容并写入 f-boot project.yaml，在工作区根 .gitignore 忽略两个子仓，再做启停与接口界面验证。
 
 #### 适用场景
 
@@ -235,11 +235,11 @@ IDE 只用于查看，不写回仓库。不在这里切分支。没有 profile �
 
 #### 主要覆盖内容
 
-空目录确认、模板拉取与 origin 改名、工作区根 .gitignore 与四层忽略验证、Maven/包与库名迁移、后端 package 与前端 build:prod、运行时脚本、f-workspace-checkout 骨架与 boot 片段、f-boot profile、start-all 与三步接口及可选界面验证、十项完成报告。
+空目录确认、模板拉取与 origin 改名、工作区根 .gitignore 与四层忽略验证、Maven/包与库名迁移、后端 package 与前端 build:prod、运行时脚本、f-workspace-git 骨架与 boot 片段、f-boot project.yaml、start-all 与三步接口及可选界面验证、十项完成报告。
 
 #### 注意事项
 
-目标非空即停。阶段 2 全部改名完成后写根 .gitignore；符号链接、非普通文件、只读、硬链接数 > 1 停机。不改旧初始化技能，不调 create-agentsmd，不克隆 vben。未授权不建库、不推送。端口只写运行时 env；骨架目录改为 .fan-skills/f-boot。检出与分支口径以 f-workspace-checkout 为准；profile 的 merges 采用 feature/X 可回并 devLine、test 线不回 devLine。
+目标非空即停。阶段 2 全部改名完成后写根 .gitignore；符号链接、非普通文件、只读、硬链接数 > 1 停机。不改旧初始化技能，不调 create-agentsmd，不克隆 vben。未授权不建库、不推送。端口只写运行时 env；骨架目录改为 .fan-skills/f-boot。检出与分支口径以 f-workspace-git 为准；project.yaml 的 git.policy 采用 feature/X 可回并 development、测试线不回 development。不写 profile.yaml。
 
 ### `f-boot-java`
 
@@ -247,11 +247,11 @@ IDE 只用于查看，不写回仓库。不在这里切分支。没有 profile �
 
 #### 核心能力
 
-没有 profile 就停止。约束新模块只依赖 starter 与 common，出站 HTTP 使用 Spring HTTP Interface，有 tenant_id 的 DO 继承 TenantBaseDO，错误码第二段取 ServiceErrorCodeRange 的下一号。基础 CRUD 只走既有生成入口。
+没有 project.yaml 就停止，未解决问题读 known-issues.md。约束新模块只依赖 starter 与 common，出站 HTTP 使用 Spring HTTP Interface，有 tenant_id 的 DO 继承 TenantBaseDO，错误码第二段取 ServiceErrorCodeRange 的下一号。基础 CRUD 只走既有生成入口。
 
 #### 适用场景
 
-派生仓改 Java 模块、接口、表或错误码，且工作区已有 f-boot profile 时使用。
+派生仓改 Java 模块、接口、表或错误码，且工作区已有 project.yaml 时使用。
 
 #### 主要覆盖内容
 
@@ -279,7 +279,7 @@ IDE 只用于查看，不写回仓库。不在这里切分支。没有 profile �
 
 #### 注意事项
 
-本技能不写入 RED-CO-01 至 RED-CO-05。检出判断在 f-workspace-git。发布切换必须同时满足机器哈希、项目迁移和 shim 退役，不能只看阶段名称。
+本技能不写入 RED-CO-01 至 RED-CO-05。章节和红线指向 project.yaml 与 known-issues.md，不指向 profile.yaml 或 gaps.md。检出判断在 f-workspace-git。发布切换必须同时满足机器哈希、项目迁移和 shim 退役，不能只看阶段名称。
 
 ### `f-boot-spec`
 
@@ -311,15 +311,15 @@ IDE 只用于查看，不写回仓库。不在这里切分支。没有 profile �
 
 #### 适用场景
 
-派生仓前端页面或 API 开发，且工作区已有 f-boot profile 时使用。
+派生仓前端页面或 API 开发，且工作区已有 project.yaml 时使用。
 
 #### 主要覆盖内容
 
-profile 先决、RED-FE 与测试红线、STD-FE-09 租户正反例与检查条目、RED-TENANT-05/06/07 的前端口径、catalog 版本栈、src/api 与 axios 约定、pageNo/pageSize 分页、示例与检查条目。
+project.yaml 先决、RED-FE 与测试红线、STD-FE-09 租户正反例与检查条目、RED-TENANT-05/06/07 的前端口径、catalog 版本栈、src/api 与 axios 约定、pageNo/pageSize 分页、示例与检查条目。
 
 #### 注意事项
 
-无 profile 立即停止。VITE_APP_TENANT_ENABLE 控制登录页租户选择与顶栏切换，为假时不渲染入口；禁止直接读写 localStorage 的 tenantId。未点名不改 referenceRoot。版本号不写死在技能正文，一律读 catalog 文件。
+没有 project.yaml 立即停止，不读 profile.yaml。VITE_APP_TENANT_ENABLE 控制登录页租户选择与顶栏切换，为假时不渲染入口；禁止直接读写 localStorage 的 tenantId。未点名不改 reference 目录。版本号不写死在技能正文，一律读 catalog 文件。
 
 ### `f-boot-workflow`
 
@@ -539,7 +539,7 @@ init 完成后逐模块迁移页面/数据时使用。也可在用户明确点�
 
 #### 注意事项
 
-本入口不推导 Boot 分支，不写规则文件。未点名不 push。子仓要同时开发另一条分支时，只用该子仓根下的 .worktrees。
+不写规则文件。文档没写分支名时只读 project.yaml 的 development、feature、featureTest，不读 profile.yaml。未点名不 push。子仓要同时开发另一条分支时，只用该子仓根下的 .worktrees。
 
 ### `f-workspace-rules`
 

@@ -1,6 +1,6 @@
 ---
 name: f-boot-vue3
-description: fan-base 派生项目的 Vue3 前端细则。仅当工作区存在 `.fan-skills/f-boot/profile.yaml` 时使用；从 profile 取目录、catalog 与分支，不猜默认值。
+description: fan-base 派生项目的 Vue3 前端细则。仅当工作区存在 `.fan-skills/f-boot/project.yaml` 时使用；从 project.yaml 取目录、catalog 与分支，不猜默认值。
 requires:
   - f-boot-core
   - f-boot-git
@@ -10,7 +10,7 @@ requires:
 
 ## 先决条件
 
-没有 `.fan-skills/f-boot/profile.yaml` 就停止并说明本仓没有 fan-base profile。有 profile 时先读它；声明了 `localRules` 再读那个文件。缺键即停，说出键名。
+没有 `.fan-skills/f-boot/project.yaml` 就停止并说明本仓没有 v2 项目事实。先读它。不读 `profile.yaml`。缺键即停，说出键名。
 
 必填键见 `references/profile.md`，缺键即停。
 

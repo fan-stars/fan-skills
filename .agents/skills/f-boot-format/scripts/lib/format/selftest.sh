@@ -80,7 +80,7 @@ check_rc() { # desc expected actual [captured-output]
 new_ws() {
   local root="$work/$1"
   mkdir -p "$root/ws/.fan-skills/f-boot" "$root/ws/repo/src/fixture"
-  printf 'paths:\n  backendRoot: repo\n' > "$root/ws/.fan-skills/f-boot/profile.yaml"
+  printf 'schemaVersion: 2\nrepositories:\n  backend:\n    path: repo\n' > "$root/ws/.fan-skills/f-boot/project.yaml"
   git -C "$root/ws" init -q -b master
   git -C "$root/ws/repo" init -q -b master
   git -C "$root/ws" commit -q --allow-empty -m base
@@ -643,7 +643,7 @@ fi
 # case 21：从 ws 根跑且两边都无 yudao/master，绝不能退回祖先仓改工作区外文件。
 root=$work/case21
 mkdir -p "$root/ws/.fan-skills/f-boot" "$root/ws/repo/src/fixture" "$root/other"
-printf 'paths:\n  backendRoot: repo\n' >"$root/ws/.fan-skills/f-boot/profile.yaml"
+printf 'schemaVersion: 2\nrepositories:\n  backend:\n    path: repo\n' >"$root/ws/.fan-skills/f-boot/project.yaml"
 git -C "$root" init -q -b master
 git -C "$root/ws/repo" init -q -b master
 cat >"$root/ws/repo/src/fixture/Backend.java" <<'JAVA'
@@ -903,7 +903,7 @@ fi
 
 # case 31：workspace 不在 git 仓时明确 exit 2，不无声退出 1。
 mkdir -p "$work/case31/ws/.fan-skills/f-boot" "$work/case31/ws/repo"
-printf 'paths:\n  backendRoot: repo\n' >"$work/case31/ws/.fan-skills/f-boot/profile.yaml"
+printf 'schemaVersion: 2\nrepositories:\n  backend:\n    path: repo\n' >"$work/case31/ws/.fan-skills/f-boot/project.yaml"
 if out=$(cd "$work/case31/ws" && bash "$skill/scripts/check-changed.sh" 2>&1); then rc=0; else rc=$?; fi
 printf '%s\n' "$out" >"$work/case31.out"
 check_rc "case31 no git exit" 2 "$rc" "$work/case31.out"
@@ -938,7 +938,7 @@ same "case33 arrayinit golden" "$here/fixtures/golden/arrayinit.java" "$work/cas
 # case 34：子仓 .worktrees 检出内，从该检出根执行必须正确处理当前子仓。
 root=$work/case34
 mkdir -p "$root/ws/.fan-skills/f-boot" "$root/ws/repo/src/fixture"
-printf 'paths:\n  backendRoot: repo\n' >"$root/ws/.fan-skills/f-boot/profile.yaml"
+printf 'schemaVersion: 2\nrepositories:\n  backend:\n    path: repo\n' >"$root/ws/.fan-skills/f-boot/project.yaml"
 git -C "$root/ws" init -q -b master
 git -C "$root/ws/repo" init -q -b master
 git -C "$root/ws" commit -q --allow-empty -m base
@@ -979,7 +979,7 @@ for variant in nested symlink; do
     mkdir -p "$root/ws/.fan-skills/f-boot" "$root/ws/repos/backend"
     backend_rel=repos/backend
   fi
-  printf 'paths:\n  backendRoot: %s\n' "$backend_rel" >"$root/ws/.fan-skills/f-boot/profile.yaml"
+  printf 'schemaVersion: 2\nrepositories:\n  backend:\n    path: %s\n' "$backend_rel" >"$root/ws/.fan-skills/f-boot/project.yaml"
   git -C "$root/ws" init -q -b master
   git -C "$root/ws/$backend_rel" init -q -b master
   git -C "$root/ws" commit -q --allow-empty -m base
@@ -1007,7 +1007,7 @@ done
 # case 36：cwd 在 .worktrees 容器本身时不能退化成主检出。
 root=$work/case36
 mkdir -p "$root/ws/.fan-skills/f-boot" "$root/ws/repo/src/fixture"
-printf 'paths:\n  backendRoot: repo\n' >"$root/ws/.fan-skills/f-boot/profile.yaml"
+printf 'schemaVersion: 2\nrepositories:\n  backend:\n    path: repo\n' >"$root/ws/.fan-skills/f-boot/project.yaml"
 git -C "$root/ws" init -q -b master
 git -C "$root/ws/repo" init -q -b master
 git -C "$root/ws" commit -q --allow-empty -m base
@@ -1022,7 +1022,7 @@ done
 # case 37：cwd 在 .worktrees 中间层（本身不是 worktree）时退出 2，不回退主检出。
 root=$work/case37
 mkdir -p "$root/ws/.fan-skills/f-boot" "$root/ws/repo/src"
-printf 'paths:\n  backendRoot: repo\n' >"$root/ws/.fan-skills/f-boot/profile.yaml"
+printf 'schemaVersion: 2\nrepositories:\n  backend:\n    path: repo\n' >"$root/ws/.fan-skills/f-boot/project.yaml"
 git -C "$root/ws" init -q -b master
 git -C "$root/ws/repo" init -q -b master
 git -C "$root/ws" commit -q --allow-empty -m base

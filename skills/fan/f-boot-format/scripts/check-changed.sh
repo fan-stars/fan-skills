@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# 只读检查。祖先仓检查文档；Java 子仓存在时同时检查 paths.backendRoot。
+# 只读检查。祖先仓检查文档；Java 子仓存在时同时检查 repositories.backend.path。
 # Java 的 import 校验起一次 FormatDriver（JDT + impsort）；其余检查在 shell/Python 里做。
-# 工作区：resolve-workspace（D13）；backendRoot 来自 profile，禁止字面仓名 / script_dir/../..。
+# 工作区：resolve-workspace（D13）；backendRoot 来自 project.yaml，禁止字面仓名 / script_dir/../..。
 
 set -uo pipefail
 
@@ -9,7 +9,7 @@ script_dir=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 . "$script_dir/lib/task-worktree.sh"
 workspace=$("$script_dir/resolve-workspace.sh")
 
-profile="$workspace/.fan-skills/f-boot/profile.yaml"
+project="$workspace/.fan-skills/f-boot/project.yaml"
 backendRoot=$(python3 -c '
 import sys
 from pathlib import Path
@@ -18,22 +18,12 @@ text = path.read_text(encoding="utf-8")
 try:
     import yaml
     data = yaml.safe_load(text) or {}
-    print(((data.get("paths") or {}).get("backendRoot") or "").strip())
+    print((((data.get("repositories") or {}).get("backend") or {}).get("path") or "").strip())
 except Exception:
-    in_paths = False
-    for raw in text.splitlines():
-        line = raw.split("#", 1)[0].rstrip()
-        if line == "paths:":
-            in_paths = True
-            continue
-        if in_paths and line and not line.startswith((" ", "\t")):
-            break
-        if in_paths and "backendRoot:" in line:
-            print(line.split(":", 1)[1].strip().strip("\"'\''"))
-            break
-' "$profile")
+    print("")
+' "$project")
 if [[ -z "$backendRoot" ]]; then
-  echo "paths.backendRoot missing in profile" >&2
+  echo "repositories.backend.path missing in project.yaml" >&2
   exit 2
 fi
 

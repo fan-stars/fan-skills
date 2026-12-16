@@ -1,6 +1,6 @@
 # 正例与反例
 
-示例，以 profile 为准。本文的目录名、菜单路径都是示例，实际取值从 `.fan-skills/f-boot/profile.yaml` 读取。规则的强制句子在 `../SKILL.md`，本文只放正例、反例和检查方法。
+示例，以 `project.yaml` 为准。本文的目录名、菜单路径都是示例，实际取值从 `.fan-skills/f-boot/project.yaml` 读取。规则的强制句子在 `../SKILL.md`，本文只放正例、反例和检查方法。不读 `profile.yaml`。
 
 ## `STD-FE-01`
 
