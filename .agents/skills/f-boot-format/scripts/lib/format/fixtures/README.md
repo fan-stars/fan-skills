@@ -47,7 +47,7 @@
 ## 仓库选择 / 解析门 / 选项回归
 
 - 工作区根、祖先仓含其它项目、两边都无 `yudao/master`：`selftest.sh` 的 case21 断言只处理
-  `paths.backendRoot`，祖先仓里的 `other/Unrelated.java` 不被改动。
+  `repositories.backend.path`，祖先仓里的 `other/Unrelated.java` 不被改动。
 - `syntax-error.java`：`new` 档也必须先过 AST 解析门（case22）。
 - `--dry-run` / `--stdout`、`>4000` 字符区间、`import-duplicate`、A/B/C 通配 import
   由 case26–case29 内联构造。

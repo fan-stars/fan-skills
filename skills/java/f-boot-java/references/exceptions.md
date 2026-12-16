@@ -1,6 +1,6 @@
 # 存量例外
 
-示例，以 profile 为准。下表是当前存量，路径按本仓现状记录，不构成新代码的先例。表前缀 `<backendRoot>/`，包路径前缀以 profile 的 `java.basePackage` 为准。
+示例，以 `project.yaml` 为准。下表是当前存量，路径按本仓现状记录，不构成新代码的先例。表前缀 `<backendRoot>/`，包路径前缀以 `java.basePackage` 为准。不读 `profile.yaml`。
 
 下表原因都是「表有 tenant_id，类仍继承 BaseDO」，处置都是「不迁移」。
 

@@ -36,9 +36,9 @@
 - 值：口令、令牌、以 `/` 或 `~` 或盘符开头的路径、含 `..` 的路径
 - 任何错误码活号（所有者是 `ServiceErrorCodeRange`）
 
-## `local.md`
+## `constraints.md`
 
-同目录，可选。只放比 skill 更严的项目规则。加严写法：`加严：RED-XX`（XX 必须在本仓 `AGENTS.md` 已登记）。其余 `RED-` 编号、放松规则、复述红线正文一律判失败。
+同目录，可选。只放比 skill 更严的项目规则。加严写法：`加严：RED-XX`（XX 必须在本仓 `AGENTS.md` 已登记）。其余 `RED-` 编号、放松规则、复述红线正文一律判失败。不读 `local.md`。
 
 ## `_content_rel` 与哈希
 

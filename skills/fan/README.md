@@ -12,8 +12,6 @@ Fan 团队自行编写、非来自公开开源项目的 skills
 | `f-base-codegen-mcp` | `skills/fan/f-base-codegen-mcp/` | 远程 MCP 把库表生成 Fan boot/vue3 基础 CRUD，字典中文名必填，菜单与字典种子按 SQL 规范与号段落盘。 | 暂无 | [GitHub](https://github.com/fan-stars/fan-skills/blob/master/.agents/skills/f-base-codegen-mcp/SKILL.md) |
 | `f-base-project-initializer` | `skills/fan/f-base-project-initializer/` | 从固定 fan-base / fan-base-vben 模板克隆并重命名，生成可运行的 Fan 全栈新项目。 | 暂无 | [GitHub](https://github.com/fan-stars/fan-skills/blob/master/.agents/skills/f-base-project-initializer/SKILL.md) |
 | `f-base-project-initializer-cn` | `skills/fan/f-base-project-initializer-cn/` | 中文指引：从固定 fan-base / fan-base-vben 模板初始化并重命名 Fan 全栈项目。 | 暂无 | [GitHub](https://github.com/fan-stars/fan-skills/blob/master/.agents/skills/f-base-project-initializer-cn/SKILL.md) |
-| `f-boot-agents` | `skills/fan/f-boot-agents/` | 兼容 shim。规则组装已迁到 f-boot-rules，本入口只保留映射。 | 暂无 | [本仓库](../../.agents/skills/f-boot-agents/SKILL.md) |
-| `f-boot-backend` | `skills/fan/f-boot-backend/` | 兼容 shim。Java 后端规则已迁到 f-boot-java，本入口只保留映射。 | 暂无 | [本仓库](../../.agents/skills/f-boot-backend/SKILL.md) |
 | `f-boot-core` | `skills/fan/f-boot-core/` | 读取 Boot 项目事实的唯一入口。调用契约在本文件，字段契约在 references。 | 暂无 | [本仓库](../../.agents/skills/f-boot-core/SKILL.md) |
 | `f-boot-format` | `skills/fan/f-boot-format/` | 判断哪些文本能检查、怎样写回，只操作授权文件和本次改动区间。 | 暂无 | [本仓库](../../.agents/skills/f-boot-format/SKILL.md) |
 | `f-boot-git` | `skills/fan/f-boot-git/` | 判断本项目允许哪个分支做什么，解释角色、分支公式、测试线和合并政策。 | 暂无 | [本仓库](../../.agents/skills/f-boot-git/SKILL.md) |
@@ -22,7 +20,6 @@ Fan 团队自行编写、非来自公开开源项目的 skills
 | `f-boot-rules` | `skills/fan/f-boot-rules/` | 组装 Boot 项目需要哪些入口，编排路由、项目边界和 spec 提供的产物片段。 | 暂无 | [本仓库](../../.agents/skills/f-boot-rules/SKILL.md) |
 | `f-boot-spec` | `skills/fan/f-boot-spec/` | 把项目要求用于提案、设计和任务。中文是设计与计划正文的语言。 | 暂无 | [本仓库](../../.agents/skills/f-boot-spec/SKILL.md) |
 | `f-boot-vue3` | `skills/fan/f-boot-vue3/` | fan-base 派生项目的 Vue3 前端细则，含租户标识读写约定，目录与版本以 project.yaml 为准。 | 暂无 | [本仓库](../../.agents/skills/f-boot-vue3/SKILL.md) |
-| `f-boot-workflow` | `skills/fan/f-boot-workflow/` | 兼容 shim。分支、格式化和规格已迁到 f-boot-git、f-boot-format、f-boot-spec。 | 暂无 | [本仓库](../../.agents/skills/f-boot-workflow/SKILL.md) |
 | `f-enterprise-source-reverse-engineering` | `skills/fan/f-enterprise-source-reverse-engineering/` | 面向双 PHP 遗留系统的项目强隔离、增量证据索引、可恢复运行与失败关闭质量门禁技能。 | 暂无 | [GitHub](https://github.com/fan-stars/fan-skills/blob/master/.agents/skills/f-enterprise-source-reverse-engineering/SKILL.md) |
 | `f-git-origin-doc` | `skills/fan/f-git-origin-doc/` | 读旧机器块与本机盘点合并后覆盖写回工作区 .git-origin/README.md。 | 暂无 | [GitHub](https://github.com/fan-stars/fan-skills/blob/master/.agents/skills/f-git-origin-doc/SKILL.md) |
 | `f-git-origin-pull` | `skills/fan/f-git-origin-pull/` | 按 .git-origin 机器块 clone 或 fetch 独立仓，不合并不切换分支。 | 暂无 | [GitHub](https://github.com/fan-stars/fan-skills/blob/master/.agents/skills/f-git-origin-pull/SKILL.md) |
@@ -31,7 +28,6 @@ Fan 团队自行编写、非来自公开开源项目的 skills
 | `f-site-rewrite-implement` | `skills/fan/f-site-rewrite-implement/` | 按既有脚手架推进站点重写实现与对照。。用于目录浏览与选型。 | 暂无 | [GitHub](https://github.com/fan-stars/fan-skills/blob/master/.agents/skills/f-site-rewrite-implement/SKILL.md) |
 | `f-site-rewrite-init` | `skills/fan/f-site-rewrite-init/` | 站点重写项目的脚手架与索引初始化。。用于目录浏览与选型。 | 暂无 | [GitHub](https://github.com/fan-stars/fan-skills/blob/master/.agents/skills/f-site-rewrite-init/SKILL.md) |
 | `f-springboot-native` | `skills/fan/f-springboot-native/` | Spring Boot 应用 GraalVM Native Image 落地指南。 | 暂无 | [GitHub](https://github.com/fan-stars/fan-skills/blob/master/.agents/skills/f-springboot-native/SKILL.md) |
-| `f-workspace-checkout` | `skills/fan/f-workspace-checkout/` | 兼容 shim。检出规则已迁到 f-workspace-git，本入口只保留映射。 | 暂无 | [本仓库](../../.agents/skills/f-workspace-checkout/SKILL.md) |
 | `f-workspace-git` | `skills/fan/f-workspace-git/` | 判断操作落在哪个 Git 仓和检出，策略、授权与现场快照一致后才写。 | 暂无 | [本仓库](../../.agents/skills/f-workspace-git/SKILL.md) |
 | `f-workspace-rules` | `skills/fan/f-workspace-rules/` | 解析技能 requires 闭包，并说明工作区规范文件如何组合，不读 Boot 项目配置。 | 暂无 | [本仓库](../../.agents/skills/f-workspace-rules/SKILL.md) |
 | `f-yudao-boot-mini-graalvm` | `skills/fan/f-yudao-boot-mini-graalvm/` | 芋道 boot-mini 场景下的 GraalVM 原生构建经验。 | 暂无 | [GitHub](https://github.com/fan-stars/fan-skills/blob/master/.agents/skills/f-yudao-boot-mini-graalvm/SKILL.md) |
@@ -120,46 +116,6 @@ Ant Design 6 项目出现间距混乱、迁移或 PR 审计时使用。也可在
 #### 注意事项
 
 与英文版 `f-base-project-initializer` 同源，按用户语言二选一，勿同时执行。非空目标目录不得覆盖；无用户远程时不推送。运行参数只写 `scripts/runtime/<os>/config/`。
-
-### `f-boot-agents`
-
-**路径**：`skills/fan/f-boot-agents/`
-
-#### 核心能力
-
-调用时只解析 canonical f-boot-rules 及其 requires 闭包，不加载 Java、Vue 或格式化引擎。文件只包含目标入口、迁移提示和登记元数据。
-
-#### 适用场景
-
-旧指令仍点名 f-boot-agents，且活动调用或机器证明尚未完成时继续转发到 f-boot-rules。
-
-#### 主要覆盖内容
-
-覆盖到 f-boot-rules 的映射。不复制红线正文或 OpenSpec 片段算法。
-
-#### 注意事项
-
-任一机器未 verified 时保留本 shim。历史归档里的旧名称不计入活动调用方。
-
-### `f-boot-backend`
-
-**路径**：`skills/fan/f-boot-backend/`
-
-#### 核心能力
-
-调用时只解析 canonical f-boot-java 及其 requires 闭包，不加载 Vue、初始化或格式化引擎。文件只包含目标入口、迁移提示和登记元数据。
-
-#### 适用场景
-
-旧指令仍点名 f-boot-backend，且机器证明或项目迁移尚未完成时继续转发到 f-boot-java。
-
-#### 主要覆盖内容
-
-覆盖到 f-boot-java 的映射。不复制模块、租户、REST 或错误码正文。
-
-#### 注意事项
-
-证据缺失或机器离线时保留本 shim 和 catalog 项。不把未验证记成完成，也不删除文件。
 
 ### `f-boot-core`
 
@@ -321,26 +277,6 @@ project.yaml 先决、RED-FE 与测试红线、STD-FE-09 租户正反例与检�
 
 没有 project.yaml 立即停止，不读 profile.yaml。VITE_APP_TENANT_ENABLE 控制登录页租户选择与顶栏切换，为假时不渲染入口；禁止直接读写 localStorage 的 tenantId。未点名不改 reference 目录。版本号不写死在技能正文，一律读 catalog 文件。
 
-### `f-boot-workflow`
-
-**路径**：`skills/fan/f-boot-workflow/`
-
-#### 核心能力
-
-调用时只解析这三个 canonical 入口及其 requires 闭包，不加载 Java 或 Vue 规则，也不携带格式化引擎。文件只包含目标入口、迁移提示和登记元数据。
-
-#### 适用场景
-
-旧指令仍点名 f-boot-workflow，且双机尚未 verified 时继续转发，不切换共享项目路由。
-
-#### 主要覆盖内容
-
-覆盖 f-boot-git、f-boot-format、f-boot-spec 三个目标。格式化引擎留在 f-boot-format，不在本目录。
-
-#### 注意事项
-
-证据不齐时保留本 shim 和 catalog 项。不在本文件执行格式化或提交。任一步失败即停止后续退役。
-
 ### `f-enterprise-source-reverse-engineering`
 
 **路径**：`skills/fan/f-enterprise-source-reverse-engineering/`
@@ -500,26 +436,6 @@ init 完成后逐模块迁移页面/数据时使用。也可在用户明确点�
 #### 注意事项
 
 先保证 JVM 模式测试通过，再迭代原生可达性元数据。与用户显式指令冲突时以用户指令为准。
-
-### `f-workspace-checkout`
-
-**路径**：`skills/fan/f-workspace-checkout/`
-
-#### 核心能力
-
-调用时只解析 canonical f-workspace-git 及其 requires 闭包，不加载 Java、Vue 或初始化规则。文件只包含目标入口、迁移提示和登记元数据。
-
-#### 适用场景
-
-旧指令仍点名 f-workspace-checkout，且登记机器尚未全部 verified 时继续转发，不切换共享项目路由。
-
-#### 主要覆盖内容
-
-覆盖 legacyEntry、canonicalEntry、owner 与 cataloged=false。不复制检出算法，也不把历史归档引用当成活动调用方。
-
-#### 注意事项
-
-任一登记机器不是 verified 时保留本 shim。退役顺序是 roster 状态、catalog 项、shim 文件、旧指纹；证据缺失则停止并保留旧入口。
 
 ### `f-workspace-git`
 

@@ -12,13 +12,11 @@
 | `domain-modeling` | `skills/workflow/domain-modeling/` | 主动打磨项目领域模型：统一语言、边界场景与架构决策落盘。 | [skills.sh](https://skills.sh/mattpocock/skills/domain-modeling) | [GitHub](https://github.com/mattpocock/skills/blob/main/skills/engineering/domain-modeling/SKILL.md) |
 | `f-base-project-initializer` | `skills/workflow/f-base-project-initializer/` | 从固定 fan-base / fan-base-vben 模板克隆并重命名，生成可运行的 Fan 全栈新项目。 | 暂无 | [GitHub](https://github.com/fan-stars/fan-skills/blob/master/.agents/skills/f-base-project-initializer/SKILL.md) |
 | `f-base-project-initializer-cn` | `skills/workflow/f-base-project-initializer-cn/` | 中文指引：从固定 fan-base / fan-base-vben 模板初始化并重命名 Fan 全栈项目。 | 暂无 | [GitHub](https://github.com/fan-stars/fan-skills/blob/master/.agents/skills/f-base-project-initializer-cn/SKILL.md) |
-| `f-boot-agents` | `skills/workflow/f-boot-agents/` | 兼容 shim。规则组装已迁到 f-boot-rules，本入口只保留映射。 | 暂无 | [本仓库](../../.agents/skills/f-boot-agents/SKILL.md) |
 | `f-boot-git` | `skills/workflow/f-boot-git/` | 判断本项目允许哪个分支做什么，解释角色、分支公式、测试线和合并政策。 | 暂无 | [本仓库](../../.agents/skills/f-boot-git/SKILL.md) |
 | `f-boot-init` | `skills/workflow/f-boot-init/` | 从 fan-base 与 fan-base-vue3 固定模板，在空工作区初始化可验证的 Fan 新项目。 | 暂无 | [本仓库](../../.agents/skills/f-boot-init/SKILL.md) |
 | `f-boot-rules` | `skills/workflow/f-boot-rules/` | 组装 Boot 项目需要哪些入口，编排路由、项目边界和 spec 提供的产物片段。 | 暂无 | [本仓库](../../.agents/skills/f-boot-rules/SKILL.md) |
 | `f-enterprise-source-reverse-engineering` | `skills/workflow/f-enterprise-source-reverse-engineering/` | 面向双 PHP 遗留系统的项目强隔离、增量证据索引、可恢复运行与失败关闭质量门禁技能。 | 暂无 | [GitHub](https://github.com/fan-stars/fan-skills/blob/master/.agents/skills/f-enterprise-source-reverse-engineering/SKILL.md) |
 | `f-project-runtime-manager` | `skills/workflow/f-project-runtime-manager/` | 按探测结果为 Java/Spring Boot 与 React/Next/Vue/Nuxt 等 Node 应用生成可移植启停脚本。 | 暂无 | [GitHub](https://github.com/fan-stars/fan-skills/blob/master/.agents/skills/f-project-runtime-manager/SKILL.md) |
-| `f-workspace-checkout` | `skills/workflow/f-workspace-checkout/` | 兼容 shim。检出规则已迁到 f-workspace-git，本入口只保留映射。 | 暂无 | [本仓库](../../.agents/skills/f-workspace-checkout/SKILL.md) |
 | `f-workspace-git` | `skills/workflow/f-workspace-git/` | 判断操作落在哪个 Git 仓和检出，策略、授权与现场快照一致后才写。 | 暂无 | [本仓库](../../.agents/skills/f-workspace-git/SKILL.md) |
 | `f-workspace-rules` | `skills/workflow/f-workspace-rules/` | 解析技能 requires 闭包，并说明工作区规范文件如何组合，不读 Boot 项目配置。 | 暂无 | [本仓库](../../.agents/skills/f-workspace-rules/SKILL.md) |
 | `find-skills` | `skills/workflow/find-skills/` | 从开放 skills 生态检索并安装可扩展 Agent 能力的技能包。 | [skills.sh](https://skills.sh/vercel-labs/skills/find-skills) | [GitHub](https://github.com/vercel-labs/skills/blob/main/skills/find-skills/SKILL.md) |
@@ -112,26 +110,6 @@
 #### 注意事项
 
 与英文版 `f-base-project-initializer` 同源，按用户语言二选一，勿同时执行。非空目标目录不得覆盖；无用户远程时不推送。运行参数只写 `scripts/runtime/<os>/config/`。
-
-### `f-boot-agents`
-
-**路径**：`skills/workflow/f-boot-agents/`
-
-#### 核心能力
-
-调用时只解析 canonical f-boot-rules 及其 requires 闭包，不加载 Java、Vue 或格式化引擎。文件只包含目标入口、迁移提示和登记元数据。
-
-#### 适用场景
-
-旧指令仍点名 f-boot-agents，且活动调用或机器证明尚未完成时继续转发到 f-boot-rules。
-
-#### 主要覆盖内容
-
-覆盖到 f-boot-rules 的映射。不复制红线正文或 OpenSpec 片段算法。
-
-#### 注意事项
-
-任一机器未 verified 时保留本 shim。历史归档里的旧名称不计入活动调用方。
 
 ### `f-boot-git`
 
@@ -232,26 +210,6 @@
 #### 注意事项
 
 不改项目既有配置与源文件；主入口不明确时只列候选并等待。禁止 killall、pkill、taskkill /IM java 和按进程名模糊匹配。已有脚本不一致时先展示 diff，真实 .env 永不覆盖。三份进程库必须原样复制。Fan 本地自建 skill。
-
-### `f-workspace-checkout`
-
-**路径**：`skills/workflow/f-workspace-checkout/`
-
-#### 核心能力
-
-调用时只解析 canonical f-workspace-git 及其 requires 闭包，不加载 Java、Vue 或初始化规则。文件只包含目标入口、迁移提示和登记元数据。
-
-#### 适用场景
-
-旧指令仍点名 f-workspace-checkout，且登记机器尚未全部 verified 时继续转发，不切换共享项目路由。
-
-#### 主要覆盖内容
-
-覆盖 legacyEntry、canonicalEntry、owner 与 cataloged=false。不复制检出算法，也不把历史归档引用当成活动调用方。
-
-#### 注意事项
-
-任一登记机器不是 verified 时保留本 shim。退役顺序是 roster 状态、catalog 项、shim 文件、旧指纹；证据缺失则停止并保留旧入口。
 
 ### `f-workspace-git`
 

@@ -25,7 +25,7 @@
 | 检出和祖仓提交 | `f-workspace-git` |
 | 分支、提交、格式化、codegen 核对、OpenSpec 与 superpowers 的 fan-base 约束 | `f-boot-git`、`f-boot-format`、`f-boot-java`、`f-boot-spec`，然后同一 `project.yaml` |
 | DDL、号段、自增 | `project.yaml` 的 `database.sqlReadme` |
-| 项目比 skill 更严的规则 | 同目录的 `local.md`（存在才读） |
+| 项目比 skill 更严的规则 | 同目录的 `constraints.md`（存在才读） |
 | 当前未解决问题 | 同目录的 `known-issues.md`（存在才读） |
 
 ## 协作关系

@@ -9,7 +9,6 @@ Spring Boot、Fan 后端与 Java 重构
 | Skill 名称 | 路径 | 简介 | skills.sh | GitHub |
 | --- | --- | --- | --- | --- |
 | `f-base-codegen-mcp` | `skills/java/f-base-codegen-mcp/` | 远程 MCP 把库表生成 Fan boot/vue3 基础 CRUD，字典中文名必填，菜单与字典种子按 SQL 规范与号段落盘。 | 暂无 | [GitHub](https://github.com/fan-stars/fan-skills/blob/master/.agents/skills/f-base-codegen-mcp/SKILL.md) |
-| `f-boot-backend` | `skills/java/f-boot-backend/` | 兼容 shim。Java 后端规则已迁到 f-boot-java，本入口只保留映射。 | 暂无 | [本仓库](../../.agents/skills/f-boot-backend/SKILL.md) |
 | `f-boot-java` | `skills/java/f-boot-java/` | Java 后端怎么改。持有模块、Web、数据、租户、错误码、安全规则和 Boot CRUD 入口。 | 暂无 | [本仓库](../../.agents/skills/f-boot-java/SKILL.md) |
 | `f-java-springboot` | `skills/java/f-java-springboot/` | Fan 后端 Spring Boot 硬性约定：MyBatis-Plus、Lombok 日志与仓库外本地配置。 | 暂无 | [GitHub](https://github.com/fan-stars/fan-skills/blob/master/.agents/skills/f-java-springboot/SKILL.md) |
 | `f-springboot-native` | `skills/java/f-springboot-native/` | Spring Boot 应用 GraalVM Native Image 落地指南。 | 暂无 | [GitHub](https://github.com/fan-stars/fan-skills/blob/master/.agents/skills/f-springboot-native/SKILL.md) |
@@ -40,26 +39,6 @@ Spring Boot、Fan 后端与 Java 重构
 #### 注意事项
 
 每列都要给出字典结论：绑定、新建或不绑，不按列名猜。仅用 Streamable HTTP /mcp。未登记的模块先跑 register_module。用户没点名时三字段不偏离 SQL README 切段；不说树表或主子表就用 templateType=1。缺一份结论、漏列或出现「其余不要」立即停止。不展示的列 colWidth 传 null。.tmp 结论与基线不提交；不删表、不写密钥。frontendDictFlavor 必填 vue3；vbenRoot 仍是 vue3 工程根的字段名；vben 模板保留但不维护。codegen/sql/sql.vm 的参考 SQL 本页菜单仍拼「管理」（5 处），技能只读 menu.plan.json，以菜单计划为准；该缺口已记入 GAPS，本轮不改模板。CLI 必须配置 sqlRulesPath，未配置时拒绝落盘；函数级 sort=10 与全局最大编号回退只用于直接调用与单测。
-
-### `f-boot-backend`
-
-**路径**：`skills/java/f-boot-backend/`
-
-#### 核心能力
-
-调用时只解析 canonical f-boot-java 及其 requires 闭包，不加载 Vue、初始化或格式化引擎。文件只包含目标入口、迁移提示和登记元数据。
-
-#### 适用场景
-
-旧指令仍点名 f-boot-backend，且机器证明或项目迁移尚未完成时继续转发到 f-boot-java。
-
-#### 主要覆盖内容
-
-覆盖到 f-boot-java 的映射。不复制模块、租户、REST 或错误码正文。
-
-#### 注意事项
-
-证据缺失或机器离线时保留本 shim 和 catalog 项。不把未验证记成完成，也不删除文件。
 
 ### `f-boot-java`
 

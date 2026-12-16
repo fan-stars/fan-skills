@@ -57,7 +57,7 @@ bash ~/.agents/skills/f-boot-format/scripts/check-changed.sh
 | C 上游 | 已跟踪，且 `yudao/master` 有同路径**或该 ref 缺失** | JDT 区间；import 保持原序 | `upstream` |
 
 - `yudao/master` 缺失时没有 B 档：已跟踪文件按 C，未跟踪文件按 A。rename 用旧路径判档与取 `HEAD` 版本。
-- 仓库选择是两级的：当前仓有 `yudao/master` 用当前仓，否则用 `paths.backendRoot`；两边都没有 ref 时也**不退回祖先仓**，避免误格式化工作区外的项目。
+- 仓库选择是两级的：当前仓有 `yudao/master` 用当前仓，否则用 `project.yaml` 的 `repositories.backend.path`；两边都没有 ref 时也不退回祖先仓，避免误格式化工作区外的项目。
 - 区间由 `git -c core.quotePath=false diff HEAD -M -U0 --no-color` 得到，`scripts/lib/hunks.py` 输出 `a:b,c:d`；驱动参数 `--ranges a:b,c:d` 是**新文件行号、1-based、闭区间**。JDT AST 把区间扩到改动行所在的**语句**（`AstRanges`，排除 `Block`、方法、初始化块），合并后单段超过 4000 字符的整段跳过。`core.quotePath=false` 保证非 ASCII/空格路径不被转义，`--no-color` 保证 `color.diff=always` 下仍能解析 hunk。
 - 格式化后只保留完全落在区间内的子编辑（`EditFilter`），区间外的文本不动。
 - 写回成功输出 `<文件>\t<mode>\tchanged`；格式化后没有改动输出 `<文件>\t<mode>\tno-change`；C 档没有改动行输出 `skip: no changed lines <文件>`，改动行不在语句内（字段、注解、`package`/`import` 等）输出 `skip: not a statement <文件>`；符号链接输出 `skip: symlink <文件>`；超过 4000 字符的区间输出 `skip: range too large <文件>`。`--dry-run` 只报 `changed`、`--stdout` 打印结果，两者都不写回。成功收尾打印 `format-ok`。
@@ -72,8 +72,8 @@ bash ~/.agents/skills/f-boot-format/scripts/check-changed.sh
 
 | 脚本 | 退出码 |
 |---|---|
-| `scripts/format-changed.sh` | 0 完成（含 `no-change`、没有待处理文件）；2 格式化失败（解析、写回）或环境失败（`paths.backendRoot` 缺失、无 git 仓、profile 缺失、jar 缺失且禁网、驱动编译失败） |
-| `scripts/check-changed.sh` | 0 通过；1 有违规；2 环境错误（`paths.backendRoot` 缺失、驱动编译失败） |
+| `scripts/format-changed.sh` | 0 完成（含 `no-change`、没有待处理文件）；2 格式化失败（解析、写回）或环境失败（`repositories.backend.path` 缺失、无 git 仓、`project.yaml` 缺失、jar 缺失且禁网、驱动编译失败） |
+| `scripts/check-changed.sh` | 0 通过；1 有违规；2 环境错误（`repositories.backend.path` 缺失、驱动编译失败） |
 
 失败输出统一为 `<文件>\treason=parse|write\t<detail>`：`parse` 表示读取/解析/格式化失败，`write` 表示写回失败（detail 为异常类名+消息，不拿临时文件名充当 detail），两者都退出 2。
 

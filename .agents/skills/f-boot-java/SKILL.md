@@ -46,19 +46,19 @@ requires:
 
 ## 占位符
 
-以下占位符一律从 profile 取值，本文不写死。
+以下占位符一律从 `project.yaml` 取值，本文不写死。
 
 | 占位符 | 来源 |
 |---|---|
-| `<backendRoot>` | `paths.backendRoot` |
+| `<backendRoot>` | `repositories.backend.path` |
 | `<basePackage>` | `java.basePackage` |
 | `<groupId>` | `java.groupId` |
-| `<sqlReadme>` | `paths.sqlReadme` |
+| `<sqlReadme>` | `database.sqlReadme` |
 | `<frameworkRoot>` | `<backendRoot>` 内的 `*-framework` 聚合目录 |
 | `<bomPom>` | 版本管理 pom，`dependencyManagement` 的宿主 |
 | `<serverModule>` | 依赖各业务模块的服务聚合模块 |
 
-基础包取自 `<basePackage>`。正例见 `references/examples.md`，都以 profile 为准。
+基础包取自 `<basePackage>`。正例见 `references/examples.md`，都以 `project.yaml` 为准。
 
 ## Java
 
@@ -120,7 +120,7 @@ requires:
 
 正例、反例、检查见 `references/examples.md` 的 `STD-TENANT-01`。历史例外见 `references/exceptions.md`，不作为新代码的理由。
 
-`STD-TENANT-02` 必须。`TenantContextHolder.getTenantId()` 可空，请求线程之外通常为空；需要非空时用 `getRequiredTenantId()`，缺失即失败，不补默认值。切换租户只用 `TenantUtils.execute`，读跨租户数据用 `executeIgnore`，两者都要在方法注释写明原因。租户列的默认值以 `paths.sqlReadme` 为准，`TenantUtils.GLOBAL_TENANT_ID`（`0`）只用于平台共享行，不得当作「未设置」的缺省归属。新增事件、消息、MQ 体的字段里带 `tenantId`，消费端在 `TenantUtils.execute` 内执行；`@TenantJob` 的方法不读请求上下文。存量 Spring `@Async` 且线程池已由 `TtlRunnable` 装饰的，可继续依赖 TTL；未装饰的线程池、裸线程与第三方回调线程一律显式传租户。Spring Cache 的 key 会自动加租户前缀，`StringRedisTemplate` 的 key 要自己拼。平台域硬校验不写在业务方法里。
+`STD-TENANT-02` 必须。`TenantContextHolder.getTenantId()` 可空，请求线程之外通常为空；需要非空时用 `getRequiredTenantId()`，缺失即失败，不补默认值。切换租户只用 `TenantUtils.execute`，读跨租户数据用 `executeIgnore`，两者都要在方法注释写明原因。租户列的默认值以 `database.sqlReadme` 为准，`TenantUtils.GLOBAL_TENANT_ID`（`0`）只用于平台共享行，不得当作「未设置」的缺省归属。新增事件、消息、MQ 体的字段里带 `tenantId`，消费端在 `TenantUtils.execute` 内执行；`@TenantJob` 的方法不读请求上下文。存量 Spring `@Async` 且线程池已由 `TtlRunnable` 装饰的，可继续依赖 TTL；未装饰的线程池、裸线程与第三方回调线程一律显式传租户。Spring Cache 的 key 会自动加租户前缀，`StringRedisTemplate` 的 key 要自己拼。平台域硬校验不写在业务方法里。
 
 正例、反例、检查见 `references/examples.md` 的 `STD-TENANT-02`。
 
@@ -180,7 +180,7 @@ requires:
 
 ## 测试
 
-`STD-TEST-01` 必须。开发分支和开发主线（`git.branches.devLine`）不新增测试源码。测试只写在 `git.branches.testBranchPattern` 匹配的分支。开发分支用编译和检索验收。生成器工具（`*Reactor`、`*ReactorMain`）不是测试用例，可在开发分支修改，但不得新增 `*Test.java`。
+`STD-TEST-01` 必须。开发分支和开发主线（`git.branches.development`）不新增测试源码。测试只写在匹配 `git.branches.featureTest` 的分支。开发分支用编译和检索验收。生成器工具（`*Reactor`、`*ReactorMain`）不是测试用例，可在开发分支修改，但不得新增 `*Test.java`。
 
 正例、反例、检查见 `references/examples.md` 的 `STD-TEST-01`。
 

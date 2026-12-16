@@ -16,20 +16,20 @@ requires:
 
 ## 必须
 
-- `RED-FE-01` 前端只改 `paths.frontendRoot`，未点名不改 `paths.referenceRoot`。
+- `RED-FE-01` 前端只改 `repositories.frontend.path`，未点名不改 `repositories.reference.path`。
 - `RED-FE-02` 页面使用 vue3 现有 Element Plus 与仓内自定义组件；业务页由菜单 `component` 挂载；列表页查询区用 `SearchForm`，页面级操作放表格上方靠右。
-- `RED-TEST-01` 开发分支与开发主线不写测试，测试只写 `git.branches.testBranchPattern` 匹配的分支。
+- `RED-TEST-01` 开发分支与 `git.branches.development` 不写测试，测试只写匹配 `git.branches.featureTest` 的分支。
 - `RED-READ-01` 写 Spec、计划或改代码前先读红线与对应细则。
 
 ## 占位符
 
 | 占位符 | 来源 |
 |---|---|
-| `<frontendRoot>` | `paths.frontendRoot` |
-| `<referenceRoot>` | `paths.referenceRoot`，只读 |
-| `<catalogFile>` | `vue3.catalogFile` |
+| `<frontendRoot>` | `repositories.frontend.path` |
+| `<referenceRoot>` | `repositories.reference.path`，只读 |
+| `<catalogFile>` | `frontend.catalogFile` |
 
-默认应用是 `<frontendRoot>`（单应用，源码在 `src/`）。示例见 `references/examples.md`，都以 profile 为准。
+默认应用是 `<frontendRoot>`（单应用，源码在 `src/`）。示例见 `references/examples.md`，都以 `project.yaml` 为准。
 
 ## 栈
 
@@ -77,7 +77,7 @@ requires:
 
 ## 测试与完成
 
-`STD-FE-07` 必须。开发分支不新增前端测试源码。开发分支的验收是 `pnpm ts:check` 与生产构建。测试只写在 `git.branches.testBranchPattern` 匹配的分支。
+`STD-FE-07` 必须。开发分支不新增前端测试源码。开发分支的验收是 `pnpm ts:check` 与生产构建。测试只写在匹配 `git.branches.featureTest` 的分支。
 
 正例、反例、检查见 `references/examples.md` 的 `STD-FE-07`。
 

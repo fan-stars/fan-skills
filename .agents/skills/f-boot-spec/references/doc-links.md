@@ -26,12 +26,12 @@ OpenSpec / superpowers 产物的「读过的文件」与仓内文档链接遵守
 
 ## 全局 skill / 工作区外
 
-默认：全局 skill **只写名称**（如 `f-boot-workflow`），一般不引入工作区外文件链接。
+默认：全局 skill **只写名称**（如 `f-boot-java`），一般不引入工作区外文件链接。
 
 若必须链到已安装副本，只用 `~/` 家目录形式：
 
 ```markdown
-- `~/.cursor/skills/f-boot-workflow/SKILL.md`
+- `~/.cursor/skills/f-boot-java/SKILL.md`
 ```
 
 **反例：** 把无关仓外文件链进声明句；任何 `/` 开头绝对路径。

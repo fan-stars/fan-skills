@@ -94,7 +94,7 @@ this.api = httpServiceFactory.createHttpService(SubmailSmsApi.class, BASE_URL,
 识别分两档，两个条件都满足才算新版：
 
 ```bash
-BASE=<paths.backendRoot>
+BASE=<repositories.backend.path>
 rg -n 'prefix = "yudao.rest"' "$BASE/yudao-framework"
 rg -n 'RestLogMaskSpec' "$BASE/yudao-framework/yudao-spring-boot-starter-web-rest/src/main/java/cn/iocoder/yudao/framework/rest/core/impl/HttpServiceFactoryImpl.java"
 ```

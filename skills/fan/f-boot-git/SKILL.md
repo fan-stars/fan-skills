@@ -14,8 +14,8 @@ requires:
 
 ## 必须
 
-- `RED-GIT-02` 祖先仓非合并提交用 `git.commit.ancestor` 模板；合并提交保留 git 默认信息；未点名不 push。
-- `RED-TEST-01` 开发分支与 `git.branches.devLine` 不写测试，测试只写 `git.branches.testBranchPattern` 匹配的分支。
+- `RED-GIT-02` 祖先仓非合并提交用 `git.commit.ancestorScope` 作为 scope，形式为 `type(scope): 中文摘要`；合并提交保留 git 默认信息；未点名不 push。
+- `RED-TEST-01` 开发分支与 `git.branches.development` 不写测试，测试只写匹配 `git.branches.featureTest` 的分支。
 
 ## 占位符
 

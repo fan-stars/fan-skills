@@ -1,7 +1,7 @@
 # AGENTS.md
 
 - 规范版本：v1.0.0
-- 优先级：本文件的红线高于各技能、profile、`local.md`、`openspec/config.yaml` 和对话里的临时约定。profile 只能填值，`local.md` 只能加严。
+- 优先级：本文件的红线高于各技能、`project.yaml`、`constraints.md`、`openspec/config.yaml` 和对话里的临时约定。`project.yaml` 只能填值，`constraints.md` 只能加严。
 
 ## 工作区与仓库边界
 

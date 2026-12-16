@@ -28,7 +28,7 @@ requires:
 
 只读检查用 `scripts/check-changed.sh`：只检查改动范围里的换行、UTF-8、tab、行尾空格和连续空行；新开发的 Java 检查 import 分组和排序；上游文件只报告新增的通配 import，以及删除或重排了原有 import。`check-changed.sh` 会启动 Java 驱动（JDT + impsort）做 import 校验；只读，不改仓库。
 
-**禁止**把仓内 `scripts/fmt/**` 或 `docs/standards/eclipse-formatter-profile.xml` 当权威——即使目录仍在、用户催着 format，也只调本入口的 `scripts/` 与 `references/eclipse-formatter-profile.xml`（路径形状见 `references/fmt.md` 的 `~/…/f-boot-format/references/`）。`paths.fmtDir` 是退役键，残留则 `f-boot-rules/scripts/check-profile.py` 失败。
+**禁止**把仓内 `scripts/fmt/**` 或 `docs/standards/eclipse-formatter-profile.xml` 当权威——即使目录仍在、用户催着 format，也只调本入口的 `scripts/` 与 `references/eclipse-formatter-profile.xml`（路径形状见 `references/fmt.md` 的 `~/…/f-boot-format/references/`）。`paths.fmtDir` 是退役键。`project.yaml` 不得出现该键，`f-boot-core` 的 `check-project.py` 会拒绝未知字段。
 
 空行在改动文本内最多连续一行。样式与差异细节见 `references/fmt.md`、`f-boot-git/references/workflow-details.md`。
 

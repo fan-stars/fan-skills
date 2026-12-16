@@ -24,13 +24,13 @@
 | `web/react` | Web / React — React、Next.js 与 Ant Design 相关 skills | 9 | [README](web/react/README.md) |
 | `web/vue` | Web / Vue — Vue、Nuxt 与 Vben Admin 相关 skills | 3 | [README](web/vue/README.md) |
 | `web/design` | Web / 设计 — 前端视觉设计与 Web 界面规范审查 | 8 | [README](web/design/README.md) |
-| `java` | Java — Spring Boot、Fan 后端与 Java 重构 | 10 | [README](java/README.md) |
+| `java` | Java — Spring Boot、Fan 后端与 Java 重构 | 9 | [README](java/README.md) |
 | `spec` | 规范 / Spec — 通用规格文档技能（非 OpenSpec 套件） | 3 | [README](spec/README.md) |
 | `docs` | 文档与办公 — Word、PDF、PPT、表格处理 | 4 | [README](docs/README.md) |
-| `workflow` | 工作流 — 规划质询、领域建模、架构词汇与技能发现 | 22 | [README](workflow/README.md) |
+| `workflow` | 工作流 — 规划质询、领域建模、架构词汇与技能发现 | 20 | [README](workflow/README.md) |
 | `mcp` | MCP — MCP Server 构建与评估 | 2 | [README](mcp/README.md) |
 | `testing` | 测试 — Web 应用自动化测试 | 3 | [README](testing/README.md) |
-| `fan` | Fan 自研 — Fan 团队自行编写、非来自公开开源项目的 skills | 30 | [README](fan/README.md) |
+| `fan` | Fan 自研 — Fan 团队自行编写、非来自公开开源项目的 skills | 26 | [README](fan/README.md) |
 | `opsx/openspec` | Opsx / OpenSpec — OpenSpec 2.4.0 技能套件（项目内 skills，无 slash 命令） | 13 | [README](opsx/openspec/README.md) |
 | `opsx/superpowers` | Opsx / Superpowers — Superpowers 7.1.0 工作流技能（无 slash 命令） | 15 | [README](opsx/superpowers/README.md) |
 
