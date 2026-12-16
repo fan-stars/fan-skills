@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""只读检查十个组合入口、旧入口退役状态和 fan127 本机发布证据。"""
+"""只读检查十个现行入口、退役记录的残留目录和 fan127 本机发布证据。"""
 
 from __future__ import annotations
 
@@ -24,7 +24,6 @@ CANONICAL = {
     "f-boot-rules": {"categories": ("fan", "workflow"), "requires": ("f-boot-core", "f-boot-spec", "f-workspace-rules")},
     "f-boot-init": {"categories": ("fan", "workflow"), "requires": ("f-boot-core", "f-boot-rules")},
 }
-RETIRED = ("f-workspace-checkout", "f-boot-backend", "f-boot-agents", "f-boot-workflow")
 BLOCKING = {"offline", "blocked", "failed", "rollback_failed"}
 TRANSIENT_DIRS = {"__pycache__", ".pytest_cache", ".mypy_cache", ".ruff_cache", ".venv"}
 TRANSIENT_FILES = {".DS_Store"}
@@ -122,26 +121,15 @@ def _check_names(library: Path, catalog: dict, problems: list, hashes: dict) -> 
                 _problem(problems, "derived-mismatch", name)
 
 
-def _retired_state(library: Path, catalog: dict, roster: dict, problems: list) -> list:
+def _retained_retirements(library: Path, roster: dict, problems: list) -> list:
     retained = []
-    for name in RETIRED:
+    for name, entry in (roster.get("skills") or {}).items():
+        if not isinstance(entry, dict) or entry.get("status") != "delete":
+            continue
         source = library / ".agents/skills" / name
-        present = False
-        if source.exists() or source.is_symlink():
+        derived = (library / "skills").rglob(name)
+        if source.exists() or source.is_symlink() or any(path.exists() or path.is_symlink() for path in derived):
             _problem(problems, "retired-source-present", name)
-            present = True
-        if name in (catalog.get("skills") or {}):
-            _problem(problems, "retired-catalog-present", name)
-            present = True
-        if any(path.exists() or path.is_symlink() for path in (library / "skills").rglob(name)):
-            _problem(problems, "retired-derived-present", name)
-            present = True
-        if present:
-            retained.append(name)
-        entry = (roster.get("skills") or {}).get(name)
-        aliases = list(entry.get("aliases") or []) if isinstance(entry, dict) else []
-        if not isinstance(entry, dict) or entry.get("status") != "delete" or "mac-mini" not in aliases:
-            _problem(problems, "retired-roster-incomplete", name)
             retained.append(name)
     return retained
 
@@ -223,7 +211,7 @@ def check_release(library, roster_path, machines, projects, release_id="20261215
         _problem(problems, "missing-catalog", "skills-catalog.json")
     _check_names(library, catalog, problems, hashes)
     roster = _load_json(roster_path) if roster_path.is_file() else {"skills": {}}
-    retained = _retired_state(library, catalog, roster, problems)
+    retained = _retained_retirements(library, roster, problems)
     delta = _roster_delta(roster, hashes)
     items = _items(machines, hashes, release_id, checked_at, evidence_path)
     catalog_ok = not problems
@@ -262,7 +250,7 @@ def render_evidence(result: dict) -> str:
 
 
 def main(argv=None) -> int:
-    parser = argparse.ArgumentParser(description="检查 canonical 发布与旧入口退役现场（仅 fan127 本机门禁）")
+    parser = argparse.ArgumentParser(description="检查 canonical 发布现场（仅 fan127 本机门禁）")
     for name in ("library", "roster", "machines", "projects"):
         parser.add_argument("--" + name, required=True)
     parser.add_argument("--release-id", default="20261215-composable-skills")

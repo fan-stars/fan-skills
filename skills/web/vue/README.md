@@ -32,7 +32,7 @@ project.yaml 先决、RED-FE 与测试红线、STD-FE-09 租户正反例与检�
 
 #### 注意事项
 
-没有 project.yaml 立即停止，不读 profile.yaml。VITE_APP_TENANT_ENABLE 控制登录页租户选择与顶栏切换，为假时不渲染入口；禁止直接读写 localStorage 的 tenantId。未点名不改 reference 目录。版本号不写死在技能正文，一律读 catalog 文件。
+没有 project.yaml 立即停止，VITE_APP_TENANT_ENABLE 控制登录页租户选择与顶栏切换，为假时不渲染入口；禁止直接读写 localStorage 的 tenantId。未点名不改 reference 目录。版本号不写死在技能正文，一律读 catalog 文件。
 
 ### `nuxt`
 

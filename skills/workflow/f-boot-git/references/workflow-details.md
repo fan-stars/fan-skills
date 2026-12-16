@@ -1,10 +1,10 @@
 # 工作流细节示例
 
-示例，以 `project.yaml` 为准。本文的分支名、提交前缀、路径都是示例，实际取值从 `.fan-skills/f-boot/project.yaml` 读取。规则的强制句子在 `../SKILL.md`。不读 `profile.yaml`。
+示例，以 `project.yaml` 为准。本文的分支名、提交前缀、路径都是示例，实际取值从 `.fan-skills/f-boot/project.yaml` 读取。规则的强制句子在 `../SKILL.md`。
 
 ## 合并方向示例表
 
-下表是某个项目的取值示例。实际允许与禁止的方向以 `project.yaml` 的 `git.policy.allow` 和 `git.policy.deny` 为准。不读 `profile.yaml`。写入仍须通过结构化决策对象，并由 `f-workspace-git` 执行。本表不新增允许方向。
+下表是某个项目的取值示例。实际允许与禁止的方向以 `project.yaml` 的 `git.policy.allow` 和 `git.policy.deny` 为准。写入仍须通过结构化决策对象，并由 `f-workspace-git` 执行。本表不新增允许方向。
 
 | 方向 | 是否允许 |
 |---|---|
@@ -19,7 +19,7 @@
 | `master-test` → `master` | 不允许 |
 | `master-test` → `feature/X` | 不允许 |
 
-另一条 MCP 线在基线之外多三行，属于 profile 的 `git.merges` 覆盖，不在本文固定：
+另一条 MCP 线在基线之外多三行，由该工作区 `project.yaml` 的 `git.policy.allow` 表达，本文不重复：
 
 | 方向 | 是否允许 |
 |---|---|

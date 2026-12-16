@@ -4,7 +4,7 @@
 - 前端：FRONTEND_DIR/。单应用，源码在 src/；pnpm-workspace.yaml 的 catalog 为版本来源。
 - 规划与证据：工作区 openspec/、docs/、scripts/。这些不进子仓。
 - 细则在全局 skill：f-boot-java、f-boot-vue3、f-boot-git、f-boot-format、f-boot-spec。
-  取值靠同工作区 .fan-skills/f-boot/project.yaml；缺 project.yaml 即停，不猜版本与选型。不读 profile.yaml。未解决问题读同目录 known-issues.md。
+  取值靠同工作区 .fan-skills/f-boot/project.yaml；缺 project.yaml 即停，不猜版本与选型。未解决问题读同目录 known-issues.md。
 
 技术栈以仓库实码为准。版本写在 pom 与 pnpm catalog，context 不抄版本号。
 - JDK、Spring Boot、Maven 多模块。groupId MAVEN_GROUP_ID，基础包 BASE_PACKAGE。
@@ -44,5 +44,5 @@ Redis DAO 在 dal/redis，OAuth2 在 dal/redis/oauth2。细则见 f-boot-java sk
 仅改 openspec/docs/scripts 的规划提交）：
 - 开发分支：feature/<YYYYMM>/<DD>-<NNN>_<slug>
 - 测试分支：同一名字加 -test
-- 开发分支与 master 不写测试源码。feature/X 可回并 devLine（评审通过即可），但不直接并进测试线。
-- feature/X-test 与 testLine 不回并 devLine 或 feature/X；devLine 不直接并进 feature/X-test。拓扑详见 f-boot-git skill。
+- 开发分支与 master 不写测试源码。feature/X 可回并开发线（评审通过即可），但不直接并进测试线。
+- feature/X-test 与测试线不回并开发线或 feature/X；开发线不直接并进 feature/X-test。拓扑详见 f-boot-git skill。

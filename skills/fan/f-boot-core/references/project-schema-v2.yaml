@@ -27,24 +27,6 @@ enums:
   policy.operations: [merge, pull, rebase, fast-forward]
   policy.where: [child-repository]
   policy.decision: [allow, deny]
-retiredKeys:
-  - version
-  - paths
-  - vue3
-  - localRules
-  - merges
-  - devLine
-  - testLine
-  - featurePattern
-  - testBranchPattern
-  - forbiddenOps
-  - ancestor
-  - child
-  - condition
-  - from
-  - to
-  - ops
-  - notes
 operations:
   read-facts:
     - project.name

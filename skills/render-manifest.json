@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "generatedAt": "2026-12-16T08:39:32Z",
+  "generatedAt": "2026-12-16T15:14:22Z",
   "skills": {
     "agent-browser": {
       "contentHash": "ecc7641aea05f85ca3b11e7759d32aaf52fe05946ab4b63739c7bf78a41237a2",
@@ -47,7 +47,7 @@
       "copyCount": 2
     },
     "f-base-codegen-mcp": {
-      "contentHash": "11f208554ae730eb31220b55ed1a47d0938b1680903c9c1b5b92336b7314fab7",
+      "contentHash": "ca8fbd3b036fdb0545a71b58d956a3091c159113725e7da365e22b22974262dd",
       "copyCount": 3
     },
     "f-base-project-initializer": {
@@ -59,27 +59,27 @@
       "copyCount": 2
     },
     "f-boot-core": {
-      "contentHash": "464193eb4bae512bee69c7cf5d94eba799472551c4d46a0d84b9e55209211a98",
+      "contentHash": "5011443d3b9ae4b79aec3f31c7e5db86c94f45b54f611eea5a997c7f39cbc61a",
       "copyCount": 1
     },
     "f-boot-format": {
-      "contentHash": "4fe3c0fde62e1d357c5914d00e2df375f67f27d2cce338e7a6d24b9c266c3523",
+      "contentHash": "ea0d5b3acf57af0324250684663218e0d95bc0bfcc90ab65b343dcbec21467df",
       "copyCount": 1
     },
     "f-boot-git": {
-      "contentHash": "aad574d2b7a54c9dc044d4ed5bbc5570d5b201d2d692d63e8a32c95869307cb7",
+      "contentHash": "0a0b9525ca1571265bfbeff1ad14c8fb263548fe4ce82ed04f41d05eb63b75a8",
       "copyCount": 2
     },
     "f-boot-init": {
-      "contentHash": "b4911539bdb8535d7be43ddfe70e10027b940f8a83d7c86230a4f81ba9200c4c",
+      "contentHash": "e7c4d78158b0866f395348e4d97af4a79232202c04f29d90a7b881cb01dbc721",
       "copyCount": 2
     },
     "f-boot-java": {
-      "contentHash": "6988f6adff32ed704325c5ecd1802e5c6459e474c88f43389192c2e290f7ff3e",
+      "contentHash": "0473601a3f44cf0986655eb7eb08aa5746647fb91949405112ab91da7276eb92",
       "copyCount": 2
     },
     "f-boot-rules": {
-      "contentHash": "54133b2ff09ec30ee8bcd3354b95c49c2acf1d8b7c5fc07227eddb374256d175",
+      "contentHash": "add2a55d46d21e0f409fe12906842fb02300d642c83ed596acca5d6f2c478084",
       "copyCount": 2
     },
     "f-boot-spec": {
@@ -87,7 +87,7 @@
       "copyCount": 2
     },
     "f-boot-vue3": {
-      "contentHash": "7e17d267fb2f66225270b8d84ecbce574e1529ff017fb4538d880e5b267d7f63",
+      "contentHash": "7a18e8666b33137752120103a34a865215c95e3e83fa93ddb3248867ddf81459",
       "copyCount": 2
     },
     "f-enterprise-source-reverse-engineering": {
@@ -123,11 +123,11 @@
       "copyCount": 2
     },
     "f-workspace-git": {
-      "contentHash": "95ab02e5283fbce81aa210988aa8d7778a225b640fad00fad1b5cde6195f0c5f",
+      "contentHash": "c2d3b7bb5e5834624fb9df3f6941171364b7ee4ac8f1882e8a2b752b9099c3ad",
       "copyCount": 2
     },
     "f-workspace-rules": {
-      "contentHash": "a6e01f6092fd7c69ed2127b9bbface4c58a9511c32e220705cc534f828954d6c",
+      "contentHash": "393d2d02bfdec8bccc248604e6f4311627fe216817de58bd164779166cd16563",
       "copyCount": 2
     },
     "f-yudao-boot-mini-graalvm": {

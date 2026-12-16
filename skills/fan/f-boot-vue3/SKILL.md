@@ -10,9 +10,9 @@ requires:
 
 ## 先决条件
 
-没有 `.fan-skills/f-boot/project.yaml` 就停止并说明本仓没有 v2 项目事实。先读它。不读 `profile.yaml`。缺键即停，说出键名。
+没有 `.fan-skills/f-boot/project.yaml` 就停止并说明本仓没有 v2 项目事实。先读它。缺键即停，说出键名。
 
-必填键见 `references/profile.md`，缺键即停。
+必填键见 `references/project-fields.md`，缺键即停。
 
 ## 必须
 
@@ -103,4 +103,4 @@ requires:
 |---|---|
 | `references/examples.md` | 各 `STD-FE-*` 的正例、反例、检查 |
 | `references/redlines.md` | 红线指纹 |
-| `references/profile.md` | profile 契约与必填键 |
+| `references/project-fields.md` | 项目字段契约与必填键 |

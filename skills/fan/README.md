@@ -155,7 +155,7 @@ Boot 技能要读项目事实、解析依赖闭包，或在没有结构化策略
 
 #### 注意事项
 
-IDE 只用于查看，不写回仓库。不在这里切分支。没有 project.yaml 或缺少 repositories.backend.path 就停止，不读 profile.yaml，不猜目录。
+IDE 只用于查看，不写回仓库。不在这里切分支。没有 project.yaml 或缺少 repositories.backend.path 就停止，不猜目录。
 
 ### `f-boot-git`
 
@@ -163,7 +163,7 @@ IDE 只用于查看，不写回仓库。不在这里切分支。没有 project.y
 
 #### 核心能力
 
-项目事实由 f-boot-core 读取 project.yaml。不读 profile.yaml。写操作必须经过结构化决策和 f-workspace-git。完成时运行任务点名的命令，文档用 Git 还原，子仓注释单独提交，不产生运行时数据变更。
+项目事实由 f-boot-core 读取 project.yaml。写操作必须经过结构化决策和 f-workspace-git。完成时运行任务点名的命令，文档用 Git 还原，子仓注释单独提交，不产生运行时数据变更。
 
 #### 适用场景
 
@@ -175,7 +175,7 @@ IDE 只用于查看，不写回仓库。不在这里切分支。没有 project.y
 
 #### 注意事项
 
-没有 project.yaml 即停，不读 profile.yaml。合并提交保留 git 默认信息。未点名不 push。不在这里切分支。
+没有 project.yaml 即停，合并提交保留 git 默认信息。未点名不 push。不在这里切分支。
 
 ### `f-boot-init`
 
@@ -195,7 +195,7 @@ IDE 只用于查看，不写回仓库。不在这里切分支。没有 project.y
 
 #### 注意事项
 
-目标非空即停。阶段 2 全部改名完成后写根 .gitignore；符号链接、非普通文件、只读、硬链接数 > 1 停机。不改旧初始化技能，不调 create-agentsmd，不克隆 vben。未授权不建库、不推送。端口只写运行时 env；骨架目录改为 .fan-skills/f-boot。检出与分支口径以 f-workspace-git 为准；project.yaml 的 git.policy 采用 feature/X 可回并 development、测试线不回 development。不写 profile.yaml。
+目标非空即停。阶段 2 全部改名完成后写根 .gitignore；符号链接、非普通文件、只读、硬链接数 > 1 停机。不改旧初始化技能，不调 create-agentsmd，不克隆 vben。未授权不建库、不推送。端口只写运行时 env；骨架目录改为 .fan-skills/f-boot。检出与分支口径以 f-workspace-git 为准；project.yaml 的 git.policy 采用 feature/X 可回并 development、测试线不回 development。
 
 ### `f-boot-java`
 
@@ -235,7 +235,7 @@ IDE 只用于查看，不写回仓库。不在这里切分支。没有 project.y
 
 #### 注意事项
 
-本技能不写入 RED-CO-01 至 RED-CO-05。章节和红线指向 project.yaml 与 known-issues.md，不指向 profile.yaml 或 gaps.md。检出判断在 f-workspace-git。发布检查只验证十个现行入口、fan127 本机哈希与项目迁移，并核对四个旧入口确已退役。Mac mini 自行按账本更新，其待删除记录保留。事务写入前校验快照，外部修改时停止回滚。
+本技能不写入 RED-CO-01 至 RED-CO-05。章节和红线指向 project.yaml 与 known-issues.md。检出判断在 f-workspace-git。发布检查只验证十个现行入口、fan127 本机哈希与项目迁移，并按账本 status: delete 记录核对残留目录。Mac mini 自行按账本更新，其待删除记录保留。事务写入前校验快照，外部修改时停止回滚。
 
 ### `f-boot-spec`
 
@@ -275,7 +275,7 @@ project.yaml 先决、RED-FE 与测试红线、STD-FE-09 租户正反例与检�
 
 #### 注意事项
 
-没有 project.yaml 立即停止，不读 profile.yaml。VITE_APP_TENANT_ENABLE 控制登录页租户选择与顶栏切换，为假时不渲染入口；禁止直接读写 localStorage 的 tenantId。未点名不改 reference 目录。版本号不写死在技能正文，一律读 catalog 文件。
+没有 project.yaml 立即停止，VITE_APP_TENANT_ENABLE 控制登录页租户选择与顶栏切换，为假时不渲染入口；禁止直接读写 localStorage 的 tenantId。未点名不改 reference 目录。版本号不写死在技能正文，一律读 catalog 文件。
 
 ### `f-enterprise-source-reverse-engineering`
 
@@ -455,7 +455,7 @@ init 完成后逐模块迁移页面/数据时使用。也可在用户明确点�
 
 #### 注意事项
 
-不写规则文件。文档没写分支名时只读 project.yaml 的 development、feature、featureTest，不读 profile.yaml。未点名不 push。子仓要同时开发另一条分支时，只用该子仓根下的 .worktrees。
+不写规则文件。文档没写分支名时只读 project.yaml 的 development、feature、featureTest，未点名不 push。子仓要同时开发另一条分支时，只用该子仓根下的 .worktrees。
 
 ### `f-workspace-rules`
 

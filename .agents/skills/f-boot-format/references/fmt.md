@@ -9,7 +9,7 @@ bash ~/.agents/skills/f-boot-format/scripts/format-changed.sh
 bash ~/.agents/skills/f-boot-format/scripts/check-changed.sh
 ```
 
-两者按 D13 从 cwd 向上找 `.fan-skills/f-boot/project.yaml`，所以 cwd 要在工作区内；`scripts/lib/format/selftest.sh` 自带临时工作区，与 cwd 无关。不读 `profile.yaml`。
+两者按 D13 从 cwd 向上找 `.fan-skills/f-boot/project.yaml`，所以 cwd 要在工作区内；`scripts/lib/format/selftest.sh` 自带临时工作区，与 cwd 无关。
 
 祖仓文档提交留在 `master` 主检出。子仓任务检出只使用 `<子仓根>/.worktrees/`。从子仓 `.worktrees/` 执行时只处理该 worktree，不把祖仓文档提交放进 `ancestor/`。
 

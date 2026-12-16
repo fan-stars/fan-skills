@@ -1,6 +1,6 @@
 # project.yaml 契约
 
-路径：工作区根 `.fan-skills/f-boot/project.yaml`。一个工作区一份。缺失即停，不猜默认值，不读 `profile.yaml`。
+路径：工作区根 `.fan-skills/f-boot/project.yaml`。一个工作区一份。缺失即停，不猜默认值。
 
 ## 必填键
 
@@ -28,17 +28,21 @@
 | `git.branches.excluded` | 不在政策内的分支，可为空数组 | 分支判定 |
 | `git.policy.allow` / `git.policy.deny` | 分支操作表 | 分支操作 |
 
-已退役、不得再读：`version`、`paths.*`、`vue3.*`、`localRules`、`git.merges`、`git.forbiddenOps`、`git.branches.devLine`、`git.branches.testLine`、`git.branches.featurePattern`、`git.branches.testBranchPattern`、`git.commit.ancestor`、`git.commit.child`。
-
 ## 禁止
 
 - 键：`errorCode`、`nextNumber`
 - 值：口令、令牌、以 `/` 或 `~` 或盘符开头的路径、含 `..` 的路径
 - 任何错误码活号（所有者是 `ServiceErrorCodeRange`）
 
+不在字段表里的键按未知字段拒绝，`f-boot-core` 的 `check-project.py` 返回 `UNKNOWN_FIELD`。
+
 ## `constraints.md`
 
-同目录，可选。只放比 skill 更严的项目规则。加严写法：`加严：RED-XX`（XX 必须在本仓 `AGENTS.md` 已登记）。其余 `RED-` 编号、放松规则、复述红线正文一律判失败。不读 `local.md`。
+同目录，可选。只放比 skill 更严的项目规则。加严写法：`加严：RED-XX`（XX 必须在本仓 `AGENTS.md` 已登记）。其余 `RED-` 编号、放松规则、复述红线正文一律判失败。
+
+## `known-issues.md`
+
+同目录，可选。只记当前未解决、且尚无规范覆盖的实施缺口。文件不存在就当没有未决缺口。
 
 ## `_content_rel` 与哈希
 
