@@ -8,7 +8,7 @@ requires:
 
 # f-boot-git
 
-项目事实由 `f-boot-core` 读取 `.fan-skills/f-boot/project.yaml`。没有这份 v2 文件就停止。不读 `profile.yaml`。必填键见 `references/profile.md`，缺键即停。
+项目事实由 `f-boot-core` 读取 `.fan-skills/f-boot/project.yaml`。没有这份 v2 文件就停止。必填键见 `references/project-fields.md`，缺键即停。
 
 向 `f-workspace-git` 要现场信息。返回明确允许或拒绝及原因之后，才交给通用层执行。
 
@@ -41,7 +41,7 @@ requires:
                                      │
                                      └──merge──> <devLine>
 
-合并方向以 `project.yaml` 的 `git.policy` 为准：`allow` 列出的才允许，`deny` 列出的操作一律禁止。`git.branches.excluded` 里的分支不在本政策内。不读 `profile.yaml`。写入仍须通过结构化决策对象，并由 `f-workspace-git` 执行。不新增允许方向。
+合并方向以 `project.yaml` 的 `git.policy` 为准：`allow` 列出的才允许，`deny` 列出的操作一律禁止。`git.branches.excluded` 里的分支不在本政策内。写入仍须通过结构化决策对象，并由 `f-workspace-git` 执行。不新增允许方向。
 
 `<featurePattern>` 不写测试源码，不新增 `src/test` 下的 `*Test.java`。测试只写在 `<testBranchPattern>`。`<devLine>` 不接收任何 test 分支的内容。每个子仓各自一条 `<testLine>`。祖先仓的规划提交不受这张表约束。
 
@@ -63,6 +63,6 @@ requires:
 
 | 文件 | 内容 |
 |---|---|
-| `references/profile.md` | profile 契约与必填键 |
+| `references/project-fields.md` | 项目字段契约与必填键 |
 | `references/workflow-details.md` | 合并方向示例、上游分支、提交前缀 |
 | `references/redlines.md` | 红线指纹 |

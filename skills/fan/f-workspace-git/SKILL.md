@@ -38,7 +38,7 @@ requires: []
 
 `RED-CO-03` 里的「已有规范」在 boot 工作区是 `project.yaml` 的分支规则。别的工作区用它自己文档里的分支公式，不套 boot 的下划线公式。测试源码仍只写在测试分支上。开发分支占着主检出且测试分支必须同时存在时，先检查本地 refs；如本地没有，再检查已知的 `origin` remote-tracking refs（例如 `origin/feature/test`）。仅当对应远端跟踪 ref 已存在时，才可创建本地跟踪分支；测试线不存在时不创建测试线、不创建 `-test` 分支、不建 worktree，停下来说明测试线缺失。远端信息只反映最近一次 fetch 的状态；不得自动 fetch。功能分支仍按判断顺序选择主检出或 worktree。
 
-分支名先取工作区文档。文档没写、且 `.fan-skills/f-boot/project.yaml` 存在时，只读 `git.branches.development`、`git.branches.feature`、`git.branches.featureTest` 这三个键，不读文件其余内容，也不读 `profile.yaml`。文档和这三个键都没有时，开发线用 `master`，不发明功能分支公式，停下来说明缺公式。
+分支名先取工作区文档。文档没写、且 `.fan-skills/f-boot/project.yaml` 存在时，只读 `git.branches.development`、`git.branches.feature`、`git.branches.featureTest` 这三个键，不读文件其余内容。文档和这三个键都没有时，开发线用 `master`，不发明功能分支公式，停下来说明缺公式。
 
 `f-workspace-git` 不调用 `f-boot-rules`，不读取 `dialects.yaml`。没有 `project.yaml` 时照常补齐检出节。
 

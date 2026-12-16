@@ -60,4 +60,4 @@ OpenSpec、`docs/`、`scripts/` 留在工作区根。
 
 | 版本 | 日期 | 说明 |
 |---|---|---|
-| v1.0.0 | <日期> | 由 f-workspace-checkout 写出骨架 |
+| v1.0.0 | <日期> | 由 f-workspace-rules 写出骨架 |

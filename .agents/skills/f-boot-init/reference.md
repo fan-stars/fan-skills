@@ -111,45 +111,89 @@ LC_ALL=C git -C "$ws" add -A --dry-run -- "$BACKEND_DIR" "$FRONTEND_DIR"
 2. `POST /admin-api/system/auth/login`，JSON 只有 `username` `admin` 与 `password` `admin123`。通过：HTTP 200，`code` 为 0，`data.accessToken` 非空。
 3. 带令牌再 GET 同一路径。通过：HTTP 200，`code` 为 0，`data.user.username` 为 `admin`。
 
-## profile 示例
+## project.yaml 示例
 
-`version: 1`。不写 `paths.fmtDir`，不写 `localRules`，不放置 `references/redlines.md`，不创建 `reference/none` 目录。
+`schemaVersion` 必须为 `2`。不放置 `references/redlines.md`，不创建 `reference/none` 目录。
 
 ```yaml
-paths:
-  backendRoot: <BACKEND_DIR>
-  frontendRoot: <FRONTEND_DIR>
-  referenceRoot: reference/none
-  sqlReadme: <BACKEND_DIR>/sql/mysql/README.md
+schemaVersion: 2
+project:
+  name: <PROJECT_NAME>
+  dialect: yudao
+repositories:
+  backend:
+    path: <BACKEND_DIR>
+  frontend:
+    path: <FRONTEND_DIR>
 java:
   basePackage: cn.fanstars
   groupId: <MAVEN_GROUP_ID>
-vue3:
-  catalogFile: <FRONTEND_DIR>/pnpm-workspace.yaml
+database:
+  engine: mysql
+  sqlReadme: sql/mysql/README.md
+frontend:
+  framework: vue3
+  catalogFile: pnpm-workspace.yaml
 git:
   commit:
-    ancestor: 'type(<PROJECT_NAME>): 中文摘要'
-    child: 'type(scope): 中文摘要'
+    ancestorScope: <PROJECT_NAME>
   branches:
-    devLine: master
-    testLine: master-test
-    featurePattern: 'feature/<YYYYMM>/<DD>-<NNN>_<slug>'
-    testBranchPattern: 'feature/<YYYYMM>/<DD>-<NNN>_<slug>-test'
+    development: master
+    testing: master-test
+    feature: 'feature/<YYYYMM>/<DD>-<NNN>_<slug>'
+    featureTest: 'feature/<YYYYMM>/<DD>-<NNN>_<slug>-test'
     excluded: []
-  merges:
+  policy:
     allow:
-      - { from: master, to: master-test }
-      - { from: master, to: 'feature/X' }
-      - { from: 'feature/X', to: 'feature/X-test' }
-      - { from: master-test, to: 'feature/X-test' }
-      - { from: 'feature/X-test', to: master-test }
-      - { from: 'feature/X', to: master }
+      - repositoryRole: child
+        source: master
+        target: master-test
+        operations: [merge]
+      - repositoryRole: child
+        source: master
+        target: 'feature/X'
+        operations: [merge]
+      - repositoryRole: child
+        source: 'feature/X'
+        target: 'feature/X-test'
+        operations: [merge]
+      - repositoryRole: child
+        source: master-test
+        target: 'feature/X-test'
+        operations: [merge]
+      - repositoryRole: child
+        source: 'feature/X-test'
+        target: master-test
+        operations: [merge]
+      - repositoryRole: child
+        source: 'feature/X'
+        target: master
+        operations: [merge]
     deny:
-      - { from: 'feature/X-test', to: 'feature/X' }
-      - { from: 'feature/X-test', to: master }
-      - { from: master-test, to: master }
-      - { from: master-test, to: 'feature/X' }
-      - { from: 'feature/X', to: master-test }
-      - { from: master, to: 'feature/X-test' }
-  forbiddenOps: []
+      - repositoryRole: child
+        source: 'feature/X-test'
+        target: 'feature/X'
+        operations: [merge]
+      - repositoryRole: child
+        source: 'feature/X-test'
+        target: master
+        operations: [merge]
+      - repositoryRole: child
+        source: master-test
+        target: master
+        operations: [merge]
+      - repositoryRole: child
+        source: master-test
+        target: 'feature/X'
+        operations: [merge]
+      - repositoryRole: child
+        source: 'feature/X'
+        target: master-test
+        operations: [merge]
+      - repositoryRole: child
+        source: master
+        target: 'feature/X-test'
+        operations: [merge]
 ```
+
+`reference` 段可选。存在时只写 `path` 与 `readOnly: true`。
