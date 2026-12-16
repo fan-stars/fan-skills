@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "generatedAt": "2026-12-16T08:08:19Z",
+  "generatedAt": "2026-12-16T08:39:32Z",
   "skills": {
     "agent-browser": {
       "contentHash": "ecc7641aea05f85ca3b11e7759d32aaf52fe05946ab4b63739c7bf78a41237a2",
@@ -79,7 +79,7 @@
       "copyCount": 2
     },
     "f-boot-rules": {
-      "contentHash": "25ee16c9a95bbeeb25717100ff3d63f824b1f8d747ab818f1977bbf8e3a145d0",
+      "contentHash": "54133b2ff09ec30ee8bcd3354b95c49c2acf1d8b7c5fc07227eddb374256d175",
       "copyCount": 2
     },
     "f-boot-spec": {

@@ -139,8 +139,10 @@ def _retired_state(library: Path, catalog: dict, roster: dict, problems: list) -
         if present:
             retained.append(name)
         entry = (roster.get("skills") or {}).get(name)
-        if entry is not None and (not isinstance(entry, dict) or entry.get("status") != "delete"):
-            _problem(problems, "retired-roster-active", name)
+        aliases = list(entry.get("aliases") or []) if isinstance(entry, dict) else []
+        if not isinstance(entry, dict) or entry.get("status") != "delete" or "mac-mini" not in aliases:
+            _problem(problems, "retired-roster-incomplete", name)
+            retained.append(name)
     return retained
 
 

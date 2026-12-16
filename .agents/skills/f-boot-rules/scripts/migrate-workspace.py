@@ -397,12 +397,47 @@ def verify_sources(workspace, mapping):
             raise SyncReject("source-unverified")
 
 
-def verify_matrix(records, matrix):
-    cited = []
-    for record in records:
-        edge = fixture_edge(record.get("fixture"))
-        if edge is not None:
-            cited.append(edge_key(edge))
+def profile_edges(text):
+    data = yaml.safe_load(text) or {}
+    if not isinstance(data, dict):
+        raise SyncReject("matrix-unproven")
+    merges = data.get("git", {}).get("merges", {}) if isinstance(data.get("git"), dict) else {}
+    if not isinstance(merges, dict):
+        raise SyncReject("matrix-unproven")
+    edges = []
+    for decision in ("allow", "deny"):
+        rules = merges.get(decision) or []
+        if not isinstance(rules, list):
+            raise SyncReject("matrix-unproven")
+        for rule in rules:
+            if not isinstance(rule, dict):
+                raise SyncReject("matrix-unproven")
+            operations = rule.get("operations") or []
+            if isinstance(operations, str):
+                operations = [operations]
+            for operation in operations:
+                edges.append(edge_key({
+                    "repositoryRole": rule.get("repositoryRole"),
+                    "sourcePattern": rule.get("source"),
+                    "targetPattern": rule.get("target"),
+                    "operation": operation,
+                    "where": rule.get("where"),
+                    "decision": decision,
+                }))
+    return edges
+
+
+def verify_matrix(workspace, mapping, matrix):
+    for rel in ("AGENTS.md", "openspec/config.yaml"):
+        path = workspace / rel
+        if path.is_file():
+            text = path.read_text(encoding="utf-8")
+            if "禁止" in text or re.search(r"(?m)^\s*deny\s*:", text):
+                raise SyncReject("prose-policy-unmapped")
+    profile = ((mapping.get("presence") or {}).get("profile") or {}).get("path")
+    if not profile or not (workspace / profile).is_file():
+        raise SyncReject("source-unverified")
+    cited = profile_edges((workspace / profile).read_text(encoding="utf-8"))
     actual = [edge_key(edge) for edge in matrix.get("edges") or []]
     if sorted(cited) != sorted(actual):
         raise SyncReject("matrix-mismatch")
@@ -496,7 +531,7 @@ def cmd_migrate(argv):
         return blocked(args, stage_path, status, "pointer-missing", git_roots, before_hash)
     try:
         verify_sources(workspace, mapping)
-        verify_matrix(mapping.get("records") or [], matrix)
+        verify_matrix(workspace, mapping, matrix)
         tree = build_tree(mapping.get("records") or [], args.confirm, matrix)
         text = render_project(tree)
         if any(token in text for token in ("/root/", "/tmp/", "/home/", "/Users/")):
