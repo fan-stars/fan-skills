@@ -235,7 +235,7 @@ IDE 只用于查看，不写回仓库。不在这里切分支。没有 project.y
 
 #### 注意事项
 
-本技能不写入 RED-CO-01 至 RED-CO-05。章节和红线指向 project.yaml 与 known-issues.md，。检出判断在 f-workspace-git。发布检查只验证十个现行入口、fan127 本机哈希与项目迁移，并核对四个旧入口确已退役。Mac mini 自行按账本更新，其待删除记录保留。事务写入前校验快照，外部修改时停止回滚。
+本技能不写入 RED-CO-01 至 RED-CO-05。章节和红线指向 project.yaml 与 known-issues.md。检出判断在 f-workspace-git。发布检查只验证十个现行入口、fan127 本机哈希与项目迁移，并按账本 status: delete 记录核对残留目录。Mac mini 自行按账本更新，其待删除记录保留。事务写入前校验快照，外部修改时停止回滚。
 
 ### `f-boot-spec`
 

@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "generatedAt": "2026-12-16T12:22:11Z",
+  "generatedAt": "2026-12-16T14:34:35Z",
   "skills": {
     "agent-browser": {
       "contentHash": "ecc7641aea05f85ca3b11e7759d32aaf52fe05946ab4b63739c7bf78a41237a2",
@@ -47,7 +47,7 @@
       "copyCount": 2
     },
     "f-base-codegen-mcp": {
-      "contentHash": "b05f226a10ef3c4c4803f4e9b45472e3d1e1162b5c1a08c6a3dc26f1ea0ac498",
+      "contentHash": "ca8fbd3b036fdb0545a71b58d956a3091c159113725e7da365e22b22974262dd",
       "copyCount": 3
     },
     "f-base-project-initializer": {
@@ -67,7 +67,7 @@
       "copyCount": 1
     },
     "f-boot-git": {
-      "contentHash": "7d23f0f7958c397608f6d237eb7bed3a607445bb798a752554f730b5253b2646",
+      "contentHash": "0a0b9525ca1571265bfbeff1ad14c8fb263548fe4ce82ed04f41d05eb63b75a8",
       "copyCount": 2
     },
     "f-boot-init": {
@@ -79,7 +79,7 @@
       "copyCount": 2
     },
     "f-boot-rules": {
-      "contentHash": "2fe909843469903ffbac5661ea99a5a5ac72c5efb85968afb6b0ceda87d0ecf8",
+      "contentHash": "6be1d5c9def36af032361a872c84eb523014a6b1423b5bb658bd9f38ebf72ad8",
       "copyCount": 2
     },
     "f-boot-spec": {

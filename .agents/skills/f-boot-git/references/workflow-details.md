@@ -19,7 +19,7 @@
 | `master-test` → `master` | 不允许 |
 | `master-test` → `feature/X` | 不允许 |
 
-另一条 MCP 线在基线之外多三行，属于 profile 的 `git.merges` 覆盖，不在本文固定：
+另一条 MCP 线在基线之外多三行，由该工作区 `project.yaml` 的 `git.policy.allow` 表达，本文不重复：
 
 | 方向 | 是否允许 |
 |---|---|
