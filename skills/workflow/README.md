@@ -169,7 +169,7 @@
 
 #### 注意事项
 
-本技能不写入 RED-CO-01 至 RED-CO-05。章节和红线指向 project.yaml 与 known-issues.md，不指向 profile.yaml 或 gaps.md。检出判断在 f-workspace-git。发布切换必须同时满足机器哈希、项目迁移和 shim 退役，不能只看阶段名称。
+本技能不写入 RED-CO-01 至 RED-CO-05。章节和红线指向 project.yaml 与 known-issues.md，不指向 profile.yaml 或 gaps.md。检出判断在 f-workspace-git。发布检查只验证十个现行入口、fan127 本机哈希与项目迁移，并核对四个旧入口确已退役。Mac mini 自行按账本更新，其待删除记录保留。事务写入前校验快照，外部修改时停止回滚。
 
 ### `f-enterprise-source-reverse-engineering`
 
@@ -217,7 +217,7 @@
 
 #### 核心能力
 
-没有结构化策略时只返回现场查询并拒绝写入。决策存在时先匹配授权，再复核项目根、仓根、HEAD、分支、引用和路径范围。祖仓写入若包含子仓路径、切换祖仓分支或创建祖仓 worktree，拒绝且不改 Git。
+没有结构化策略时只返回现场查询并拒绝写入。决策存在时先匹配授权，再复核项目根、仓根、HEAD、分支、引用和路径范围。拒绝空授权和父目录分量，暂存使用规范化相对路径及字面路径匹配。祖仓写入若包含子仓路径、切换祖仓分支或创建祖仓 worktree，拒绝且不改 Git。
 
 #### 适用场景
 

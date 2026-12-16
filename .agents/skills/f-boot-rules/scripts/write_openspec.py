@@ -64,7 +64,7 @@ def main():
     a = p.parse_args()
     out = Path(a.out)
     if not out.exists():
-        print("先由 `f-workspace-checkout` 写出骨架"); raise SystemExit(2)
+        print("先由 `f-workspace-rules` 写出骨架"); raise SystemExit(2)
     if not out.is_file():
         print("target is not a file", file=sys.stderr); raise SystemExit(2)
     data = yaml.safe_load((ROOT / "references/dialects.yaml").read_text())

@@ -231,7 +231,7 @@ def build_candidate(workspace, item):
     if action == "rename":
         source_path = workspace / source
         return (
-            entry(rel, action, region, False, None, False, file_hash(source_path), digest(data)),
+            entry(rel, action, region, False, mode_of(source_path), False, file_hash(source_path), digest(data)),
             source_path.read_bytes(),
             data,
         )
@@ -300,8 +300,6 @@ def prepare_files(workspace, run_id, out, workspace_name, files, phase="rules-sy
             meta["missing"] = True
         else:
             (snap / f"{index}.before").write_bytes(before)
-            if item["action"] == "rename":
-                meta["mode"] = mode_of(workspace / item["managedRegion"].split(":", 1)[1])
         if after is not None:
             (snap / f"{index}.after").write_bytes(after)
         (snap / f"{index}.meta").write_text(json.dumps(meta), encoding="utf-8")
@@ -318,6 +316,38 @@ def load_manifest(path):
     return yaml.safe_load(Path(path).read_text(encoding="utf-8"))
 
 
+def read_snapshots(snap, files):
+    snapshots = []
+    for index, item in enumerate(files):
+        before_required = item["existsBefore"] or item["action"] == "rename"
+        after_required = item["action"] != "delete"
+        expected_meta = {"mode": item["modeBefore"]}
+        if not before_required:
+            expected_meta["missing"] = True
+        try:
+            data = []
+            for suffix, required, expected_hash in (
+                ("before", before_required, item["preconditionHash"]),
+                ("after", after_required, item["targetHash"]),
+            ):
+                path = snap / f"{index}.{suffix}"
+                if path.is_symlink() or (not path.is_file() if required else path.exists()):
+                    raise SyncReject("snapshot-corrupt")
+                content = path.read_bytes() if required else None
+                if (digest(content) if required else None) != expected_hash:
+                    raise SyncReject("snapshot-corrupt")
+                data.append(content)
+            meta_path = snap / f"{index}.meta"
+            if meta_path.is_symlink() or not meta_path.is_file():
+                raise SyncReject("snapshot-corrupt")
+            if meta_path.read_bytes() != json.dumps(expected_meta).encode("utf-8"):
+                raise SyncReject("snapshot-corrupt")
+        except OSError as exc:
+            raise SyncReject("snapshot-corrupt") from exc
+        snapshots.append((*data, expected_meta))
+    return snapshots
+
+
 def save_manifest(path, manifest):
     dump_manifest(Path(path), manifest)
 
@@ -329,7 +359,7 @@ def observed(workspace, item):
         return (
             path.exists() or path.is_symlink(),
             path.is_symlink(),
-            mode_of(path),
+            mode_of(source),
             file_hash(source),
         )
     exists = path.exists() or path.is_symlink()
@@ -388,6 +418,11 @@ def apply_saved(workspace, manifest_path, interrupt_after=None):
     manifest = load_manifest(manifest_path)
     if not manifest["files"]:
         return {"result": "zero_diff", "state": manifest["state"], "externalChange": False}
+    snap = manifest_path.parent / "snapshots"
+    try:
+        snapshots = read_snapshots(snap, manifest["files"])
+    except SyncReject:
+        return {"result": "conflict", "state": manifest["state"], "externalChange": False, "reason": "snapshot-corrupt"}
     mismatched = []
     for item in manifest["files"]:
         if not matches_precondition(workspace, item):
@@ -396,7 +431,6 @@ def apply_saved(workspace, manifest_path, interrupt_after=None):
     if mismatched:
         save_manifest(manifest_path, manifest)
         return {"result": "conflict", "state": "prepared", "externalChange": True}
-    snap = manifest_path.parent / "snapshots"
     written = 0
     for index in apply_order(manifest["files"]):
         if interrupt_after is not None and written >= interrupt_after:
@@ -412,8 +446,9 @@ def apply_saved(workspace, manifest_path, interrupt_after=None):
             path.unlink()
             fsync_dir(path.parent)
         else:
-            data = (snap / f"{index}.after").read_bytes()
-            atomic_write(path, data, 0o644)
+            _, data, _ = snapshots[index]
+            mode = 0o644 if item["action"] == "create" else item["modeBefore"]
+            atomic_write(path, data, mode)
             if item["action"] == "rename":
                 source = workspace / normalize(item["managedRegion"].split(":", 1)[1])
                 source.unlink()
@@ -430,21 +465,20 @@ def still_target(workspace, item):
     path = workspace / item["path"]
     if item["action"] == "delete":
         return not path.exists() and not path.is_symlink()
-    if not path.exists() and not path.is_symlink():
-        return False
-    return file_hash(path) == item["targetHash"]
+    expected_mode = 0o644 if item["action"] == "create" else item["modeBefore"]
+    return (
+        not path.is_symlink()
+        and path.is_file()
+        and mode_of(path) == expected_mode
+        and file_hash(path) == item["targetHash"]
+    )
 
 
-def rename_source_changed(workspace, item, snap, index):
+def rename_source_changed(workspace, item):
     if item["action"] != "rename":
         return False
     source = workspace / normalize(item["managedRegion"].split(":", 1)[1])
-    if not source.exists() and not source.is_symlink():
-        return False
-    before = snap / f"{index}.before"
-    if not before.is_file():
-        return True
-    return source.read_bytes() != before.read_bytes()
+    return source.exists() or source.is_symlink()
 
 
 def rollback_saved(workspace, manifest_path):
@@ -455,16 +489,25 @@ def rollback_saved(workspace, manifest_path):
         return {"result": "rollback_failed", "state": "rollback_failed"}
     snap = manifest_path.parent / "snapshots"
     applied = [index for index, item in enumerate(manifest["files"]) if item["state"] == "applied"]
-    failed = False
+    try:
+        snapshots = read_snapshots(snap, manifest["files"])
+    except SyncReject:
+        return {"result": "rollback_failed", "state": "rollback_failed", "reason": "snapshot-corrupt"}
+    changed = []
+    for index in applied:
+        item = manifest["files"][index]
+        if not still_target(workspace, item) or rename_source_changed(workspace, item):
+            changed.append(index)
+    if changed:
+        for index in changed:
+            manifest["files"][index]["externalChange"] = True
+            manifest["files"][index]["state"] = "rollback_failed"
+        manifest["state"] = "rollback_failed"
+        save_manifest(manifest_path, manifest)
+        return {"result": "rollback_failed", "state": "rollback_failed"}
     for index in reversed(applied):
         item = manifest["files"][index]
-        # 目标哈希仍匹配的文件继续恢复；外部修改停在该文件，不覆盖。
-        if not still_target(workspace, item) or rename_source_changed(workspace, item, snap, index):
-            item["externalChange"] = True
-            item["state"] = "rollback_failed"
-            failed = True
-            continue
-        meta = json.loads((snap / f"{index}.meta").read_text(encoding="utf-8"))
+        before, _, meta = snapshots[index]
         path = workspace / item["path"]
         if meta.get("missing"):
             if path.exists() or path.is_symlink():
@@ -472,17 +515,13 @@ def rollback_saved(workspace, manifest_path):
                 fsync_dir(path.parent)
         elif item["action"] == "rename":
             source = workspace / normalize(item["managedRegion"].split(":", 1)[1])
-            atomic_write(source, (snap / f"{index}.before").read_bytes(), meta.get("mode") or 0o644)
+            atomic_write(source, before, meta["mode"])
             if path.exists() or path.is_symlink():
                 path.unlink()
                 fsync_dir(path.parent)
         else:
-            atomic_write(path, (snap / f"{index}.before").read_bytes(), meta.get("mode") or 0o644)
+            atomic_write(path, before, meta["mode"])
         item["state"] = "rolled_back"
-    if failed:
-        manifest["state"] = "rollback_failed"
-        save_manifest(manifest_path, manifest)
-        return {"result": "rollback_failed", "state": "rollback_failed"}
     manifest["state"] = "rolled_back"
     save_manifest(manifest_path, manifest)
     return {"result": "rolled_back", "state": "rolled_back"}

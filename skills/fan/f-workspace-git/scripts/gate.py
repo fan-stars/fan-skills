@@ -105,27 +105,38 @@ def _deny(reason, diagnostics, site):
     }
 
 
+def _canonical_relative(path):
+    text = str(path).replace("\\", "/")
+    if text.startswith("/") or any(part == ".." for part in text.split("/")):
+        return None
+    parts = [part for part in text.split("/") if part not in {"", "."}]
+    return "/".join(parts)
+
+
 def _scope_items(scope):
+    if not isinstance(scope, (list, tuple)) or not scope:
+        return None
     items = []
-    for item in scope or []:
-        text = str(item).replace("\\", "/").strip("/")
-        items.append(text)
+    for item in scope:
+        text = str(item).replace("\\", "/")
+        canonical = _canonical_relative(text)
+        if canonical is None or not text or (not canonical and set(text) - {"."}):
+            return None
+        items.append(canonical)
     return items
 
 
 def _within_scope(rel, scope, repo):
-    text = str(rel).replace("\\", "/")
-    if text.startswith("/") or text.startswith("../") or "/../" in f"/{text}":
-        return False
     root = Path(repo).resolve()
+    relative = _canonical_relative(rel)
+    items = _scope_items(scope)
+    if relative is None or items is None:
+        return False
     try:
-        (root / text).resolve().relative_to(root)
+        (root / relative).resolve().relative_to(root)
     except ValueError:
         return False
-    relative = text[2:] if text.startswith("./") else text
-    for item in _scope_items(scope):
-        if item in {"", "."}:
-            return True
+    for item in items:
         if relative == item or relative.startswith(item + "/"):
             return True
     return False
@@ -189,7 +200,9 @@ def _match_snapshot(request):
         diagnostics.append({"field": "path_scope", "expected": "present", "actual": None})
     else:
         auth_scope = authorization.get("path_scope")
-        if _scope_items(auth_scope) != _scope_items(snapshot["path_scope"]):
+        auth_items = _scope_items(auth_scope)
+        snapshot_items = _scope_items(snapshot["path_scope"])
+        if auth_items is None or snapshot_items is None or auth_items != snapshot_items:
             diagnostics.append(
                 {"field": "path_scope", "expected": snapshot["path_scope"], "actual": auth_scope}
             )
@@ -331,7 +344,23 @@ def _git_add(request):
     paths = [str(path) for path in request.get("paths") or []]
     if not paths:
         raise RuntimeError("add requires paths")
-    result = _git(request["repo"], "add", "--", *paths)
+    normalized = [_canonical_relative(path) for path in paths]
+    if any(path is None or not path for path in normalized):
+        raise RuntimeError("add requires safe repository-relative paths")
+    result = subprocess.run(
+        [
+            "git",
+            "-C",
+            str(request["repo"]),
+            "--literal-pathspecs",
+            "add",
+            "--pathspec-from-file=-",
+            "--pathspec-file-nul",
+        ],
+        input="\0".join(normalized) + "\0",
+        capture_output=True,
+        text=True,
+    )
     if result.returncode != 0:
         raise RuntimeError(result.stderr.strip() or "git add failed")
 

@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "generatedAt": "2026-12-16T04:19:11Z",
+  "generatedAt": "2026-12-16T08:08:19Z",
   "skills": {
     "agent-browser": {
       "contentHash": "ecc7641aea05f85ca3b11e7759d32aaf52fe05946ab4b63739c7bf78a41237a2",
@@ -79,7 +79,7 @@
       "copyCount": 2
     },
     "f-boot-rules": {
-      "contentHash": "6091ccaf5284bb32aa6083c9cc4d1331a1b1c2e3077ccde69a75daa09d6ac094",
+      "contentHash": "25ee16c9a95bbeeb25717100ff3d63f824b1f8d747ab818f1977bbf8e3a145d0",
       "copyCount": 2
     },
     "f-boot-spec": {
@@ -123,7 +123,7 @@
       "copyCount": 2
     },
     "f-workspace-git": {
-      "contentHash": "2d7b405651545496381fdb3be4d04e9493de14cbb0d40644a9119ec1f9f7fe2d",
+      "contentHash": "95ab02e5283fbce81aa210988aa8d7778a225b640fad00fad1b5cde6195f0c5f",
       "copyCount": 2
     },
     "f-workspace-rules": {

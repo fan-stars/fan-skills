@@ -384,6 +384,30 @@ def legacy_read(workspace, mapping):
     return True
 
 
+def verify_sources(workspace, mapping):
+    profile = (mapping.get("presence") or {}).get("profile") or {}
+    fingerprints = {}
+    if profile.get("path") and profile.get("sha256"):
+        fingerprints[profile["path"]] = profile["sha256"]
+    used = {record.get("source_file") for record in mapping.get("records") or [] if record.get("source_file")}
+    for rel in sorted(used):
+        path = workspace / rel
+        expected = fingerprints.get(rel)
+        if not expected or not path.is_file() or digest(path.read_bytes()) != expected:
+            raise SyncReject("source-unverified")
+
+
+def verify_matrix(records, matrix):
+    cited = []
+    for record in records:
+        edge = fixture_edge(record.get("fixture"))
+        if edge is not None:
+            cited.append(edge_key(edge))
+    actual = [edge_key(edge) for edge in matrix.get("edges") or []]
+    if sorted(cited) != sorted(actual):
+        raise SyncReject("matrix-mismatch")
+
+
 def build_tree(records, confirms, matrix):
     allowed = manual_fields(records)
     confirmed = {}
@@ -471,6 +495,8 @@ def cmd_migrate(argv):
     if not profile.is_file():
         return blocked(args, stage_path, status, "pointer-missing", git_roots, before_hash)
     try:
+        verify_sources(workspace, mapping)
+        verify_matrix(mapping.get("records") or [], matrix)
         tree = build_tree(mapping.get("records") or [], args.confirm, matrix)
         text = render_project(tree)
         if any(token in text for token in ("/root/", "/tmp/", "/home/", "/Users/")):
