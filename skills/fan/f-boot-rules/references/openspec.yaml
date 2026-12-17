@@ -13,10 +13,10 @@
   未点名不切换主库。逻辑删除：已删 1，未删 0。主键 id-type 为 NONE。
 - Redis 缓存，Redisson。保护组件为 @Idempotent 与 @Lock4j，不自造第二套锁。
 - 安全：Spring Security。管理端权限注解
-  @PreAuthorize("@ss.hasPermission('<模块>:<资源>:<动作>')")。
+  @PreAuthorize("@ss.hasPermission('`<模块>:<资源>:<动作>`')")。
 - 代码按租户开启编写。application.yaml 里的 enable: false 只是部署态。表有 tenant_id 则 DO 继承 TenantBaseDO。忽略租户只用 @TenantIgnore、TenantUtils.executeIgnore 或 @TenantJob，并写明原因。细则见 f-boot-java skill。
 - 数据权限使用既有 @DataPermission，不在业务 SQL 里手写另一套部门过滤。
-- 接口返回 CommonResult<T>（code、msg、data）。成功码 0。
+- 接口返回 `CommonResult<T>`（code、msg、data）。成功码 0。
   全局错误码 [0, 999] 放 GlobalErrorCodeConstants。
   业务错误码以 ServiceErrorCodeRange 已登记区间为准，不在 context 列当前号段。
   新错误码写入该模块 ErrorCodeConstants，用 ServiceExceptionUtil.exception 抛出。
@@ -27,7 +27,7 @@
   WebSocket sender 默认 local。未点名不强制启用某个 broker。
 
 包与命名沿用芋道分层，不改成按领域横切的另一套包：
-module/<域>/controller/admin|app/<域>、vo、service、dal/dataobject、dal/mysql、dal/redis、
+`module/<域>/controller/admin|app/<域>`、vo、service、dal/dataobject、dal/mysql、dal/redis、
 convert、enums、api。
 数据对象 *DO，请求 *ReqVO / *PageReqVO，响应 *RespVO，转换 *Convert。
 Controller 不把 DO 直接返回给前端。入参使用 @Valid。
@@ -42,7 +42,7 @@ Redis DAO 在 dal/redis，OAuth2 在 dal/redis/oauth2。细则见 f-boot-java sk
 
 子仓开发 / 测试分支（适用于 BACKEND_DIR、FRONTEND_DIR；不约束祖先仓或
 仅改 openspec/docs/scripts 的规划提交）：
-- 开发分支：feature/<YYYYMM>/<DD>-<NNN>_<slug>
+- 开发分支：`feature/<YYYYMM>/<DD>-<NNN>_<slug>`
 - 测试分支：同一名字加 -test
 - 开发分支与 master 不写测试源码。feature/X 可回并开发线（评审通过即可），但不直接并进测试线。
 - feature/X-test 与测试线不回并开发线或 feature/X；开发线不直接并进 feature/X-test。拓扑详见 f-boot-git skill。

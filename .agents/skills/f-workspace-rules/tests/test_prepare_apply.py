@@ -363,3 +363,49 @@ class PrepareApplyTest(unittest.TestCase):
             self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
             written = (workspace / "AGENTS.md").read_text(encoding="utf-8")
             self.assertIn("${revision}", written)
+
+    def test_prepare_quotes_branch_formula_and_lists_directories(self):
+        with tempfile.TemporaryDirectory() as raw:
+            workspace = Path(raw) / "fan-idc"
+            (workspace / "docs").mkdir(parents=True)
+            nest = workspace / ".fan-skills" / "f-boot"
+            nest.mkdir(parents=True)
+            (nest / "project.yaml").write_text(
+                "project:\n  name: fan-idc\n  dialect: other\n"
+                "git:\n  branches:\n"
+                "    feature: 'feature/<YYYYMM>/<DD>-<NNN>_<slug>'\n",
+                encoding="utf-8",
+            )
+            result = run_sync(["--prepare", "--workspace", str(workspace)])
+            self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+            facts = facts_of(result.stdout)
+            self.assertIn("| 目录 | 用途 | 可写或只读 |", facts)
+            self.assertIn("| docs | 规划与证据 | 可写 |", facts)
+            self.assertIn("`feature/<YYYYMM>/<DD>-<NNN>_<slug>`", facts)
+            self.assertNotIn("- docs", facts)
+
+    def test_apply_database_name_keeps_one_revision_and_backticks(self):
+        with tempfile.TemporaryDirectory() as raw:
+            workspace = Path(raw) / "init-out"
+            workspace.mkdir()
+            agents = nine_agents().replace(
+                "分支公式：<分支公式>。",
+                "分支公式：feature/<YYYYMM>/<DD>-<NNN>_<slug>。",
+            ).replace(
+                "<目录表>",
+                "| 目录 | 用途 | 可写或只读 |\n|---|---|---|\n| docs | 规划与证据 | 可写 |",
+            ).replace(
+                "| <规范版本> | <修订日期> | 按模板合并 |",
+                "| v1.0.0 | 2026-01-01 | 由 f-workspace-rules 写出骨架 |\n"
+                "| v1.0.0 | 2026-01-01 | 按模板合并 |",
+            )
+            result = run_sync(
+                ["--apply", "--workspace", str(workspace), "--database-name", "fan_idc"],
+                stdin=wrap(agents),
+            )
+            self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+            written = (workspace / "AGENTS.md").read_text(encoding="utf-8")
+            self.assertIn("分支公式：`feature/<YYYYMM>/<DD>-<NNN>_<slug>`。", written)
+            self.assertIn("| 由 f-boot-init 生成 |", written)
+            self.assertNotIn("写出骨架", written)
+            self.assertNotIn("按模板合并", written)

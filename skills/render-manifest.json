@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "generatedAt": "2026-12-17T03:17:51Z",
+  "generatedAt": "2026-12-17T05:26:40Z",
   "skills": {
     "agent-browser": {
       "contentHash": "ecc7641aea05f85ca3b11e7759d32aaf52fe05946ab4b63739c7bf78a41237a2",
@@ -71,7 +71,7 @@
       "copyCount": 2
     },
     "f-boot-init": {
-      "contentHash": "0e82ba7d033975fe3235e543a42c03941684c48549292dbb3aed5a558b4375ba",
+      "contentHash": "a6922b9d2965e3af5077728649f690b9d71cd52347c46168b5e4e46f08d9aeb3",
       "copyCount": 2
     },
     "f-boot-java": {
@@ -79,7 +79,7 @@
       "copyCount": 2
     },
     "f-boot-rules": {
-      "contentHash": "3c53a5639fe2cfe5d07a924339b8e54a6b75aa36457b3c6fc6d55aa3af2a41ce",
+      "contentHash": "2cca02357314b1eb2325266fd475f382ae6a3ee7d14d5301e3ece1766122342e",
       "copyCount": 2
     },
     "f-boot-spec": {
@@ -127,7 +127,7 @@
       "copyCount": 2
     },
     "f-workspace-rules": {
-      "contentHash": "1d801d19f1286b3f7ad569e33ed810cf216c38473eba91d9ae6f4ff751e8df1d",
+      "contentHash": "c62cccd82a243e17fa2710f1556710f1f3975655bb4797f51c9bac7be1c441bc",
       "copyCount": 2
     },
     "f-yudao-boot-mini-graalvm": {

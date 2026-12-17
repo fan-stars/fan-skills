@@ -60,12 +60,12 @@ mvn -pl fan-server -am package -DskipTests
 
 ## 骨架
 
-本技能不创建 `AGENTS.md` 和 `openspec/config.yaml`。阶段 6 的项目事实交给 `f-boot-core`。缺文件由 `f-workspace-git` 整份写出模板。已有文件按固定顺序合并：`f-workspace-rules` 的 `scripts/sync.py --prepare --workspace <工作区根>`，然后模型合并，然后 `sync.py --apply --workspace <工作区根>`，然后 `f-boot-rules` 的 sync 追加缺失的 boot `RED-*`。`--database-name` 省略时保留 `<库名>`。第 10 节来自 `f-boot-rules` 的 `references/boundaries.md`，本技能不复制后三节正文。禁止用 16 节顺序合成并覆盖骨架。
+本技能不创建 `AGENTS.md` 和 `openspec/config.yaml`。阶段 6 的项目事实交给 `f-boot-core`。缺文件由 `f-workspace-git` 整份写出模板。已有文件按固定顺序合并：`f-workspace-rules` 的 `scripts/sync.py --prepare --workspace <工作区根>`，然后模型合并，然后 `sync.py --apply --workspace <工作区根>`，然后 `f-boot-rules` 的 sync 追加缺失的 boot `RED-*`。库名必须传 `--database-name`，值是项目名，短横线换成下划线，不得省略。第 10 节来自 `f-boot-rules` 的 `references/boundaries.md`，本技能不复制后三节正文。禁止用 16 节顺序合成并覆盖骨架。
 
 1. 缺 `AGENTS.md` 或 `openspec/config.yaml` 时，由 `f-workspace-git` 整份写出模板，写到判定出的工作区根，不写到祖先仓根。
 2. 调用 `f-workspace-rules` 的 `scripts/sync.py --prepare --workspace <工作区根>`。带 Boot 材料时第 10 节是 `boundaries.md`。
 3. 模型按合并 prompt 产出三段文本。
-4. 三段文本从标准输入交给 `f-workspace-rules` 的 `scripts/sync.py --apply --workspace <工作区根>`。库名用 `--database-name`，省略时保留 `<库名>`。
+4. 三段文本从标准输入交给 `f-workspace-rules` 的 `scripts/sync.py --apply --workspace <工作区根>`。库名必须传 `--database-name`，不得省略。
 5. 已有 `RED-CO-01` 后，才调用 `f-boot-rules` 的 `sync`，只追加缺失的 boot `RED-*`。没有 `RED-CO-01` 就停，不调用 `sync`，也不自己写入这五条。
 6. `--apply` 之后，`openspec/config.yaml` 已存在时运行下面的 `write_openspec.py`。文件已存在时只报告缺键，不改文件。本技能不创建该文件。标准输出只有一行：`没有缺键`，或 `缺键：` 接上缺失的名字，名字只在 `schema`、`context`、`rules`、`operations`、`BASE_PACKAGE` 之中。
 

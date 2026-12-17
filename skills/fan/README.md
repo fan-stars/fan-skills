@@ -195,7 +195,7 @@ IDE 只用于查看，不写回仓库。不在这里切分支。没有 project.y
 
 #### 注意事项
 
-目标非空即停。阶段 2 全部改名完成后写根 .gitignore；符号链接、非普通文件、只读、硬链接数 > 1 停机。不改旧初始化技能，不调 create-agentsmd，不克隆 vben。未授权不建库、不推送。本技能不创建 AGENTS.md 与 openspec/config.yaml。库名省略时保留尖括号槽。端口只写运行时 env。
+目标非空即停。阶段 2 全部改名完成后写根 .gitignore；符号链接、非普通文件、只读、硬链接数 > 1 停机。不改旧初始化技能，不调 create-agentsmd，不克隆 vben。未授权不建库、不推送。本技能不创建 AGENTS.md 与 openspec/config.yaml。库名必须传入，短横线换成下划线，不得省略。端口只写运行时 env。
 
 ### `f-boot-java`
 

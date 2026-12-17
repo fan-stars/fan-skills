@@ -395,6 +395,61 @@ SLOTS = (
     "库名",
     "可执行模块",
 )
+ANGLE_TOKEN = re.compile(
+    r"(?<!`)([A-Za-z0-9_.*|:/'-]*<[^`\n]+>[A-Za-z0-9_.*|:/'-]*)(?!`)"
+)
+
+
+def code_span(text):
+    text = str(text).strip()
+    if text in {"", "无"} or (text.startswith("`") and text.endswith("`")):
+        return text
+    if "<" in text and ">" in text:
+        return f"`{text}`"
+    return text
+
+
+def protect_angles(text):
+    def repl(match):
+        token = match.group(1)
+        if re.fullmatch(r"<[^<>]+>", token) and token[1:-1] in SLOTS:
+            return token
+        return f"`{token}`"
+
+    return ANGLE_TOKEN.sub(repl, text)
+
+
+def force_init_revision(text):
+    version = version_of(text) or "v1.0.0"
+    today = datetime.date.today().isoformat()
+    heading = "## 修订记录"
+    start = text.find(heading)
+    if start < 0:
+        return text
+    rest = text[start + len(heading):]
+    next_heading = re.search(r"\n## ", rest)
+    end = start + len(heading) + (next_heading.start() if next_heading else len(rest))
+    body = (
+        "\n\n改红线句子升 minor。只改说明升 patch。版本号不跟别的工作区对齐。\n\n"
+        "| 版本 | 日期 | 说明 |\n"
+        "|---|---|---|\n"
+        f"| {version} | {today} | 由 f-boot-init 生成 |\n"
+    )
+    return text[:start] + heading + body + text[end:]
+
+
+def fill_database_name(text, database_name):
+    text = text.replace("`<库名>`", f"`{database_name}`")
+    return text.replace("<库名>", f"`{database_name}`")
+
+
+def normalize_agents(text, database_name):
+    if database_name:
+        text = fill_database_name(text, database_name)
+        text = force_init_revision(text)
+    return protect_angles(text)
+
+
 BOOT_PREFIXES = (
     "RED-GIT",
     "RED-TEST",
@@ -457,6 +512,17 @@ def section_titles(boot):
         + ["## 模板、数据库与运行边界"]
         + NINE_TITLES[8:]
     )
+
+
+def section_body(text, heading):
+    start = text.find(heading)
+    if start < 0:
+        return ""
+    rest = text[start + len(heading):]
+    next_heading = re.search(r"\n## ", rest)
+    if next_heading:
+        rest = rest[:next_heading.start()]
+    return rest
 
 
 def h2_lines(text):
@@ -808,7 +874,7 @@ def command_rows(workspace, project, boot):
         test = "无"
         back_build = ""
     if back_build and front_build != "无":
-        build = back_build + ";" + front_build
+        build = back_build + "; " + front_build
     elif back_build:
         build = back_build
     else:
@@ -831,17 +897,28 @@ def command_rows(workspace, project, boot):
     return [(name, filled(command)) for name, command in rows], extra
 
 
+DIRECTORY_PURPOSE = {
+    ".fan-skills": "项目事实",
+    "docs": "规划与证据",
+    "openspec": "规划",
+    "scripts": "运行脚本",
+}
+
+
 def directory_table(workspace, children):
     names = set(children)
-    lines = []
+    lines = ["| 目录 | 用途 | 可写或只读 |", "|---|---|---|"]
+    found = False
     for child in sorted(Path(workspace).iterdir(), key=lambda item: item.name):
         if not child.is_dir() or child.name == ".git":
             continue
+        found = True
         if child.name in names:
-            lines.append(f"- {child.name}：独立 Git 仓")
+            purpose = "独立 Git 仓"
         else:
-            lines.append(f"- {child.name}")
-    return "\n".join(lines) if lines else "无"
+            purpose = DIRECTORY_PURPOSE.get(child.name, "目录")
+        lines.append(f"| {child.name} | {purpose} | 可写 |")
+    return "\n".join(lines) if found else "无"
 
 
 def enabled_modules(text):
@@ -977,8 +1054,8 @@ def fact_block(workspace, project, existing, children, database_name):
         f"<项目一句话>：{project_sentence(existing, workspace)}",
         "<目录表>：",
         directory_table(workspace, children),
-        f"<分支公式>：{branch}",
-        f"<测试所在分支>：{test_branch}",
+        f"<分支公式>：{code_span(branch)}",
+        f"<测试所在分支>：{code_span(test_branch)}",
         f"<祖先仓scope>：{scope}",
         f"<可执行模块>：{server}",
         f"<修订日期>：{datetime.date.today().isoformat()}",
@@ -1177,6 +1254,24 @@ def validate_agents(agents, config, workspace, existing, boot, database_name):
                 return "校验失败：<库名> 必须替换为传入的库名"
         elif "<库名>" not in agents:
             return "校验失败：未传入库名时必须保留 <库名>"
+    for line in agents.splitlines():
+        if not line.startswith("分支公式："):
+            continue
+        bare = [token for token in re.findall(r"<([^<>]+)>", line) if token not in SLOTS]
+        if bare and "`" not in line:
+            return "校验失败：分支公式里的尖括号必须放在反引号中"
+    if "<目录表>" not in agents and "## 项目概览与目录" in agents:
+        overview = section_body(agents, "## 项目概览与目录")
+        if "| 目录 |" not in overview or "| 用途 |" not in overview or "| 可写或只读 |" not in overview:
+            return "校验失败：目录必须是三列表"
+    if database_name:
+        revision = section_body(agents, "## 修订记录")
+        data_rows = [
+            line for line in revision.splitlines()
+            if line.startswith("|") and "版本" not in line and "---" not in line
+        ]
+        if data_rows != [f"| {version_of(agents)} | {datetime.date.today().isoformat()} | 由 f-boot-init 生成 |"]:
+            return "校验失败：传入库名时修订记录只能有一行，说明为由 f-boot-init 生成"
     return command_table_error(agents)
 
 
@@ -1236,14 +1331,16 @@ def apply(workspace, model_text, database_name=None):
     existing = read_if_file(workspace / "AGENTS.md")
     project = load_project(workspace)
     boot = boot_enabled(project)
-    error = validate_agents(parsed["agents"], parsed["config"], workspace, existing, boot, database_name)
+    agents = normalize_agents(parsed["agents"], database_name)
+    config = parsed["config"] if parsed["config"].strip() == "无" else protect_angles(parsed["config"])
+    error = validate_agents(agents, config, workspace, existing, boot, database_name)
     if error:
         print(error)
         return 2
-    write_report(existing, parsed["agents"])
-    atomic_write(workspace / "AGENTS.md", parsed["agents"])
-    if parsed["config"].strip() != "无" and (workspace / "openspec").is_dir():
-        atomic_write(workspace / "openspec" / "config.yaml", parsed["config"])
+    write_report(existing, agents)
+    atomic_write(workspace / "AGENTS.md", agents)
+    if config.strip() != "无" and (workspace / "openspec").is_dir():
+        atomic_write(workspace / "openspec" / "config.yaml", config)
     return 0
 
 
