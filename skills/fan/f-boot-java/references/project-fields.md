@@ -34,7 +34,7 @@
 - 值：口令、令牌、以 `/` 或 `~` 或盘符开头的路径、含 `..` 的路径
 - 任何错误码活号（所有者是 `ServiceErrorCodeRange`）
 
-不在字段表里的键按未知字段拒绝，`f-boot-core` 的 `check-project.py` 返回 `UNKNOWN_FIELD`。
+不在字段表里的键按未知字段拒绝，`f-boot-core` 的 `check-project.py` 返回 `UNKNOWN_FIELD`。`frontends` 是可选名单，由 `f-boot-core` 校验，不按未知字段拒绝。
 
 ## `constraints.md`
 

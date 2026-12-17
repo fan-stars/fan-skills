@@ -1,6 +1,6 @@
 ---
 name: f-boot-vue3
-description: fan-base 派生项目的 Vue3 前端细则。仅当工作区存在 `.fan-skills/f-boot/project.yaml` 时使用；从 project.yaml 取目录、catalog 与分支，不猜默认值。
+description: "Use when editing the admin Vue 3 app or a registered user frontend whose framework is vue3. Triggers: Vue 页面, 管理端前端, 用户端 Vue3."
 requires:
   - f-boot-core
   - f-boot-git
@@ -13,6 +13,8 @@ requires:
 没有 `.fan-skills/f-boot/project.yaml` 就停止并说明本仓没有 v2 项目事实。先读它。缺键即停，说出键名。
 
 必填键见 `references/project-fields.md`，缺键即停。
+
+改动落在管理端路径时沿用现有条文；落在 `framework` 为 `vue3` 的用户端路径时不使用管理端条文，项目文件 `.fan-skills/f-boot/frontends/<id>.md` 存在才读。一次改动同时落在两个已登记前端目录时停，不编辑，也不运行 `STD-FE-05`。落在已登记路径之外就停并说出路径。用户端不把 `STD-FE-05` 当格式化约定，停并说明这个前端还没有格式化约定。
 
 ## 必须
 
