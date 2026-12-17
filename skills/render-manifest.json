@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "generatedAt": "2026-12-17T05:51:51Z",
+  "generatedAt": "2026-12-17T16:02:52Z",
   "skills": {
     "agent-browser": {
       "contentHash": "ecc7641aea05f85ca3b11e7759d32aaf52fe05946ab4b63739c7bf78a41237a2",
@@ -59,15 +59,19 @@
       "copyCount": 2
     },
     "f-boot-core": {
-      "contentHash": "5011443d3b9ae4b79aec3f31c7e5db86c94f45b54f611eea5a997c7f39cbc61a",
+      "contentHash": "e453e11466ea556a18191c3a41fce867132be01e21f5ed48c43c17add4264981",
       "copyCount": 1
     },
     "f-boot-format": {
-      "contentHash": "ea0d5b3acf57af0324250684663218e0d95bc0bfcc90ab65b343dcbec21467df",
+      "contentHash": "3aeae152e39d31190a8b89a8bd5c9e29a04e9f918fdafcb1d924c2b268c43e1c",
       "copyCount": 1
     },
+    "f-boot-frontend-init": {
+      "contentHash": "50f75d7632dfcf969fd4f27e22ca9285a4646b0f1b6875c4b334a31155670fcc",
+      "copyCount": 2
+    },
     "f-boot-git": {
-      "contentHash": "0a0b9525ca1571265bfbeff1ad14c8fb263548fe4ce82ed04f41d05eb63b75a8",
+      "contentHash": "ed95d792f0940a25b6b86b656495a3a58062877a16fec57c56ff86eb24a8dd52",
       "copyCount": 2
     },
     "f-boot-init": {
@@ -75,11 +79,11 @@
       "copyCount": 2
     },
     "f-boot-java": {
-      "contentHash": "0473601a3f44cf0986655eb7eb08aa5746647fb91949405112ab91da7276eb92",
+      "contentHash": "52e1b2bf3ad08d750173ce80de9bebad59915215396bc456a15ee7ea36163e9f",
       "copyCount": 2
     },
     "f-boot-rules": {
-      "contentHash": "4194d29962d0c1f83729a6e90ae70c08166812f586542a5a4163f13c13bb241c",
+      "contentHash": "dbd1825ed99db83cee5f6b187462e6d6f77361448846fd27d192d0681060d8b8",
       "copyCount": 2
     },
     "f-boot-spec": {
@@ -87,7 +91,7 @@
       "copyCount": 2
     },
     "f-boot-vue3": {
-      "contentHash": "7a18e8666b33137752120103a34a865215c95e3e83fa93ddb3248867ddf81459",
+      "contentHash": "24aa150bf950723e598e11ed62b8057aeebc8e64a3f0da5892b5724ea4af6460",
       "copyCount": 2
     },
     "f-enterprise-source-reverse-engineering": {

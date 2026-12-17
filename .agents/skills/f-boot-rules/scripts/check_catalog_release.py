@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""只读检查十个现行入口、退役记录的残留目录和 fan127 本机发布证据。"""
+"""只读检查十一个现行入口、退役记录的残留目录和当前机器发布证据。必须传入 --alias。"""
 
 from __future__ import annotations
 
@@ -23,6 +23,7 @@ CANONICAL = {
     "f-boot-spec": {"categories": ("fan", "spec"), "requires": ("f-boot-core",)},
     "f-boot-rules": {"categories": ("fan", "workflow"), "requires": ("f-boot-core", "f-boot-spec", "f-workspace-rules")},
     "f-boot-init": {"categories": ("fan", "workflow"), "requires": ("f-boot-core", "f-boot-rules")},
+    "f-boot-frontend-init": {"categories": ("fan", "workflow"), "requires": ("f-boot-core",)},
 }
 BLOCKING = {"offline", "blocked", "failed", "rollback_failed"}
 TRANSIENT_DIRS = {"__pycache__", ".pytest_cache", ".mypy_cache", ".ruff_cache", ".venv"}
@@ -70,8 +71,8 @@ def _load_json(path: Path) -> dict:
     return json.loads(path.read_text(encoding="utf-8"))
 
 
-def _machines_verified(machines: list) -> bool:
-    current = [item for item in machines if item.get("alias") == "fan127"]
+def _machines_verified(machines: list, alias: str) -> bool:
+    current = [item for item in machines if item.get("alias") == alias]
     return len(current) == 1 and current[0].get("state") == "verified"
 
 
@@ -199,7 +200,7 @@ def _machine_stage(machine, skill_items, catalog_ok):
     return {"phase": phase, "state": state}
 
 
-def check_release(library, roster_path, machines, projects, release_id="20261215-composable-skills", checked_at=None, evidence_path="release-evidence.yaml", retirements=None, retirement_result=None) -> dict:
+def check_release(library, roster_path, machines, projects, release_id="20261215-composable-skills", checked_at=None, evidence_path="release-evidence.yaml", retirements=None, retirement_result=None, *, alias: str) -> dict:
     # 历史调用方可继续传退役声明，判断只使用本次读取的现场。
     library, roster_path = Path(library), Path(roster_path)
     problems, hashes = [], {}
@@ -218,13 +219,13 @@ def check_release(library, roster_path, machines, projects, release_id="20261215
     stages = {"catalog": {"phase": "catalog-rendered" if catalog_ok else "prepared", "state": "verified" if catalog_ok else "blocked"}}
     observed_machines = []
     for machine in machines:
-        alias = machine.get("alias")
-        stage = _machine_stage(machine, [item for item in items if item["machineAlias"] == alias], catalog_ok)
-        stages[alias] = stage
-        observed_machines.append({"alias": alias, "state": stage["state"]})
+        machine_alias = machine.get("alias")
+        stage = _machine_stage(machine, [item for item in items if item["machineAlias"] == machine_alias], catalog_ok)
+        stages[machine_alias] = stage
+        observed_machines.append({"alias": machine_alias, "state": stage["state"]})
     for name, item in projects.items():
         stages[name] = _copy_project(item)
-    machines_ok = _machines_verified(observed_machines)
+    machines_ok = _machines_verified(observed_machines, alias)
     install = catalog_ok and not delta and machines_ok
     shim_deleted = not retained
     cutover = install and _projects_allow(projects) and shim_deleted
@@ -234,7 +235,7 @@ def check_release(library, roster_path, machines, projects, release_id="20261215
         "rosterDelta": delta, "rosterApplied": False, "phase": phase,
         "cutoverComplete": cutover, "shimDeleted": shim_deleted,
         "shimsRetained": retained, "stages": stages, "releaseId": release_id,
-        "verificationScope": {"kind": "local", "machineAliases": ["fan127"]},
+        "verificationScope": {"kind": "local", "machineAliases": [alias]},
         "items": items,
     }
 
@@ -250,7 +251,8 @@ def render_evidence(result: dict) -> str:
 
 
 def main(argv=None) -> int:
-    parser = argparse.ArgumentParser(description="检查 canonical 发布现场（仅 fan127 本机门禁）")
+    parser = argparse.ArgumentParser(description="检查 canonical 发布现场（仅当前机器门禁）")
+    parser.add_argument("--alias", required=True, help="当前机器别名")
     for name in ("library", "roster", "machines", "projects"):
         parser.add_argument("--" + name, required=True)
     parser.add_argument("--release-id", default="20261215-composable-skills")
@@ -259,7 +261,7 @@ def main(argv=None) -> int:
     args = parser.parse_args(argv)
     machines = yaml.safe_load(Path(args.machines).read_text(encoding="utf-8")) or []
     projects = yaml.safe_load(Path(args.projects).read_text(encoding="utf-8")) or {}
-    result = check_release(args.library, args.roster, machines, projects, release_id=args.release_id, checked_at=args.checked_at, evidence_path=args.evidence_path)
+    result = check_release(args.library, args.roster, machines, projects, release_id=args.release_id, checked_at=args.checked_at, evidence_path=args.evidence_path, alias=args.alias)
     sys.stdout.write(render_evidence(result))
     return 0 if result["ok"] else 1
 

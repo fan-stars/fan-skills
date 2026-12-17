@@ -32,6 +32,9 @@ SENSITIVE_VALUE = re.compile(
     r"|-----BEGIN [A-Z ]*PRIVATE KEY-----"
     r"|mysql://[^/\s:]+:[^/\s@]+@"
 )
+USER_ID = re.compile(r"^[a-z][a-z0-9-]{0,62}$")
+USER_FRAMEWORK = re.compile(r"^[a-z][a-z0-9-]{0,30}$")
+FRONTEND_OPERATIONS = ("read-facts", "format", "rules-sync")
 
 
 def error(code, field, message=None):
@@ -263,6 +266,17 @@ def walk_value(value, spec, path, errors, workspace, schema):
                 errors.append(error("TYPE_INVALID", item_path))
                 continue
             walk_object(item, schema["rule"]["fields"], item_path, errors, workspace, schema)
+        return
+    if kind == "frontend-array":
+        if not isinstance(value, list):
+            errors.append(error("TYPE_INVALID", path))
+            return
+        for index, item in enumerate(value):
+            item_path = f"{path}[{index}]"
+            if not isinstance(item, dict):
+                errors.append(error("TYPE_INVALID", item_path))
+                continue
+            walk_object(item, schema["frontendItem"]["fields"], item_path, errors, workspace, schema)
 
 
 def walk_object(data, fields, path, errors, workspace, schema):
@@ -303,7 +317,91 @@ def check_text(text, workspace):
     schema = load_schema()
     errors = list(parse_errors)
     walk_object(data, schema["nodes"], "", errors, workspace, schema)
+    if not errors:
+        errors.extend(check_frontends(data))
     return {"ok": not errors, "errors": errors}
+
+
+def directory_segments(value):
+    text = str(value).replace("\\", "/")
+    segments = []
+    for part in text.split("/"):
+        if part in ("", "."):
+            continue
+        if part == "..":
+            if not segments:
+                return None
+            segments.pop()
+            continue
+        segments.append(part)
+    return segments
+
+
+def segments_overlap(left, right):
+    if left == right:
+        return True
+    if len(left) < len(right):
+        return right[: len(left)] == left
+    if len(right) < len(left):
+        return left[: len(right)] == right
+    return False
+
+
+def check_frontends(data):
+    items = data.get("frontends") or []
+    errors = []
+    occupied = []
+    anchors = [data["repositories"]["frontend"]["path"]]
+    reference = data.get("repositories", {}).get("reference")
+    if isinstance(reference, dict) and reference.get("path"):
+        anchors.append(reference["path"])
+    for raw in anchors:
+        segments = directory_segments(raw)
+        if segments is not None:
+            occupied.append(segments)
+    seen = set()
+    for index, item in enumerate(items):
+        field = f"frontends[{index}]"
+        ident = item.get("id")
+        if (
+            not isinstance(ident, str)
+            or ident == "admin"
+            or USER_ID.fullmatch(ident) is None
+            or ident in seen
+        ):
+            errors.append(error("TYPE_INVALID", f"{field}.id"))
+        else:
+            seen.add(ident)
+        framework = item.get("framework")
+        if not isinstance(framework, str) or USER_FRAMEWORK.fullmatch(framework) is None:
+            errors.append(error("TYPE_INVALID", f"{field}.framework"))
+            framework = None
+        if "skill" in item and (framework is None or item.get("skill") != f"f-boot-{framework}"):
+            errors.append(error("TYPE_INVALID", f"{field}.skill"))
+        segments = directory_segments(item.get("path", ""))
+        if segments is None or any(segments_overlap(segments, other) for other in occupied):
+            errors.append(error("PATH_OUTSIDE_ROOT", f"{field}.path"))
+        else:
+            occupied.append(segments)
+    return errors
+
+
+def synthesized_frontends(data):
+    framework = data["frontend"]["framework"]
+    admin = {
+        "id": "admin",
+        "role": "admin",
+        "path": data["repositories"]["frontend"]["path"],
+        "framework": framework,
+        "catalogFile": data["frontend"]["catalogFile"],
+        "skill": f"f-boot-{framework}",
+    }
+    users = []
+    for item in data.get("frontends") or []:
+        entry = copy.deepcopy(item)
+        entry["skill"] = f"f-boot-{entry['framework']}"
+        users.append(entry)
+    return [admin, *users]
 
 
 def apply_defaults(data, fields):
@@ -356,6 +454,8 @@ def resolve_text(text, operation, workspace, repo):
         return {"ok": False, "errors": parse_errors or [error("TYPE_INVALID", "<document>")]}
     apply_defaults(data, schema["nodes"])
     facts = project(data, schema["operations"][operation])
+    if operation in FRONTEND_OPERATIONS:
+        facts["frontends"] = synthesized_frontends(data)
     facts["workspace_root"] = str(Path(workspace).resolve())
     facts["declared_repo_root"] = str(repo_path(workspace, repo).resolve())
     return {"ok": True, "facts": facts}

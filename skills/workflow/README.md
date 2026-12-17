@@ -12,6 +12,7 @@
 | `domain-modeling` | `skills/workflow/domain-modeling/` | 主动打磨项目领域模型：统一语言、边界场景与架构决策落盘。 | [skills.sh](https://skills.sh/mattpocock/skills/domain-modeling) | [GitHub](https://github.com/mattpocock/skills/blob/main/skills/engineering/domain-modeling/SKILL.md) |
 | `f-base-project-initializer` | `skills/workflow/f-base-project-initializer/` | 从固定 fan-base / fan-base-vben 模板克隆并重命名，生成可运行的 Fan 全栈新项目。 | 暂无 | [GitHub](https://github.com/fan-stars/fan-skills/blob/master/.agents/skills/f-base-project-initializer/SKILL.md) |
 | `f-base-project-initializer-cn` | `skills/workflow/f-base-project-initializer-cn/` | 中文指引：从固定 fan-base / fan-base-vben 模板初始化并重命名 Fan 全栈项目。 | 暂无 | [GitHub](https://github.com/fan-stars/fan-skills/blob/master/.agents/skills/f-base-project-initializer-cn/SKILL.md) |
+| `f-boot-frontend-init` | `skills/workflow/f-boot-frontend-init/` | 当前 Boot 工作区要新增或接入用户端，或要按用户原文生成该前端红线时使用。 | 暂无 | [本仓库](../../.agents/skills/f-boot-frontend-init/SKILL.md) |
 | `f-boot-git` | `skills/workflow/f-boot-git/` | 判断本项目允许哪个分支做什么，解释角色、分支公式、测试线和合并政策。 | 暂无 | [本仓库](../../.agents/skills/f-boot-git/SKILL.md) |
 | `f-boot-init` | `skills/workflow/f-boot-init/` | 从 fan-base 与 fan-base-vue3 固定模板，在空工作区初始化可验证的 Fan 新项目。 | 暂无 | [本仓库](../../.agents/skills/f-boot-init/SKILL.md) |
 | `f-boot-rules` | `skills/workflow/f-boot-rules/` | 组装 Boot 项目需要哪些入口，编排路由、项目边界和 spec 提供的产物片段。 | 暂无 | [本仓库](../../.agents/skills/f-boot-rules/SKILL.md) |
@@ -110,6 +111,26 @@
 #### 注意事项
 
 与英文版 `f-base-project-initializer` 同源，按用户语言二选一，勿同时执行。非空目标目录不得覆盖；无用户远程时不推送。运行参数只写 `scripts/runtime/<os>/config/`。
+
+### `f-boot-frontend-init`
+
+**路径**：`skills/workflow/f-boot-frontend-init/`
+
+#### 核心能力
+
+经 f-boot-core 读取规范化后的 frontends：第一项是合成管理端，其后是用户端。缺 id、framework 或 path 时停下询问，不猜。按 references/generate.md 取得只含项目红线与共用候选的结果，每条出处只能是用户原话或项目字段名。父智能体把项目红线写入与 project.yaml 同目录的 frontends/<id>.md；共用候选列出后，用户留下的才写入框架技能；通过 check-project.py 的用户端条目才写入 project.yaml 的 frontends。
+
+#### 适用场景
+
+工作区已有 project.yaml，需要登记用户端，或要把这次说出的前端约束分成只属于该项目的红线与可复用的框架候选时使用。
+
+#### 主要覆盖内容
+
+覆盖规范化 frontends 的读取、缺字段追问、项目红线与共用候选的划分、frontends/<id>.md 的写入条件，以及校验通过后写入 project.yaml。子智能体不写文件、不建库、不改分支、不提交。
+
+#### 注意事项
+
+没有 project.yaml 或解析失败就停。没有项目红线时不建空文件。未确认前不改框架技能里已有的共用红线。框架技能尚不存在时只建立不含红线的骨架。校验失败则不写 project.yaml。
 
 ### `f-boot-git`
 

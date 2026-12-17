@@ -13,6 +13,7 @@ requires:
 ## 必须
 
 - `RED-GIT-01` 格式化只处理本次改动文本；新开发 import 要格式化，上游文件不重排、不删除原有 import。
+- 本入口只格式化 `repositories.backend.path` 下的 Java。不格式化任何前端目录。不新增前端命令。
 
 ## 格式化与 import
 

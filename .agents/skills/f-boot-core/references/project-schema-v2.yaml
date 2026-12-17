@@ -18,6 +18,7 @@ topLevel:
   - java
   - database
   - frontend
+  - frontends
   - git
 enums:
   project.dialect: [yudao, fan]
@@ -35,6 +36,7 @@ operations:
     - repositories.frontend.path
     - repositories.reference.path
     - repositories.reference.readOnly
+    - frontends
   format:
     - java.basePackage
     - java.groupId
@@ -42,6 +44,7 @@ operations:
     - frontend.catalogFile
     - repositories.backend.path
     - repositories.frontend.path
+    - frontends
   git-read:
     - git.branches.development
     - git.branches.testing
@@ -78,6 +81,7 @@ operations:
     - git.commit.ancestorScope
     - git.policy.allow
     - git.policy.deny
+    - frontends
 nodes:
   project:
     type: object
@@ -165,6 +169,10 @@ nodes:
         required: true
         nonEmpty: true
         pathKind: pointer
+  frontends:
+    type: frontend-array
+    required: false
+    default: []
   git:
     type: object
     required: true
@@ -218,6 +226,35 @@ nodes:
             type: rule-array
             required: false
             default: []
+frontendItem:
+  type: object
+  fields:
+    id:
+      type: string
+      required: true
+      nonEmpty: true
+    role:
+      type: string
+      required: true
+      enum: [user]
+    framework:
+      type: string
+      required: true
+      nonEmpty: true
+    path:
+      type: string
+      required: true
+      nonEmpty: true
+      pathKind: workspace
+    skill:
+      type: string
+      required: false
+      nonEmpty: true
+    catalogFile:
+      type: string
+      required: false
+      nonEmpty: true
+      pathKind: pointer
 rule:
   type: object
   fields:

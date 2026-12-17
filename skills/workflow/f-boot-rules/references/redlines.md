@@ -29,7 +29,7 @@
 - `RED-GIT-02` 祖先仓非合并提交使用 `project.yaml` 的 `git.commit.ancestorScope` 作为 scope，形式为 `type(scope): 中文摘要`；合并提交除外，保留 git 默认信息。未点名不 push。
 - `RED-TEST-01` 开发分支和 `project.yaml` 的 `git.branches.development` 不写测试源码。测试只写匹配 `git.branches.featureTest` 的分支。生成器工具（`*Reactor`、`*ReactorMain`）不是测试用例，可在开发分支修改，但不得新增 `*Test.java`。
 - `RED-CODEGEN-01` 基础 CRUD 类只用 `f-base-codegen-mcp` 生成，生成后按 `f-boot-java` 的「生成后 8 项核对」节人工核对。
-- `RED-FE-01` 前端只改 `project.yaml` 的 `repositories.frontend.path`。未点名不改 `project.yaml` 的 `repositories.reference.path`。
+- `RED-FE-01` 只改本次点名的前端目录。没有点名时，目录是 `repositories.frontend.path`。未点名不改其他前端目录，也不改 `repositories.reference.path`。
 - `RED-FE-02` 页面使用 vue3 现有 Element Plus 与仓内自定义组件。业务页由菜单 `component` 挂载。列表页查询区用 `SearchForm`，页面级操作放表格上方靠右。
 - `RED-READ-01` 见「协作关系」。写 Spec、计划或改代码前先读完本文件红线和对应细则。声明句下列出读过的文件和规则编号，否则视为没有阅读。
 - `RED-SPEC-01` 没有可观察行为变化时不发明 OpenSpec 需求，用 `skip_specs: true`。
