@@ -9,7 +9,7 @@ requires:
 
 # f-boot-rules
 
-持有通用红线、通用章节和 OpenSpec 的 boot 事实片段。正文在 `references/`，不在本文件展开。`RED-CO-*` 不在 `references/redlines.md`，本技能不写入这五条。
+持有通用红线、通用章节和 OpenSpec 的 boot 事实片段。正文在 `references/`，不在本文件展开。第 10 节只在 `references/boundaries.md`。`RED-CO-*` 不在 `references/redlines.md`，本技能不写入这五条。
 
 ## 参数
 
@@ -19,7 +19,7 @@ requires:
 | `categories` | `workspace`、`backend`、`admin-vue3`，可多选；空列表停 |
 | `mode` | `init`、`sync` 或 `openspec` |
 | `agentsPath` | `sync` 需要 |
-| `openspecPath` | `openspec` 需要；另加必填 `dialect`、项目名、后端目录、前端目录、`groupId`、基础包、模块列表 |
+| `openspecPath` | `openspec` 需要目标路径。文件已存在时只报告缺键，不追加 |
 | `agentsVersion` | `init` 调用 `render.py` 时必填，写入协作关系声明句 |
 
 ## 模式
@@ -42,6 +42,8 @@ stdout 顺序：`moduleChain`、`---MODULE---`、通用章节、`---CHAPTERS---`
 
 ### sync
 
+在 `f-workspace-rules` 的 `sync.py --prepare`、模型合并、`sync.py --apply` 之后运行。只追加缺失的 boot `RED-*`。
+
 调用：
 
 ```bash
@@ -52,22 +54,14 @@ python3 scripts/sync_agents.py --agents <agentsPath> --dialect <dialect> --categ
 
 ### openspec
 
-配置不存在时退出码 2，不在这里创建。已存在且本次 `--base-package` 已在 `context` 时停，并报告「已有 boot 事实，不追加」。没有基础包时才追加片段和 `<!-- boot-context -->`。标记已在同样停。
-
-调用：
-
-```bash
-python3 scripts/write_openspec.py --out <openspecPath> --dialect <dialect> --project <n> --backend <b> --frontend <f> --group <g> --base-package <pkg> --modules <m>
-```
-
-`--dialect` 必填（`fan` 或 `yudao`）。追加前替换 `{server}`、`{dependencies}`、`{common}`、`{frameworkGlob}`、`{mqModule}`、`BASE_PACKAGE`。其中消息模块来自 `dialects.yaml` 的 `mqModule`，基础包来自 `--base-package`。缺任何调用方事实或未知方言则停、不写。
+配置不存在时退出码 2，不在这里创建。文件已存在时只报告缺哪些键，不追加。`write_openspec.py` 在配置文件已存在时不追加，只报告缺键。本模式不把它当作追加写入。写入由 `sync.py --apply` 与 `f-workspace-git` 负责。
 
 ## 停机条件
 
 - 目标 `AGENTS.md` 没有 `RED-CO-01`：停，不调用脚本，也不自己写入这五条。说明先跑 `f-workspace-git`
 - 不认识的 `dialect` 或 category id：停，不写文件
 - `sync`：目标不是文件，或没有 `## 红线`：退出码 2，不创建文件
-- `openspec`：配置不存在、未知方言或任一事实为空：退出码 2，不写文件。本次 `--base-package` 已在 `context`，或 `<!-- boot-context -->` 已在：停，不追加
+- `openspec`：配置不存在时退出码 2，不创建文件。文件已存在时只报告缺键，不追加
 
 ## 报告字段
 
@@ -75,4 +69,4 @@ python3 scripts/write_openspec.py --out <openspecPath> --dialect <dialect> --pro
 
 - `init`：三段文字，外加所用红线编号
 - `sync`：追加的编号、因正文不同而保留的编号、未改时的说明
-- `openspec`：追加的片段，或因配置不存在、已有基础包、标记已在而停止
+- `openspec`：缺哪些键。文件已存在时只报告，不追加

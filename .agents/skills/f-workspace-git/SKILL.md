@@ -14,7 +14,7 @@ requires: []
 
 # 检出与暂存
 
-判断当前目录属于祖仓还是子仓，再决定主检出或子仓 `.worktrees/`。模板在 `f-workspace-rules/references/AGENTS.md` 与 `f-workspace-rules/references/openspec.yaml`。新建缺的文件时整份写出这两份模板，尖括号槽不填，不写技术栈。`RED-CO-01` 至 `RED-CO-05` 在模板两处与下面同一句。
+判断当前目录属于祖仓还是子仓，再决定主检出或子仓 `.worktrees/`。模板在 `f-workspace-rules/references/AGENTS.md` 与 `f-workspace-rules/references/openspec.yaml`。新建缺的文件时整份写出这两份模板，写到判定出的工作区根，不写到祖先仓根。尖括号槽不填，不写技术栈。`RED-CO-01` 至 `RED-CO-05` 在模板两处与下面同一句。
 
 ## 红线
 
@@ -28,7 +28,7 @@ requires: []
 
 下面五步即检出判断顺序。
 
-1. 分辨当前目录属于祖仓还是某个子仓。工作区根是祖先仓跟踪树里、不在嵌套 `.git` 仓内、含有 `AGENTS.md` 或 `openspec/config.yaml` 或 `.fan-skills/f-boot/project.yaml` 的最深目录。当前目录在嵌套仓内时，子仓就是这个嵌套仓，工作区是它上面的那一层工作区根。
+1. 分辨当前目录属于祖仓还是某个子仓。子仓只算 `git -C <目录> rev-parse --show-toplevel` 等于该目录的独立仓。空的 `.git` 目录，其 `rev-parse --show-toplevel` 不是该目录的，不算子仓。工作区根是祖先仓跟踪树里、不在这样的子仓内、含有 `AGENTS.md` 或 `openspec/config.yaml` 或 `.fan-skills/f-boot/project.yaml` 的最深目录。当前目录在真正的嵌套仓内时，子仓就是这个嵌套仓，工作区是它上面的那一层工作区根。工作区根自己有空 `.git`、toplevel 指向祖先仓时，工作区仍是该目录。缺少 `AGENTS.md` 时仍整份写出模板，写到判定出的工作区根，不写到祖先仓根。
 2. 要改的是祖仓跟踪的文件：确认 `git -C <祖仓> branch --show-current` 为 `master`，否则停。直接在主检出改。提交前只 `git add -- <本次会话改过的路径>`。暂存列表里每一条都必须落在当前工作区相对祖仓的路径下，否则把越界路径撤出暂存并停。
 3. 要改的是子仓：主检出在开发线上且 `git status --porcelain` 为空，则在主检出上从开发线建立或切到本任务的开发分支，不建 worktree。主检出在其他分支上，或工作树不干净，则从开发线 `git worktree add` 到 `<子仓根>/.worktrees/<分支名>`。目标分支已经在某个 worktree 检出就停，并打印那个路径。
 4. 建 worktree 前在该子仓主检出执行 `git check-ignore -q .worktrees/`。未忽略时，只把 `.worktrees/` 追加到主检出的 `.gitignore`，再检查一次。仍然未忽略就停，不建 worktree。这一行不写进尚未建立的 worktree。忽略行的提交与业务改动分开，未点名不 push。能提交时，这一行单独成一次提交，分支按该工作区已有开发分支公式从开发线拉出。主检出不在开发线上，或工作树不干净时，不把这一行 `git add` 到占着主检出的分支上，也不为这一行建 worktree。此时只要 `git check-ignore` 已通过，业务分支的 worktree 仍可建立；忽略行留在主检出且不进入暂存，等主检出回到开发线且这次提交只含这一行时再提交。
