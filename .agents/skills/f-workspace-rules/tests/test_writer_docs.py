@@ -15,7 +15,9 @@ class WriterDocsTest(unittest.TestCase):
         assert "文件已存在时只报告" in boot
         assert "boundaries.md" in init
         assert "rev-parse --show-toplevel" in git
-        assert "write_openspec.py" in boot
+        assert "python3 scripts/write_openspec.py" in boot
+        assert ".agents/skills/f-boot-rules/scripts/write_openspec.py" not in boot
         assert "缺键：" in boot
-        assert "write_openspec.py" in init
+        assert "python3 scripts/write_openspec.py" in init
+        assert ".agents/skills/f-boot-rules/scripts/write_openspec.py" not in init
         assert "缺键：" in init

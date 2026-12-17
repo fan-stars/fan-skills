@@ -57,7 +57,7 @@ python3 scripts/sync_agents.py --agents <agentsPath> --dialect <dialect> --categ
 配置不存在时退出码 2，不在这里创建。文件已存在时只报告缺哪些键，不改文件。`--apply` 之后，`openspec/config.yaml` 已存在时运行：
 
 ```bash
-python3 .agents/skills/f-boot-rules/scripts/write_openspec.py --out <openspec/config.yaml> --dialect <fan|yudao> --project <name> --backend <dir> --frontend <dir> --group <groupId> --modules <list> --base-package <pkg>
+python3 scripts/write_openspec.py --out <openspec/config.yaml> --dialect <fan|yudao> --project <name> --backend <dir> --frontend <dir> --group <groupId> --modules <list> --base-package <pkg>
 ```
 
 标准输出只有一行：`没有缺键`，或 `缺键：` 接上缺失的名字，名字只在 `schema`、`context`、`rules`、`operations`、`BASE_PACKAGE` 之中。文件不改。骨架写入仍由 `sync.py --apply` 与 `f-workspace-git` 负责。
