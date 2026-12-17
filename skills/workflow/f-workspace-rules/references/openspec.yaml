@@ -14,9 +14,6 @@ context: |
   祖先仓提交仅在用户明确要求时进行：type(<scope>): 中文摘要。未点名不 push。
   子仓用 git -C，提交 type(scope): 中文摘要，只推该子仓 origin。
   参考其他工作区的 config.yaml 时只借鉴结构，不抄业务规则。
-  检出与提交遵守本工作区 AGENTS.md 的 RED-CO-01 至 RED-CO-05。
-  祖仓不切分支、不建 worktree。祖仓提交只包含当前会话在本工作区改过的路径。
-  子仓主检出被占用时，后到的任务使用该子仓根目录的 .worktrees/，且该目录必须已被忽略。
 
   <!-- project-context -->
 rules:

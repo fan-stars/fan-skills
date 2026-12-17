@@ -28,8 +28,8 @@ Fan 团队自行编写、非来自公开开源项目的 skills
 | `f-site-rewrite-implement` | `skills/fan/f-site-rewrite-implement/` | 按既有脚手架推进站点重写实现与对照。。用于目录浏览与选型。 | 暂无 | [GitHub](https://github.com/fan-stars/fan-skills/blob/master/.agents/skills/f-site-rewrite-implement/SKILL.md) |
 | `f-site-rewrite-init` | `skills/fan/f-site-rewrite-init/` | 站点重写项目的脚手架与索引初始化。。用于目录浏览与选型。 | 暂无 | [GitHub](https://github.com/fan-stars/fan-skills/blob/master/.agents/skills/f-site-rewrite-init/SKILL.md) |
 | `f-springboot-native` | `skills/fan/f-springboot-native/` | Spring Boot 应用 GraalVM Native Image 落地指南。 | 暂无 | [GitHub](https://github.com/fan-stars/fan-skills/blob/master/.agents/skills/f-springboot-native/SKILL.md) |
-| `f-workspace-git` | `skills/fan/f-workspace-git/` | 判断操作落在哪个 Git 仓和检出，策略、授权与现场快照一致后才写。 | 暂无 | [本仓库](../../.agents/skills/f-workspace-git/SKILL.md) |
-| `f-workspace-rules` | `skills/fan/f-workspace-rules/` | 解析技能 requires 闭包，并说明工作区规范文件如何组合，不读 Boot 项目配置。 | 暂无 | [本仓库](../../.agents/skills/f-workspace-rules/SKILL.md) |
+| `f-workspace-git` | `skills/fan/f-workspace-git/` | 判断操作落在哪个 Git 仓和检出，策略、授权与现场快照一致后才写 Git。 | 暂无 | [本仓库](../../.agents/skills/f-workspace-git/SKILL.md) |
+| `f-workspace-rules` | `skills/fan/f-workspace-rules/` | 解析技能 requires 闭包，说明规范文件如何组合，并用模板与 sync.py 补齐骨架。 | 暂无 | [本仓库](../../.agents/skills/f-workspace-rules/SKILL.md) |
 | `f-yudao-boot-mini-graalvm` | `skills/fan/f-yudao-boot-mini-graalvm/` | 芋道 boot-mini 场景下的 GraalVM 原生构建经验。 | 暂无 | [GitHub](https://github.com/fan-stars/fan-skills/blob/master/.agents/skills/f-yudao-boot-mini-graalvm/SKILL.md) |
 | `f-yudao-mcp-upgrade` | `skills/fan/f-yudao-mcp-upgrade/` | 把已升好的 origin/master 合入 Fan MCP 线 release/mcp/master，按阶段解冲突、过门禁并回填升级台账。 | 暂无 | [本仓库](../../.agents/skills/f-yudao-mcp-upgrade/SKILL.md) |
 | `f-yudao-upstream-upgrade` | `skills/fan/f-yudao-upstream-upgrade/` | 把 Fan master 线的 yudao-boot-mini 与 yudao-ui-admin-vue3 升到上游新版本，按白名单裁剪、过五道门，再补一轮 fan SQL 跟随并生成升级台账。 | 暂无 | [本仓库](../../.agents/skills/f-yudao-upstream-upgrade/SKILL.md) |
@@ -183,7 +183,7 @@ IDE 只用于查看，不写回仓库。不在这里切分支。没有 project.y
 
 #### 核心能力
 
-克隆并改名后端与 Vue3 前端模板，完成身份迁移与构建，调用运行时脚本技能，先由 f-workspace-git 写出 AGENTS/OpenSpec 骨架，再按骨架节追加 boot 内容并写入 f-boot project.yaml，在工作区根 .gitignore 忽略两个子仓，再做启停与接口界面验证。
+克隆并改名后端与 Vue3 前端模板，完成身份迁移与构建，调用运行时脚本技能。缺骨架由 f-workspace-git 整份写出；已有文件按 prepare、模型合并、apply 合并，再由 f-boot-rules 追加缺失的 boot 红线，并写入 f-boot project.yaml。工作区根 .gitignore 忽略两个子仓，然后做启停与接口界面验证。
 
 #### 适用场景
 
@@ -191,11 +191,11 @@ IDE 只用于查看，不写回仓库。不在这里切分支。没有 project.y
 
 #### 主要覆盖内容
 
-空目录确认、模板拉取与 origin 改名、工作区根 .gitignore 与四层忽略验证、Maven/包与库名迁移、后端 package 与前端 build:prod、运行时脚本、f-workspace-git 骨架与 boot 片段、f-boot project.yaml、start-all 与三步接口及可选界面验证、十项完成报告。
+空目录确认、模板拉取与 origin 改名、工作区根 .gitignore 与四层忽略验证、Maven/包与库名迁移、后端 package 与前端 build:prod、运行时脚本、检出骨架与固定顺序合并、f-boot project.yaml、start-all 与三步接口及可选界面验证、十项完成报告。
 
 #### 注意事项
 
-目标非空即停。阶段 2 全部改名完成后写根 .gitignore；符号链接、非普通文件、只读、硬链接数 > 1 停机。不改旧初始化技能，不调 create-agentsmd，不克隆 vben。未授权不建库、不推送。端口只写运行时 env；骨架目录改为 .fan-skills/f-boot。检出与分支口径以 f-workspace-git 为准；project.yaml 的 git.policy 采用 feature/X 可回并 development、测试线不回 development。
+目标非空即停。阶段 2 全部改名完成后写根 .gitignore；符号链接、非普通文件、只读、硬链接数 > 1 停机。不改旧初始化技能，不调 create-agentsmd，不克隆 vben。未授权不建库、不推送。本技能不创建 AGENTS.md 与 openspec/config.yaml。库名省略时保留尖括号槽。端口只写运行时 env。
 
 ### `f-boot-java`
 
@@ -223,19 +223,19 @@ IDE 只用于查看，不写回仓库。不在这里切分支。没有 project.y
 
 #### 核心能力
 
-持有通用红线、通用章节和 OpenSpec 的 boot 事实片段。正文在 references，不在本文件展开。按 dialect、categories 和 mode 选择要组装的入口。
+持有通用红线、通用章节和 OpenSpec 的 boot 事实片段。正文在 references，第 10 节只在 boundaries.md。按 dialect、categories 和 mode 选择 init、sync 或 openspec。init 不写 AGENTS.md，只给出供缺失插入的片段。sync 在骨架合并之后只追加缺失的 boot 红线。
 
 #### 适用场景
 
-初始化或同步项目规则文件，或选择 workspace、backend、admin-vue3 片段时使用。
+初始化或同步 Boot 项目规则，选择 workspace、backend、admin-vue3 片段，或在已有 openspec 配置上只报告缺键时使用。
 
 #### 主要覆盖内容
 
-覆盖 dialect、categories、mode，以及 references 里的章节、方言和 OpenSpec 片段。categories 为空即停。
+覆盖 dialect、categories、mode，以及 references 里的章节、方言、红线和 boundaries.md。RED-CO-01 至 RED-CO-05 不由本技能写入。categories 为空即停。
 
 #### 注意事项
 
-本技能不写入 RED-CO-01 至 RED-CO-05。章节和红线指向 project.yaml 与 known-issues.md。检出判断在 f-workspace-git。发布检查只验证十个现行入口、fan127 本机哈希与项目迁移，并按账本 status: delete 记录核对残留目录。Mac mini 自行按账本更新，其待删除记录保留。事务写入前校验快照，外部修改时停止回滚。
+目标 AGENTS.md 没有 RED-CO-01 就停，不调用脚本。不认识的 dialect 或分类停。openspec 配置不存在时退出码 2，不创建文件；已存在时只报告缺键，不改文件。已有编号正文不同则保留本地。
 
 ### `f-boot-spec`
 
@@ -443,19 +443,19 @@ init 完成后逐模块迁移页面/数据时使用。也可在用户明确点�
 
 #### 核心能力
 
-没有结构化策略时只返回现场查询并拒绝写入。决策存在时先匹配授权，再复核项目根、仓根、HEAD、分支、引用和路径范围。拒绝空授权和父目录分量，暂存使用规范化相对路径及字面路径匹配。祖仓写入若包含子仓路径、切换祖仓分支或创建祖仓 worktree，拒绝且不改 Git。
+没有结构化策略时只返回现场查询并拒绝写入。决策存在时先匹配授权，再复核项目根、仓根、HEAD、分支、引用和路径范围。祖仓写入若包含子仓路径、切换祖仓分支或创建祖仓 worktree，拒绝且不改 Git。缺文件时整份写出 f-workspace-rules 的模板，写到判定出的工作区根，不写到祖先仓根。
 
 #### 适用场景
 
-需要判断当前目录属于祖仓还是子仓、选择主检出或子仓 .worktrees，或在授权后执行 Git 写入时使用。
+需要判断当前目录属于祖仓还是子仓、选择主检出或子仓 .worktrees，或在授权后执行 Git 写入、补齐检出节模板时使用。
 
 #### 主要覆盖内容
 
-覆盖 RED-CO-01 至 RED-CO-05、五步检出判断、开发线与测试线来源，以及现场复核脚本。测试线不存在时不创建。
+覆盖 RED-CO-01 至 RED-CO-05、五步检出判断、开发线与测试线来源，以及现场复核脚本。测试线不存在时不创建。空 .git 且 toplevel 指向祖先仓时，工作区仍是该目录。
 
 #### 注意事项
 
-不写规则文件。文档没写分支名时只读 project.yaml 的 development、feature、featureTest，未点名不 push。子仓要同时开发另一条分支时，只用该子仓根下的 .worktrees。
+不写规则文件，不调用 f-boot-rules，不读 dialects.yaml。文档没写分支名时只读 project.yaml 的 development、feature、featureTest。未点名不 push。子仓要同时开发另一条分支时，只用该子仓根下的 .worktrees。
 
 ### `f-workspace-rules`
 
@@ -463,19 +463,19 @@ init 完成后逐模块迁移页面/数据时使用。也可在用户明确点�
 
 #### 核心能力
 
-运行前读取各入口 frontmatter 的 requires，依赖名必须是 catalog 技能名。脚本计算传递闭包并输出 resolved_skills 与 excluded_skills。缺少依赖、未知技能、循环或版本不兼容时，不可拆分的写动作停止。
+运行前读取各入口 frontmatter 的 requires，依赖名必须是 catalog 技能名。scripts/resolve_requires.py 计算传递闭包，输出 resolved_skills 与 excluded_skills。缺少依赖、未知技能、循环或版本不兼容时，不可拆分的写动作停止。通用骨架在 references 的 AGENTS.md 与 openspec.yaml，补齐用 scripts/sync.py。
 
 #### 适用场景
 
-要计算某入口会加载哪些技能、排除哪些领域，或补齐通用 AGENTS 与 OpenSpec 骨架时使用。
+要计算某入口会加载哪些技能、排除哪些领域，或按模板与 sync.py 补齐通用 AGENTS 与 OpenSpec 骨架时使用。
 
 #### 主要覆盖内容
 
-覆盖依赖闭包、通用骨架模板和规范文件组合。不解释 Java、Vue 或项目字段，也不实现规则文件事务。
+覆盖依赖闭包、通用骨架模板和规范文件组合。不解释 Java、Vue 或项目字段，也不实现规则文件事务。检出判断交给 f-workspace-git。
 
 #### 注意事项
 
-只读诊断在依赖有问题时可以继续。不回退旧规则正文。检出判断在 f-workspace-git。
+只读诊断在依赖有问题时可以继续。不回退旧规则正文。不读取 Boot 项目配置。检出判断在 f-workspace-git。
 
 ### `f-yudao-boot-mini-graalvm`
 
