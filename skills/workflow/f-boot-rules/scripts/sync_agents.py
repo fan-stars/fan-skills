@@ -19,9 +19,19 @@ def main():
     if not cats or any(c not in ORDER for c in cats):
         print("unknown category", file=sys.stderr); raise SystemExit(2)
     path = Path(a.agents)
-    if not path.is_file() or "## 红线" not in path.read_text():
+    if not path.is_file():
         print("no redlines heading", file=sys.stderr); raise SystemExit(2)
     text = path.read_text()
+    lines = text.splitlines(keepends=True)
+    exact = next((i for i, ln in enumerate(lines) if ln.rstrip("\r\n") == "## 红线"), None)
+    if exact is None:
+        print("退回子串匹配")
+        if "## 红线" not in text:
+            print("no redlines heading", file=sys.stderr); raise SystemExit(2)
+        head, tail = text.split("## 红线", 1)
+    else:
+        head = "".join(lines[:exact])
+        tail = "".join(lines[exact:])[len("## 红线"):]
     version = next(ln for ln in text.splitlines() if ln.startswith("- 规范版本："))
     have = [ln.split("`", 2)[1] for ln in text.splitlines() if ln.startswith("- `RED-")]
     data = yaml.safe_load((ROOT / "references/dialects.yaml").read_text())
@@ -46,7 +56,6 @@ def main():
     if not missing:
         print("未改" + (" " + ",".join(kept) if kept else ""))
         return
-    head, tail = text.split("## 红线", 1)
     body, rest = tail.split("\n## ", 1)
     extra = "\n" + "\n".join(ln for _, ln in missing) + "\n"
     path.write_text(head + "## 红线" + body + extra + "## " + rest)

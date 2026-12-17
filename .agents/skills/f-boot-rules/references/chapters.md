@@ -1,4 +1,12 @@
-## 规范地图
+## 包结构地图
+
+管理端控制器在 `controller.admin.<业务>`，应用端在 `controller.app.<业务>`。请求与响应 VO 放在对应 `vo` 包，名字用 `ReqVO`、`RespVO`。DO 在 `dal.dataobject`，MySQL Mapper 在 `dal.mysql`。Redis DAO 在 `dal.redis`，OAuth2 的 Redis DAO 在 `dal.redis.oauth2`。转换用 MapStruct，放在 `convert.<业务>`。常量是 `interface`，放在 `enums`。跨模块契约放在 `framework.common.biz.<module>.<业务>` 的 `*CommonApi`。出站 HTTP Interface 放在 `framework.<业务>.rest`。
+
+这些路径的正反例、检查命令和存量例外只写在 `f-boot-java`。
+
+## 阅读与协作
+
+### 规范地图
 
 | 文件 | 放什么 | 不放什么 |
 |---|---|---|
@@ -9,13 +17,7 @@
 | `.fan-skills/f-boot/project.yaml` | 本仓的包名、目录、分支、前缀 | 规则与判断 |
 | `project.yaml` 的 `database.sqlReadme` | DDL、号段、自增 | Java 包名 |
 
-## 包结构地图
-
-管理端控制器在 `controller.admin.<业务>`，应用端在 `controller.app.<业务>`。请求与响应 VO 放在对应 `vo` 包，名字用 `ReqVO`、`RespVO`。DO 在 `dal.dataobject`，MySQL Mapper 在 `dal.mysql`。Redis DAO 在 `dal.redis`，OAuth2 的 Redis DAO 在 `dal.redis.oauth2`。转换用 MapStruct，放在 `convert.<业务>`。常量是 `interface`，放在 `enums`。跨模块契约放在 `framework.common.biz.<module>.<业务>` 的 `*CommonApi`。出站 HTTP Interface 放在 `framework.<业务>.rest`。
-
-这些路径的正反例、检查命令和存量例外只写在 `f-boot-java`。
-
-## 阅读路由
+### 阅读路由
 
 | 要做的事 | 读 |
 |---|---|
@@ -28,13 +30,13 @@
 | 项目比 skill 更严的规则 | 同目录的 `constraints.md`（存在才读） |
 | 当前未解决问题 | 同目录的 `known-issues.md`（存在才读） |
 
-## 协作关系
+### 协作关系
 
 写 Spec、写 superpower 计划或按计划改代码之前，先读完本文件红线，再读上表。写 Java、模块、SQL 接入、出站或消息读 `f-boot-java`，改表再读 `project.yaml` 的 `database.sqlReadme`。写前端读 `f-boot-vue3`。检出和祖仓提交读 `f-workspace-git`。分支拓扑读 `f-boot-git`，格式化读 `f-boot-format`，codegen 核对读 `f-boot-java`，OpenSpec 与 superpowers 的 fan-base 约束读 `f-boot-spec`。三份 skill 与 `project.yaml` 按上表读，读到哪份列哪份。未解决问题读 `known-issues.md`。
 
 产物的 `## 3.0 元数据` 写：「本 spec 或 本 superpower 已遵循 [AGENTS.md](AGENTS.md) {agentsVersion}；如有冲突以 AGENTS.md 为准。」产物不在仓库根时，链接改成能打开本文件的相对路径。声明句下列出读过的文件和本次依据的规则编号。编号必须能在被点名的文件里找到。skill 与 `references/` 指全局安装路径；审阅者在无 skill 的机器上以本文件红线与 `project.yaml` 为最小可核验集。只有声明句、没有文件和编号，视为没有阅读。
 
-## 使用方式
+### 使用方式
 
 先读红线，再按阅读路由打开一章。不要把本文件抄进 Spec、计划或 `openspec/config.yaml`。
 
