@@ -3,9 +3,14 @@
 
 import argparse
 import datetime
+import os
 import re
+import subprocess
 import sys
+import tempfile
 from pathlib import Path
+
+import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
 AGENTS_TEMPLATE = (ROOT / "references" / "AGENTS.md").read_text(encoding="utf-8")
@@ -23,7 +28,7 @@ TITLE_CONTRACT = re.compile(r"结构标题.{0,80}保持英文", re.S)
 
 def checkout_section():
     start = AGENTS_TEMPLATE.index("## 检出与提交\n")
-    end = AGENTS_TEMPLATE.index("\n## 项目概览与目录", start)
+    end = AGENTS_TEMPLATE.index("\n## 阅读与协作", start)
     return AGENTS_TEMPLATE[start:end].rstrip() + "\n"
 
 
@@ -38,17 +43,17 @@ def list_item(line):
 
 def block_from(template, first, last):
     lines = template.splitlines()
-    start = next(index for index, line in enumerate(lines) if first in line)
-    end = next(index for index, line in enumerate(lines) if last in line)
+    try:
+        start = next(index for index, line in enumerate(lines) if first in line)
+        end = next(index for index, line in enumerate(lines) if last in line)
+    except StopIteration:
+        return []
+    if end < start:
+        return []
     return [lines[index].strip() for index in range(start, end + 1)]
 
 
 CHECKOUT_SECTION = checkout_section()
-ROUTE_ROW = next(
-    line.strip()
-    for line in AGENTS_TEMPLATE.splitlines()
-    if line.strip().startswith("|") and "f-workspace-git" in line
-)
 CONTRACT_LINES = block_from(OPENSPEC_TEMPLATE, "结构标题保持英文", "标题下的正文用中文")
 CHECKOUT_SENTENCES = block_from(
     OPENSPEC_TEMPLATE,
@@ -143,14 +148,7 @@ def find_workspace(start):
 
 
 def planning_root_is_not_openspec(workspace):
-    path = workspace / "AGENTS.md"
-    if not path.is_file():
-        return False
-    text = path.read_text(encoding="utf-8")
-    if "规划根不是" in text and "openspec/config.yaml" in text:
-        return True
-    uses_spec = "`spec/`" in text and ("规范提案" in text or "spec/changes/" in text)
-    return uses_spec and "openspec/config.yaml" not in text
+    return not (Path(workspace) / "openspec").is_dir()
 
 
 def has_title_contract(text):
@@ -186,16 +184,28 @@ def keep_local_ids(text):
     return kept
 
 
+SECTION7_TITLES = {
+    "阅读与协作",
+    "阅读路由",
+    "阅读路由与协作",
+    "规范地图",
+    "协作关系",
+    "使用方式",
+}
+
+
 def route_needs_row(text):
     in_section = False
     found = False
     for line in text.splitlines():
-        if line.startswith("## ") and "阅读路由" in line:
-            in_section = True
-            found = False
-            continue
-        if in_section and line.startswith("## "):
-            break
+        if line.startswith("## "):
+            title = line[3:].strip()
+            if title in SECTION7_TITLES:
+                in_section = True
+                found = False
+                continue
+            if in_section:
+                break
         if not in_section or not line.startswith("|"):
             continue
         found = True
@@ -242,95 +252,6 @@ def agents_additions(text):
 
 def with_newline(text):
     return text if text.endswith("\n") else text + "\n"
-
-
-def bump_lines(lines, old, new):
-    today = datetime.date.today().isoformat()
-    replaced = False
-    seen_heading = False
-    updated = []
-    for line in lines:
-        if line.startswith("## "):
-            seen_heading = True
-        if VERSION_LINE.match(line):
-            updated.append(f"- 规范版本：{new}")
-            continue
-        if not seen_heading and not replaced and line.startswith("- 修订："):
-            updated.append(f"- 修订：{today} 升至 {new}；追加检出与提交。")
-            replaced = True
-            continue
-        if "已遵循" in line and old in line:
-            updated.append(line.replace(old, new))
-            continue
-        updated.append(line)
-    return updated
-
-
-def insert_revision_row(lines, new):
-    today = datetime.date.today().isoformat()
-    row = f"| {new} | {today} | 追加检出与提交。 |"
-    start = next(
-        (index for index, line in enumerate(lines) if line.startswith("## ") and "修订记录" in line),
-        None,
-    )
-    if start is None:
-        return lines + ["", "## 修订记录", "", "| 版本 | 日期 | 说明 |", "|---|---|---|", row]
-    last = None
-    for index in range(start + 1, len(lines)):
-        if lines[index].startswith("## "):
-            break
-        if lines[index].startswith("|"):
-            last = index
-    if last is None:
-        return lines[: start + 1] + ["", "| 版本 | 日期 | 说明 |", "|---|---|---|", row] + lines[start + 1 :]
-    return lines[: last + 1] + [row] + lines[last + 1 :]
-
-
-def insert_route(lines):
-    start = next(
-        (index for index, line in enumerate(lines) if line.startswith("## ") and "阅读路由" in line),
-        None,
-    )
-    if start is None:
-        return lines
-    last = None
-    for index in range(start + 1, len(lines)):
-        if lines[index].startswith("## "):
-            break
-        if lines[index].startswith("|"):
-            if "f-workspace-git" in lines[index]:
-                return lines
-            last = index
-        elif last is not None and lines[index].strip():
-            break
-    if last is None:
-        return lines
-    return lines[: last + 1] + [ROUTE_ROW] + lines[last + 1 :]
-
-
-def append_checkout(lines):
-    section = CHECKOUT_SECTION.rstrip("\n").split("\n")
-    if lines and lines[-1] != "":
-        lines = lines + [""]
-    return lines + section
-
-
-def render_agents(text):
-    append_section = "RED-CO-01" not in text
-    add_route = route_needs_row(text)
-    if not append_section and not add_route:
-        return text
-    lines = text.splitlines()
-    if append_section:
-        pair = version_pair(text)
-        if pair:
-            lines = bump_lines(lines, pair[0], pair[1])
-            lines = insert_revision_row(lines, pair[1])
-    if add_route:
-        lines = insert_route(lines)
-    if append_section:
-        lines = append_checkout(lines)
-    return with_newline("\n".join(lines))
 
 
 def indent_block(block):
@@ -445,29 +366,862 @@ def read_if_file(path):
     return None
 
 
+NINE_TITLES = [
+    "## 版本与优先级",
+    "## 工作区与仓库边界",
+    "## 项目概览与目录",
+    "## 命令与分支",
+    "## 检出与提交",
+    "## 阅读与协作",
+    "## 红线",
+    "## 完成标准",
+    "## 修订记录",
+]
+H3_NAMES = ("模板来源", "数据库安全边界", "运行与编码期配置")
+PARENT_TITLE = "模板、数据库与运行边界"
+SLOTS = (
+    "规范版本",
+    "线名",
+    "子仓目录",
+    "只读目录",
+    "项目一句话",
+    "目录表",
+    "分支公式",
+    "测试所在分支",
+    "祖先仓scope",
+    "项目红线",
+    "额外阅读行",
+    "修订日期",
+    "库名",
+    "可执行模块",
+)
+BOOT_PREFIXES = (
+    "RED-GIT",
+    "RED-TEST",
+    "RED-READ",
+    "RED-SPEC",
+    "RED-MOD",
+    "RED-DEP",
+    "RED-FW",
+    "RED-REST",
+    "RED-TENANT",
+    "RED-DB",
+    "RED-EXC",
+    "RED-RET",
+    "RED-ERR",
+    "RED-SEC",
+    "RED-LOG",
+    "RED-CODEGEN",
+    "RED-FE",
+    "RED-CO-",
+)
+OVERVIEW_TITLES = {"项目概览与目录", "技术栈快照", "项目概览", "模块依赖"}
+REDLINE_TITLES = {"红线", "红线与完成标准"}
+FIXED_OVERVIEW = {
+    "技术栈以仓库为准，此处不抄版本号。",
+    "模块链以仓库里的模块目录为准。",
+}
+SERVER_NAMES = {"fan": "fan-server", "yudao": "yudao-server"}
+SKIP_WALK = {".git", "node_modules", ".worktrees", "target", "dist"}
+PREPARE_BYTE_LIMIT = 100_000
+RENDER = ROOT.parent / "f-boot-rules" / "scripts" / "render.py"
+BOUNDARIES = ROOT.parent / "f-boot-rules" / "references" / "boundaries.md"
+MODEL_RE = re.compile(
+    r"\A<<<AGENTS>>>\n(?P<agents>.*?)\n<<<END>>>\n"
+    r"<<<CONFIG>>>\n(?P<config>.*?)\n<<<END>>>\n"
+    r"<<<REPORT>>>\n(?P<report>.*?)\n<<<END>>>\s*\Z",
+    re.S,
+)
+
+
+class PrepareRejected(Exception):
+    def __init__(self, message):
+        super().__init__(message)
+        self.message = message
+
+
+def section_titles(boot):
+    if not boot:
+        return list(NINE_TITLES)
+    return (
+        NINE_TITLES[:5]
+        + ["## 包结构地图"]
+        + NINE_TITLES[5:8]
+        + ["## 模板、数据库与运行边界"]
+        + NINE_TITLES[8:]
+    )
+
+
+def h2_lines(text):
+    if not text:
+        return []
+    found = []
+    for line in text.splitlines():
+        stripped = line.strip()
+        if stripped.startswith("## ") and not stripped.startswith("###"):
+            found.append(stripped)
+    return found
+
+
+def version_of(text):
+    if not text:
+        return None
+    for line in text.splitlines():
+        match = VERSION_LINE.match(line.strip())
+        if match:
+            return f"v{match.group(2)}.{match.group(3)}.{match.group(4)}"
+    return None
+
+
+def git_toplevel(path):
+    proc = subprocess.run(
+        ["git", "-C", str(path), "rev-parse", "--show-toplevel"],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+    )
+    if proc.returncode != 0:
+        return None
+    text = proc.stdout.strip()
+    if not text:
+        return None
+    return Path(text).resolve()
+
+
+def child_repos(workspace):
+    workspace = Path(workspace).resolve()
+    found = []
+    if not workspace.is_dir():
+        return found
+    for child in sorted(workspace.iterdir(), key=lambda item: item.name):
+        if not child.is_dir() or child.name.startswith("."):
+            continue
+        if git_toplevel(child) == child.resolve():
+            found.append(child.name)
+    return found
+
+
+def load_project(workspace):
+    path = Path(workspace) / ".fan-skills" / "f-boot" / "project.yaml"
+    if not path.is_file():
+        return None
+    data = yaml.safe_load(path.read_text(encoding="utf-8"))
+    if not isinstance(data, dict):
+        return None
+    return data
+
+
+def dig(data, *keys):
+    current = data
+    for key in keys:
+        if not isinstance(current, dict) or key not in current:
+            return None
+        current = current[key]
+    return current
+
+
+def dialect_of(project):
+    dialect = dig(project, "project", "dialect") if project else None
+    if dialect in ("fan", "yudao"):
+        return dialect
+    return None
+
+
+def boot_enabled(project):
+    return dialect_of(project) is not None and BOUNDARIES.is_file()
+
+
+def orphan_h3_message(text):
+    if not text:
+        return None
+    places = {}
+    parent_found = False
+    parent = f"## {PARENT_TITLE}"
+    for index, line in enumerate(text.splitlines(), 1):
+        stripped = line.strip()
+        if stripped == parent:
+            parent_found = True
+        for name in H3_NAMES:
+            if stripped == f"### {name}" and name not in places:
+                places[name] = index
+    if parent_found or any(name not in places for name in H3_NAMES):
+        return None
+    detail = "；".join(f"{name} 在第 {places[name]} 行" for name in H3_NAMES)
+    return f"父标题不在：{PARENT_TITLE}。{detail}"
+
+
+def section5_bodies():
+    text = CHECKOUT_SECTION
+    single_at = text.index("<!-- single -->")
+    multi_at = text.index("<!-- multi -->")
+    single = text[single_at + len("<!-- single -->") : multi_at].strip()
+    multi = text[multi_at + len("<!-- multi -->") :].strip()
+    return single, multi
+
+
+def blank_database(database_name):
+    if database_name is None:
+        return None
+    text = str(database_name).strip()
+    return text or None
+
+
+def lines_under(text, titles):
+    if not text:
+        return []
+    collected = []
+    active = False
+    for line in text.splitlines():
+        stripped = line.strip()
+        if stripped.startswith("## ") and not stripped.startswith("###"):
+            active = stripped[3:].strip() in titles
+            continue
+        if active:
+            collected.append(line)
+    return collected
+
+
+def project_sentence(existing, workspace):
+    for line in lines_under(existing, OVERVIEW_TITLES):
+        stripped = line.strip()
+        if not stripped or stripped.startswith(("#", "|", "-", "<")):
+            continue
+        if stripped in FIXED_OVERVIEW:
+            continue
+        return stripped
+    readme = Path(workspace) / "README.md"
+    if readme.is_file():
+        for line in readme.read_text(encoding="utf-8").splitlines():
+            stripped = line.strip()
+            if not stripped or stripped.startswith("#"):
+                continue
+            if "。" in stripped:
+                return stripped.split("。", 1)[0] + "。"
+            return stripped
+    return "无"
+
+
+def existing_fact(existing, prefixes):
+    if not existing:
+        return None
+    slots = {f"<{name}>" for name in SLOTS}
+    for line in existing.splitlines():
+        stripped = line.strip()
+        for prefix in prefixes:
+            if stripped.startswith(prefix):
+                value = stripped[len(prefix) :].strip().strip("。")
+                if value and value not in slots and value != "无":
+                    return value
+    return None
+
+
+def catalog_red(line):
+    match = re.search(r"RED-[A-Z]+-\d+", line)
+    if not match:
+        return False
+    rid = match.group(0)
+    return any(rid.startswith(prefix) for prefix in BOOT_PREFIXES)
+
+
+def project_red_lines(existing):
+    found = []
+    for line in lines_under(existing, REDLINE_TITLES):
+        stripped = line.strip()
+        if not stripped.startswith("- ") or "<项目红线>" in stripped or catalog_red(stripped):
+            continue
+        if stripped not in found:
+            found.append(stripped)
+    return found
+
+
+def extra_route_rows(existing):
+    if not existing:
+        return []
+    known = set()
+    active = False
+    for line in AGENTS_TEMPLATE.splitlines():
+        if line.startswith("## "):
+            active = line[3:].strip() == "阅读与协作"
+            continue
+        if active and line.startswith("|"):
+            known.add(line.strip())
+    found = []
+    active = False
+    for line in existing.splitlines():
+        stripped = line.strip()
+        if stripped.startswith("## "):
+            active = stripped[3:].strip() in SECTION7_TITLES
+            continue
+        if not active or not stripped.startswith("|"):
+            continue
+        cells = [cell.strip() for cell in stripped.strip("|").split("|")]
+        if cells and all(cell and set(cell) <= set("-:") for cell in cells):
+            continue
+        if stripped in known or "<额外阅读行>" in stripped:
+            continue
+        if stripped not in found:
+            found.append(stripped)
+    return found
+
+
+def walked_files(workspace, predicate):
+    workspace = Path(workspace)
+    found = []
+    for path in workspace.rglob("*"):
+        if not path.is_file():
+            continue
+        parts = path.relative_to(workspace).parts
+        if any(part in SKIP_WALK for part in parts):
+            continue
+        if predicate(path):
+            found.append(path.relative_to(workspace).as_posix())
+    return sorted(found, key=lambda item: (len(item), item))
+
+
+def install_scripts(workspace):
+    def predicate(path):
+        if "install" not in path.name.lower():
+            return False
+        if path.suffix.lower() in {".sh", ".ps1", ".bat", ".cmd"}:
+            return True
+        return "scripts" in path.relative_to(workspace).parts
+
+    return walked_files(workspace, predicate)
+
+
+def start_scripts(workspace):
+    root = Path(workspace) / "scripts" / "runtime"
+    if not root.is_dir():
+        return []
+    found = []
+    for path in root.rglob("*"):
+        if not path.is_file() or "start" not in path.name.lower():
+            continue
+        if path.suffix.lower() not in {".sh", ".ps1", ".bat", ".cmd"}:
+            continue
+        found.append(path.relative_to(workspace).as_posix())
+    found.sort(key=lambda item: (len(item), item))
+    os_name = {"linux": "linux", "darwin": "macos", "win32": "windows"}.get(sys.platform, "linux")
+    preferred = [item for item in found if f"/{os_name}/" in f"/{item}"]
+    return preferred or found
+
+
+def frontend_rel(workspace, project):
+    rel = dig(project, "repositories", "frontend", "path") if project else None
+    if rel:
+        return str(rel).strip()
+    locks = ("pnpm-lock.yaml", "package-lock.json", "yarn.lock")
+    workspace = Path(workspace)
+    for child in sorted(workspace.iterdir(), key=lambda item: item.name):
+        if child.is_dir() and not child.name.startswith(".") and any((child / name).is_file() for name in locks):
+            return child.name
+    if any((workspace / name).is_file() for name in locks):
+        return "."
+    return None
+
+
+def backend_rel(workspace, project):
+    rel = dig(project, "repositories", "backend", "path") if project else None
+    if rel:
+        return str(rel).strip()
+    workspace = Path(workspace)
+    if (workspace / "pom.xml").is_file():
+        return "."
+    for child in sorted(workspace.iterdir(), key=lambda item: item.name):
+        if child.is_dir() and not child.name.startswith(".") and (child / "pom.xml").is_file():
+            return child.name
+    return None
+
+
+def package_tool(directory):
+    directory = Path(directory)
+    tools = []
+    if (directory / "pnpm-lock.yaml").is_file():
+        tools.append("pnpm")
+    if (directory / "package-lock.json").is_file():
+        tools.append("npm")
+    if (directory / "yarn.lock").is_file():
+        tools.append("yarn")
+    if len(tools) == 1:
+        return tools[0]
+    return None
+
+
+def frontend_command(workspace, rel, kind):
+    if not rel:
+        return "无"
+    directory = Path(workspace) if rel in {".", ""} else Path(workspace) / rel
+    tool = package_tool(directory)
+    if tool is None:
+        return "无"
+    command = {
+        "install": {"pnpm": "pnpm install", "npm": "npm install", "yarn": "yarn install"},
+        "build": {"pnpm": "pnpm build", "npm": "npm run build", "yarn": "yarn build"},
+    }[kind][tool]
+    where = "工作区根" if rel in {".", ""} else rel
+    return f"在 {where} 执行 {command}"
+
+
+def pom_file(rel):
+    if rel in {None, "", "."}:
+        return "pom.xml"
+    return f"{str(rel).rstrip('/')}/pom.xml"
+
+
+def backend_pom_exists(workspace, rel):
+    if not rel:
+        return False
+    path = Path(workspace) / "pom.xml" if rel in {".", ""} else Path(workspace) / rel / "pom.xml"
+    return path.is_file()
+
+
+def filled(value):
+    text = "" if value is None else str(value).strip()
+    return text or "无"
+
+
+def command_rows(workspace, project, boot):
+    server = SERVER_NAMES.get(dialect_of(project) or "")
+    front = frontend_rel(workspace, project)
+    back = backend_rel(workspace, project)
+    scripts = install_scripts(workspace)
+    starts = start_scripts(workspace)
+    extra = "、".join(scripts[1:]) if len(scripts) > 1 else ""
+    install_back = scripts[0] if scripts else "无"
+    start = starts[0] if starts else "无"
+    front_install = frontend_command(workspace, front, "install")
+    front_build = frontend_command(workspace, front, "build")
+    if backend_pom_exists(workspace, back) and server:
+        test = f"mvn -f {pom_file(back)} -pl {server} test -Dtest=类名"
+        back_build = f"mvn -f {pom_file(back)} -DskipTests package"
+    elif backend_pom_exists(workspace, back):
+        test = "无"
+        back_build = f"mvn -f {pom_file(back)} -DskipTests package"
+    else:
+        test = "无"
+        back_build = ""
+    if back_build and front_build != "无":
+        build = back_build + ";" + front_build
+    elif back_build:
+        build = back_build
+    else:
+        build = front_build
+    if boot:
+        rows = [
+            ("安装后端", install_back),
+            ("安装前端", front_install),
+            ("启动", start),
+            ("单个测试", test),
+            ("构建", build),
+        ]
+    else:
+        rows = [
+            ("安装", front_install),
+            ("启动", start),
+            ("测试", test),
+            ("构建", build),
+        ]
+    return [(name, filled(command)) for name, command in rows], extra
+
+
+def directory_table(workspace, children):
+    names = set(children)
+    lines = []
+    for child in sorted(Path(workspace).iterdir(), key=lambda item: item.name):
+        if not child.is_dir() or child.name == ".git":
+            continue
+        if child.name in names:
+            lines.append(f"- {child.name}：独立 Git 仓")
+        else:
+            lines.append(f"- {child.name}")
+    return "\n".join(lines) if lines else "无"
+
+
+def boot_fragments(dialect, version):
+    proc = subprocess.run(
+        [
+            "python3",
+            str(RENDER),
+            "--dialect",
+            dialect,
+            "--categories",
+            "workspace,backend,admin-vue3",
+            "--agents-version",
+            version,
+        ],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+    )
+    if proc.returncode != 0:
+        detail = (proc.stderr or proc.stdout or "render.py 失败").strip()
+        raise PrepareRejected(detail)
+    try:
+        module, rest = proc.stdout.split("---MODULE---\n", 1)
+        chapters, rest = rest.split("---CHAPTERS---\n", 1)
+        redlines, rest = rest.split("---REDLINES---\n", 1)
+        done, _rest = rest.split("---DONE---\n", 1)
+    except ValueError as exc:
+        raise PrepareRejected("render.py 输出无法切开") from exc
+    boundaries = BOUNDARIES.read_text(encoding="utf-8").strip()
+    return (
+        "模块链：\n"
+        + module.strip()
+        + "\n\n"
+        + chapters.strip()
+        + "\n\n"
+        + redlines.strip()
+        + "\n\n"
+        + done.strip()
+        + "\n\n"
+        + boundaries
+        + "\n"
+    )
+
+
+def show_text(text):
+    if text is None:
+        return "无"
+    return text.rstrip("\n")
+
+
+def fact_block(workspace, project, existing, children, database_name):
+    boot = boot_enabled(project)
+    single, multi = section5_bodies()
+    name = dig(project, "project", "name") if project else None
+    line_name = str(name).strip() if name else Path(workspace).name
+    readonly_flag = dig(project, "repositories", "reference", "readOnly") if project else None
+    readonly_path = dig(project, "repositories", "reference", "path") if project else None
+    readonly = str(readonly_path).strip() if readonly_flag is True and readonly_path else "无"
+    branch = dig(project, "git", "branches", "feature") if project else None
+    test_branch = dig(project, "git", "branches", "featureTest") if project else None
+    scope = dig(project, "git", "commit", "ancestorScope") if project else None
+    branch = str(branch).strip() if branch else existing_fact(existing, ("分支公式：", "分支公式:")) or "无"
+    test_branch = (
+        str(test_branch).strip()
+        if test_branch
+        else existing_fact(existing, ("测试写在 ", "测试所在分支：", "测试所在分支:")) or "无"
+    )
+    scope = str(scope).strip() if scope else existing_fact(existing, ("祖先仓 scope：", "祖先仓 scope:", "祖先仓scope：")) or "无"
+    server = SERVER_NAMES.get(dialect_of(project) or "", "无")
+    rows, extra_install = command_rows(workspace, project, boot)
+    if database_name:
+        database_line = f"<库名>：{database_name}"
+    else:
+        database_line = "<库名> 无值"
+    lines = [
+        f"<线名>：{line_name}",
+        "<子仓目录>：" + ("、".join(children) if children else "无"),
+        f"子仓个数：{len(children)}",
+        f"<只读目录>：{readonly}",
+        f"<项目一句话>：{project_sentence(existing, workspace)}",
+        "<目录表>：",
+        directory_table(workspace, children),
+        f"<分支公式>：{branch}",
+        f"<测试所在分支>：{test_branch}",
+        f"<祖先仓scope>：{scope}",
+        f"<可执行模块>：{server}",
+        f"<修订日期>：{datetime.date.today().isoformat()}",
+        database_line,
+        "第 5 节正文：",
+        multi if children else single,
+        "命令：",
+        "| 事项 | 命令 |",
+        "|---|---|",
+    ]
+    lines.extend(f"| {name} | {command} |" for name, command in rows)
+    if extra_install:
+        lines.append(f"安装脚本其余：{extra_install}")
+    base_package = dig(project, "java", "basePackage") if project else None
+    group_id = dig(project, "java", "groupId") if project else None
+    development = dig(project, "git", "branches", "development") if project else None
+    if base_package:
+        lines.append(f"java.basePackage：{base_package}")
+    if group_id:
+        lines.append(f"java.groupId：{group_id}")
+    if development:
+        lines.append(f"开发线：{development}")
+    reds = project_red_lines(existing)
+    if reds:
+        lines.append("<项目红线>：")
+        lines.extend(reds)
+    extras = extra_route_rows(existing)
+    if extras:
+        lines.append("<额外阅读行>：")
+        lines.extend(extras)
+    if planning_root_is_not_openspec(workspace):
+        lines.append("不写 config")
+    return "\n".join(lines)
+
+
+def prepare(workspace, database_name=None):
+    workspace = Path(workspace)
+    if not workspace.is_dir():
+        raise PrepareRejected(f"工作区不存在：{workspace}")
+    database_name = blank_database(database_name)
+    existing = read_if_file(workspace / "AGENTS.md")
+    orphan = orphan_h3_message(existing)
+    if orphan:
+        raise PrepareRejected(orphan)
+    project = load_project(workspace)
+    boot = boot_enabled(project)
+    children = child_repos(workspace)
+    facts = fact_block(workspace, project, existing, children, database_name)
+    template = AGENTS_TEMPLATE.rstrip() + "\n\n" + OPENSPEC_TEMPLATE.rstrip() + "\n"
+    boot_note = "无\n"
+    if boot:
+        fragments = boot_fragments(dialect_of(project), version_of(existing) or "v1.0.0")
+        template = template.rstrip() + "\n\n" + fragments
+        boot_note = "见模板末尾\n"
+    config_text = read_if_file(workspace / "openspec" / "config.yaml")
+    head = (
+        "<sections>\n"
+        + "\n".join(section_titles(boot))
+        + "\n</sections>\n"
+        + "<template>\n"
+        + template.rstrip()
+        + "\n</template>\n"
+    )
+    tail = "<facts>\n" + facts + "\n</facts>\n" + "<boot>\n" + boot_note + "</boot>\n"
+    existing_block = (
+        "<existing>\nAGENTS.md：\n"
+        + show_text(existing)
+        + "\nopenspec/config.yaml：\n"
+        + show_text(config_text)
+        + "\n</existing>\n"
+    )
+    body = head + existing_block + tail
+    if existing and len(body.encode("utf-8")) > PREPARE_BYTE_LIMIT:
+        return segmented_materials(head, tail, existing, config_text)
+    return body
+
+
+def segmented_materials(head, tail, existing, config_text):
+    prompt = (ROOT / "references" / "merge-prompt.md").read_text(encoding="utf-8").rstrip()
+    blocks = []
+    title = "（文件头）"
+    current = []
+    for line in existing.splitlines():
+        if line.startswith("## "):
+            blocks.append((title, "\n".join(current).strip()))
+            title = line.strip()
+            current = []
+            continue
+        current.append(line)
+    blocks.append((title, "\n".join(current).strip()))
+    pieces = []
+    total = len(blocks)
+    config_shown = show_text(config_text)
+    for index, (heading, chunk) in enumerate(blocks, 1):
+        pieces.append(
+            f"分段边界：{index}/{total} {heading}\n"
+            + head
+            + "<existing>\nAGENTS.md 本段："
+            + heading
+            + "\n"
+            + chunk
+            + "\nopenspec/config.yaml：\n"
+            + config_shown
+            + "\n</existing>\n"
+            + tail
+            + "<rules>\n"
+            + prompt
+            + "\n</rules>\n"
+        )
+    return "".join(pieces)
+
+
+def parse_model(text):
+    if "<<<AGENTS>>>" not in text:
+        return None, "校验失败：缺少 <<<AGENTS>>>"
+    match = MODEL_RE.match(text)
+    if not match:
+        return None, "校验失败：三段标记不完整，或三段之外有文字"
+    return match.groupdict(), None
+
+
+def slot_error(text):
+    if "${" in text or "{{" in text:
+        return "校验失败：槽位出现第三种拼法"
+    for name in SLOTS:
+        if f"＜{name}＞" in text:
+            return f"校验失败：槽位 <{name}> 出现第三种拼法"
+        if re.search(rf"<\s+{re.escape(name)}\s*>", text) or re.search(rf"<{re.escape(name)}\s+>", text):
+            return f"校验失败：槽位 <{name}> 出现第三种拼法"
+    return None
+
+
+def command_table_error(agents):
+    lines = agents.splitlines()
+    start = None
+    for index, line in enumerate(lines):
+        if line.strip() == "## 命令与分支":
+            start = index + 1
+            break
+    if start is None:
+        return "校验失败：第 4 节命令表的格子为空"
+    rows = []
+    for line in lines[start:]:
+        if line.startswith("## "):
+            break
+        stripped = line.strip()
+        if not stripped.startswith("|"):
+            continue
+        cells = [cell.strip() for cell in stripped.strip("|").split("|")]
+        if cells and all(cell and set(cell) <= set("-:") for cell in cells):
+            continue
+        rows.append(cells)
+    if len(rows) < 2:
+        return "校验失败：第 4 节命令表的格子为空"
+    for cells in rows[1:]:
+        if not cells or any(cell == "" for cell in cells):
+            return "校验失败：第 4 节命令表的格子为空"
+    return None
+
+
+def validate_agents(agents, config, workspace, existing, boot, database_name):
+    got = h2_lines(agents)
+    want = section_titles(boot)
+    if got != want:
+        return "校验失败：二级标题与节清单不一致。期望 " + "、".join(want) + "。实际 " + ("、".join(got) if got else "（无）")
+    counts = {}
+    for rid in re.findall(r"RED-[A-Z]+-\d+", agents):
+        counts[rid] = counts.get(rid, 0) + 1
+    dupes = [rid for rid, count in counts.items() if count > 1]
+    if dupes:
+        return "校验失败：" + "、".join(dupes) + " 重复"
+    new_version = version_of(agents)
+    old_version = version_of(existing)
+    if new_version is None:
+        return "校验失败：缺少规范版本行"
+    if old_version and new_version != old_version:
+        return f"校验失败：规范版本必须与已有文件相同（已有 {old_version}，输出 {new_version}）"
+    if not old_version and new_version != "v1.0.0":
+        return f"校验失败：没有已有版本时规范版本必须是 v1.0.0（输出 {new_version}）"
+    if planning_root_is_not_openspec(workspace) and config.strip() != "无":
+        return "校验失败：不写 config 时 CONFIG 只能是无"
+    count = len(child_repos(workspace))
+    if count == 0:
+        if "RED-CO-03" in agents:
+            return "校验失败：子仓个数为 0 时不得含 RED-CO-03"
+    else:
+        for index in range(1, 6):
+            if agents.count(f"RED-CO-0{index}") != 1:
+                return "校验失败：子仓个数大于 0 时必须含 RED-CO-01 至 RED-CO-05 各一次"
+    bad_slot = slot_error(agents) or slot_error(config)
+    if bad_slot:
+        return bad_slot
+    if boot:
+        if database_name:
+            if "<库名>" in agents or database_name not in agents:
+                return "校验失败：<库名> 必须替换为传入的库名"
+        elif "<库名>" not in agents:
+            return "校验失败：未传入库名时必须保留 <库名>"
+    return command_table_error(agents)
+
+
+def deleted_lines(old, new):
+    if not old:
+        return []
+    kept = {line.strip() for line in new.splitlines() if line.strip()}
+    missing = []
+    for index, line in enumerate(old.splitlines(), 1):
+        stripped = line.strip()
+        if stripped and stripped not in kept:
+            missing.append((index, stripped))
+    return missing
+
+
+def write_report(old, new):
+    old_h2 = h2_lines(old or "")
+    new_h2 = h2_lines(new)
+    old_count = 0 if not old else len(old.splitlines())
+    print("旧二级标题：" + ("、".join(old_h2) if old_h2 else "（无）"))
+    print("新二级标题：" + ("、".join(new_h2) if new_h2 else "（无）"))
+    print(f"行数差：{len(new.splitlines()) - old_count}")
+    missing = deleted_lines(old, new)
+    if not missing:
+        print("删除位置：无")
+        return
+    for index, text in missing:
+        print(f"删除位置：{index}：{text}")
+
+
+def atomic_write(path, text):
+    path = Path(path)
+    payload = text if text.endswith("\n") else text + "\n"
+    fd, name = tempfile.mkstemp(prefix="." + path.name + ".", dir=str(path.parent))
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as handle:
+            handle.write(payload)
+        os.replace(name, path)
+    except Exception:
+        try:
+            os.unlink(name)
+        except OSError:
+            pass
+        raise
+
+
+def apply(workspace, model_text, database_name=None):
+    workspace = Path(workspace)
+    if not workspace.is_dir():
+        print(f"校验失败：工作区不存在：{workspace}")
+        return 2
+    database_name = blank_database(database_name)
+    parsed, error = parse_model(model_text)
+    if error:
+        print(error)
+        return 2
+    existing = read_if_file(workspace / "AGENTS.md")
+    project = load_project(workspace)
+    boot = boot_enabled(project)
+    error = validate_agents(parsed["agents"], parsed["config"], workspace, existing, boot, database_name)
+    if error:
+        print(error)
+        return 2
+    write_report(existing, parsed["agents"])
+    atomic_write(workspace / "AGENTS.md", parsed["agents"])
+    if parsed["config"].strip() != "无" and (workspace / "openspec").is_dir():
+        atomic_write(workspace / "openspec" / "config.yaml", parsed["config"])
+    return 0
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--workspace", required=True)
+    parser.add_argument("--prepare", action="store_true")
     parser.add_argument("--apply", action="store_true")
+    parser.add_argument("--database-name", default=None)
     args = parser.parse_args()
     given = Path(args.workspace)
-    if not given.exists():
+    if not given.is_dir():
         print(f"workspace not found: {given}", file=sys.stderr)
         return 2
-    workspace = find_workspace(given)
-    agents_path = workspace / "AGENTS.md"
-    config_path = workspace / "openspec" / "config.yaml"
-    agents_text = read_if_file(agents_path)
-    config_text = read_if_file(config_path)
-    forbid_config = planning_root_is_not_openspec(workspace)
+    workspace = given.resolve()
+    if args.prepare and args.apply:
+        print("校验失败：--prepare 与 --apply 不能同时使用")
+        return 2
+    if args.prepare:
+        try:
+            text = prepare(workspace, database_name=args.database_name)
+        except PrepareRejected as exc:
+            print(exc.message)
+            return 2
+        sys.stdout.write(text if text.endswith("\n") else text + "\n")
+        return 0
+    if args.apply:
+        return apply(workspace, sys.stdin.read(), database_name=args.database_name)
 
+    agents_text = read_if_file(workspace / "AGENTS.md")
+    config_text = read_if_file(workspace / "openspec" / "config.yaml")
+    forbid_config = planning_root_is_not_openspec(workspace)
     would, kept = agents_additions(agents_text)
     if config_text is None:
         if not forbid_config:
             would.extend(config_additions(None))
     else:
         would.extend(config_additions(config_text))
-
     if not would and not kept:
         print("unchanged")
     else:
@@ -475,23 +1229,6 @@ def main():
             print(f"would-add: {item}")
         for rid in kept:
             print(f"keep-local: {rid}")
-
-    if not args.apply:
-        return 0
-    if agents_text is None:
-        agents_path.write_text(AGENTS_TEMPLATE, encoding="utf-8")
-    else:
-        updated = render_agents(agents_text)
-        if updated != agents_text:
-            agents_path.write_text(updated, encoding="utf-8")
-    if config_text is None:
-        if not forbid_config:
-            config_path.parent.mkdir(parents=True, exist_ok=True)
-            config_path.write_text(OPENSPEC_TEMPLATE, encoding="utf-8")
-    else:
-        updated = render_config(config_text)
-        if updated != config_text:
-            config_path.write_text(updated, encoding="utf-8")
     return 0
 
 
