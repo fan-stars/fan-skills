@@ -29,7 +29,8 @@ def main():
             text = text.replace("{" + key + "}", d[key])
         return text.replace("{agentsVersion}", a.agents_version)
     chapters = (ROOT / "references/chapters.md").read_text()
-    done, rest = chapters.rsplit("## 完成标准", 1)
+    before_done, rest = chapters.rsplit("## 完成标准", 1)
+    section6, section7 = before_done.split("## 阅读与协作", 1)
     red_lines = (ROOT / "references/redlines.md").read_text().splitlines()
     picked = []
     for cat in ORDER:
@@ -41,6 +42,6 @@ def main():
             rid = ln.split("`", 2)[1]
             if any(rid.startswith(pre) for pre in PREFIX[cat]):
                 picked.append(ln)
-    sys.stdout.write(d["moduleChain"] + "\n---MODULE---\n" + sub(done) + "---CHAPTERS---\n## 红线\n" + sub("\n".join(picked)) + "\n---REDLINES---\n## 完成标准" + sub(rest) + "---DONE---\n")
+    sys.stdout.write(d["moduleChain"] + "\n---MODULE---\n" + sub(section6) + "## 阅读与协作" + sub(section7) + "---CHAPTERS---\n## 红线\n" + sub("\n".join(picked)) + "\n---REDLINES---\n## 完成标准" + sub(rest) + "---DONE---\n")
 if __name__ == "__main__":
     main()
