@@ -38,3 +38,4 @@ class TemplateTest(unittest.TestCase):
         openspec = OPENSPEC.read_text(encoding="utf-8")
         assert "<!-- project-context -->" in openspec
         assert "<!-- boot-context -->" not in openspec
+        assert "设计与任务用规则编号引用 `AGENTS.md`，不粘贴红线全文。" in openspec

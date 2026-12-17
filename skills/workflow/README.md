@@ -237,11 +237,11 @@
 
 #### 核心能力
 
-运行前读取各入口 frontmatter 的 requires，依赖名必须是 catalog 技能名。scripts/resolve_requires.py 计算传递闭包，输出 resolved_skills 与 excluded_skills。缺少依赖、未知技能、循环或版本不兼容时，不可拆分的写动作停止。通用骨架在 references 的 AGENTS.md 与 openspec.yaml，补齐用 scripts/sync.py。
+运行前读取各入口 frontmatter 的 requires，依赖名必须是 catalog 技能名。scripts/resolve_requires.py 计算传递闭包，输出 resolved_skills 与 excluded_skills。缺少依赖、未知技能、循环或版本不兼容时，不可拆分的写动作停止。通用骨架在 references 的 AGENTS.md 与 openspec.yaml。sync.py 的 --prepare 只读拼出模板、已有文件和项目事实；有 project.yaml 时附上已替换的 Boot 配置上下文。--apply 从标准输入读三段文本，校验通过才原子写入。
 
 #### 适用场景
 
-要计算某入口会加载哪些技能、排除哪些领域，或按模板与 sync.py 补齐通用 AGENTS 与 OpenSpec 骨架时使用。
+要计算某入口会加载哪些技能、排除哪些领域，或用 --prepare 取出合并材料、用 --apply 落盘校验后的 AGENTS 与 OpenSpec 时使用。
 
 #### 主要覆盖内容
 
@@ -249,7 +249,7 @@
 
 #### 注意事项
 
-只读诊断在依赖有问题时可以继续。不回退旧规则正文。不读取 Boot 项目配置。检出判断在 f-workspace-git。
+只读诊断在依赖有问题时可以继续。不回退旧规则正文。模板文件不写具体项目事实。--prepare 在工作区已有 project.yaml 时读取方言和目录，用来替换 Boot 配置片段。检出判断在 f-workspace-git。
 
 ### `find-skills`
 

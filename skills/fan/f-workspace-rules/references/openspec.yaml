@@ -21,6 +21,7 @@ rules:
     - 正文中文，英文标题不改写。必须另写 ## 非目标。
     - 没有可观察行为变化时，在变更的 .openspec.yaml 写 skip_specs: true。
     - 每个变更写明可写目录。未列出的目录视为非目标。
+    - 设计与任务用规则编号引用 `AGENTS.md`，不粘贴红线全文。
   specs:
     - 使用 ### Requirement: 与 #### Scenario:。场景用 - **WHEN** 与 - **THEN**。
     - 需求正文必须含有英文 MUST 或 SHALL。中文「必须」不能代替。

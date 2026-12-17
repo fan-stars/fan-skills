@@ -285,6 +285,54 @@ class PrepareApplyTest(unittest.TestCase):
             self.assertIn("## 模板、数据库与运行边界", result.stdout)
             self.assertIn("### 数据库安全边界", result.stdout)
 
+    def test_fan_prepare_includes_substituted_boot_config_context(self):
+        with tempfile.TemporaryDirectory() as raw:
+            workspace = Path(raw) / "fan-ws"
+            nest = workspace / ".fan-skills" / "f-boot"
+            nest.mkdir(parents=True)
+            (nest / "project.yaml").write_text(
+                "project:\n"
+                "  name: fan-demo\n"
+                "  dialect: fan\n"
+                "repositories:\n"
+                "  backend:\n"
+                "    path: fan-boot\n"
+                "  frontend:\n"
+                "    path: fan-vue3\n"
+                "java:\n"
+                "  groupId: cn.fanstars.demo\n"
+                "  basePackage: cn.fanstars.demo\n",
+                encoding="utf-8",
+            )
+            backend = workspace / "fan-boot"
+            backend.mkdir()
+            (backend / "pom.xml").write_text(
+                "<project><modules>\n"
+                "  <module>fan-server</module>\n"
+                "  <module>fan-module-demo</module>\n"
+                "</modules></project>\n",
+                encoding="utf-8",
+            )
+            result = run_sync(["--prepare", "--workspace", str(workspace)])
+            self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+            template_end = result.stdout.index("</template>")
+            label = result.stdout.index("config context：")
+            sentence = result.stdout.index("新模块在根 pom、fan-server、fan-dependencies 三处登记。")
+            self.assertLess(template_end, label)
+            self.assertLess(label, sentence)
+            self.assertIn("<!-- boot-context -->", result.stdout)
+            self.assertIn("根 pom 当前启用 fan-server、fan-module-demo。", result.stdout)
+            self.assertIn("groupId cn.fanstars.demo，基础包 cn.fanstars.demo。", result.stdout)
+            self.assertIn("保留 fan-framework-mq。", result.stdout)
+            self.assertNotIn("{server}", result.stdout)
+            self.assertNotIn("{dependencies}", result.stdout)
+            self.assertNotIn("{mqModule}", result.stdout)
+            self.assertNotIn("MODULE_LIST", result.stdout)
+            self.assertNotIn("BACKEND_DIR", result.stdout)
+            self.assertNotIn("## config context", result.stdout)
+            sections = result.stdout.split("<sections>", 1)[1].split("</sections>", 1)[0]
+            self.assertNotIn("config context", sections)
+
     def test_other_dialect_does_not_attach_boot_sections(self):
         with tempfile.TemporaryDirectory() as raw:
             workspace = Path(raw) / "other-dialect"

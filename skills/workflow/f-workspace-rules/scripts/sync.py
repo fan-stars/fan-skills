@@ -426,6 +426,13 @@ SKIP_WALK = {".git", "node_modules", ".worktrees", "target", "dist"}
 PREPARE_BYTE_LIMIT = 100_000
 RENDER = ROOT.parent / "f-boot-rules" / "scripts" / "render.py"
 BOUNDARIES = ROOT.parent / "f-boot-rules" / "references" / "boundaries.md"
+BOOT_OPENSPEC = ROOT.parent / "f-boot-rules" / "references" / "openspec.yaml"
+BOOT_DIALECTS = ROOT.parent / "f-boot-rules" / "references" / "dialects.yaml"
+DIALECT_PLACEHOLDERS = ("server", "dependencies", "common", "frameworkGlob", "mqModule")
+BOOT_TOKEN = re.compile(
+    r"\{(server|dependencies|common|frameworkGlob|mqModule)\}"
+    r"|PROJECT_NAME|BACKEND_DIR|FRONTEND_DIR|MAVEN_GROUP_ID|MODULE_LIST|BASE_PACKAGE"
+)
 MODEL_RE = re.compile(
     r"\A<<<AGENTS>>>\n(?P<agents>.*?)\n<<<END>>>\n"
     r"<<<CONFIG>>>\n(?P<config>.*?)\n<<<END>>>\n"
@@ -837,6 +844,59 @@ def directory_table(workspace, children):
     return "\n".join(lines) if lines else "无"
 
 
+def enabled_modules(text):
+    stripped = re.sub(r"<!--.*?-->", "", text, flags=re.S)
+    match = re.search(r"<modules>(.*?)</modules>", stripped, re.S)
+    if not match:
+        return []
+    return [
+        item.strip()
+        for item in re.findall(r"<module>\s*([^<]+?)\s*</module>", match.group(1))
+        if item.strip()
+    ]
+
+
+def module_list_of(workspace, backend):
+    if not backend or backend == "无":
+        return "无"
+    pom = Path(workspace) / "pom.xml" if backend in {".", ""} else Path(workspace) / backend / "pom.xml"
+    if not pom.is_file():
+        return "无"
+    names = enabled_modules(pom.read_text(encoding="utf-8"))
+    return "、".join(names) if names else "无"
+
+
+def boot_config_context(workspace, project):
+    dialect = dialect_of(project)
+    data = yaml.safe_load(BOOT_DIALECTS.read_text(encoding="utf-8"))
+    row = data.get(dialect) if isinstance(data, dict) else None
+    if not isinstance(row, dict):
+        raise PrepareRejected("unknown dialect")
+    missing = [key for key in DIALECT_PLACEHOLDERS if not str(row.get(key, "")).strip()]
+    if missing:
+        raise PrepareRejected("dialect missing " + ",".join(missing))
+    name = dig(project, "project", "name")
+    backend = dig(project, "repositories", "backend", "path")
+    frontend = dig(project, "repositories", "frontend", "path")
+    backend_dir = str(backend).strip() if backend else (backend_rel(workspace, project) or "无")
+    frontend_dir = str(frontend).strip() if frontend else (frontend_rel(workspace, project) or "无")
+    facts = {
+        "PROJECT_NAME": filled(str(name).strip() if name else Path(workspace).name),
+        "BACKEND_DIR": filled(backend_dir),
+        "FRONTEND_DIR": filled(frontend_dir),
+        "MAVEN_GROUP_ID": filled(dig(project, "java", "groupId")),
+        "MODULE_LIST": module_list_of(workspace, backend_dir),
+        "BASE_PACKAGE": filled(dig(project, "java", "basePackage")),
+    }
+    table = {**facts, **{key: str(row[key]) for key in DIALECT_PLACEHOLDERS}}
+    # 单次替换：替换进来的值不再扫描。
+    fragment = BOOT_TOKEN.sub(
+        lambda match: table[match.group(1) or match.group(0)],
+        BOOT_OPENSPEC.read_text(encoding="utf-8"),
+    )
+    return "<!-- boot-context -->\n" + fragment.strip() + "\n"
+
+
 def boot_fragments(dialect, version):
     proc = subprocess.run(
         [
@@ -969,10 +1029,12 @@ def prepare(workspace, database_name=None):
     facts = fact_block(workspace, project, existing, children, database_name)
     template = AGENTS_TEMPLATE.rstrip() + "\n\n" + OPENSPEC_TEMPLATE.rstrip() + "\n"
     boot_note = "无\n"
+    config_context = ""
     if boot:
         fragments = boot_fragments(dialect_of(project), version_of(existing) or "v1.0.0")
         template = template.rstrip() + "\n\n" + fragments
         boot_note = "见模板末尾\n"
+        config_context = "config context：\n" + boot_config_context(workspace, project)
     config_text = read_if_file(workspace / "openspec" / "config.yaml")
     head = (
         "<sections>\n"
@@ -982,7 +1044,7 @@ def prepare(workspace, database_name=None):
         + template.rstrip()
         + "\n</template>\n"
     )
-    tail = "<facts>\n" + facts + "\n</facts>\n" + "<boot>\n" + boot_note + "</boot>\n"
+    tail = "<facts>\n" + facts + "\n</facts>\n" + config_context + "<boot>\n" + boot_note + "</boot>\n"
     existing_block = (
         "<existing>\nAGENTS.md：\n"
         + show_text(existing)
