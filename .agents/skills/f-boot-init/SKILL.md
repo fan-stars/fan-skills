@@ -67,7 +67,7 @@ mvn -pl fan-server -am package -DskipTests
 3. 模型按合并 prompt 产出三段文本。
 4. 三段文本从标准输入交给 `f-workspace-rules` 的 `scripts/sync.py --apply --workspace <工作区根>`。库名用 `--database-name`，省略时保留 `<库名>`。
 5. 已有 `RED-CO-01` 后，才调用 `f-boot-rules` 的 `sync`，只追加缺失的 boot `RED-*`。没有 `RED-CO-01` 就停，不调用 `sync`，也不自己写入这五条。
-6. `openspec/config.yaml` 不由本技能创建。文件已存在时不调用 `write_openspec.py` 追加，只报告缺哪些键。
+6. `--apply` 之后，`openspec/config.yaml` 已存在时运行下面的 `write_openspec.py`。文件已存在时只报告缺键，不改文件。本技能不创建该文件。标准输出只有一行：`没有缺键`，或 `缺键：` 接上缺失的名字，名字只在 `schema`、`context`、`rules`、`operations`、`BASE_PACKAGE` 之中。
 
 | 文件 | 缺失 | 已存在 |
 |---|---|---|
@@ -84,7 +84,13 @@ mvn -pl fan-server -am package -DskipTests
 python3 scripts/sync_agents.py --agents <工作区>/AGENTS.md --dialect fan --categories workspace,backend,admin-vue3
 ```
 
-`write_openspec.py` 不进入写入链路。文件已存在时只报告缺哪些键，不追加。
+`openspec/config.yaml` 已存在时：
+
+```bash
+python3 .agents/skills/f-boot-rules/scripts/write_openspec.py --out <openspec/config.yaml> --dialect <fan|yudao> --project <name> --backend <dir> --frontend <dir> --group <groupId> --modules <list> --base-package <pkg>
+```
+
+文件已存在时只报告缺键，不改文件。标准输出只有一行：`没有缺键`，或 `缺键：` 接上缺失的名字。
 
 ## 验证
 
