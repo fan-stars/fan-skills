@@ -31,7 +31,8 @@ class TemplateTest(unittest.TestCase):
         assert titles == NINE_TITLES
         assert "<!-- single -->" in text
         assert "<!-- multi -->" in text
-        assert "${" not in text
+        assert "${线名}" in text
+        assert "<线名>" not in text
         prompt = PROMPT.read_text(encoding="utf-8")
         assert "<<<CONFIG>>>" in prompt
         assert "<<<REPORT>>>" in prompt

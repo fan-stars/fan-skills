@@ -28,13 +28,13 @@ SQL 注释、初始化脚本和当前文档里作为本项目库名出现的 `fa
 
 ```gitignore
 # 独立 Git 仓库由各自的版本历史管理，不作为祖先仓库的嵌入仓库提交
-/<BACKEND_DIR>/
-/<FRONTEND_DIR>/
+/${BACKEND_DIR}/
+/${FRONTEND_DIR}/
 ```
 
-- `<workspace>` = 阶段 1 确认的目标目录；`<BACKEND_DIR>` = 项目名，`<FRONTEND_DIR>` = 项目名 + `-vue3`。
+- `${workspace}` = 阶段 1 确认的目标目录；`${BACKEND_DIR}` = 项目名，`${FRONTEND_DIR}` = 项目名 + `-vue3`。
 - 项目名先按「小写短横线」规范化，再匹配 `^[a-z0-9][a-z0-9-]*$`；不匹配就停，不改名。
-- 前导 `/` 锚定工作区根；写成 `<BACKEND_DIR>/` 会误伤 `reference/<同名>/`。
+- 前导 `/` 锚定工作区根；写成 `${BACKEND_DIR}/` 会误伤 `reference/${同名}/`。
 - 路径用最终目录名；`fan-base` / `fan-base-vue3` 只是 remote 名，写进去不命中。
 
 写前判类型，先判元数据、不 open 文件（`stop` 表示停机并报告，不要继续写）：
@@ -57,7 +57,7 @@ SQL 注释、初始化脚本和当前文档里作为本项目库名出现的 `fa
 6. 同目录临时文件写入，复核两条都在、末字节 `\n`、头部计数相对写入前未增加（新文件为 1）；沿用原权限（新文件取 umask）后 `mv` 覆盖；失败删临时文件，原文件不动。
 7. 新行 UTF-8 无 BOM、LF；已有字节不改写。
 
-验证（工作区在 Git 仓内；下面把 `<workspace>`、`<BACKEND_DIR>`、`<FRONTEND_DIR>` 记为 `ws`、`BACKEND_DIR`、`FRONTEND_DIR`。`sed $'...'` 是 bash 语法，用 bash 跑，不要用 dash）：
+验证（工作区在 Git 仓内；下面把 `${workspace}`、`${BACKEND_DIR}`、`${FRONTEND_DIR}` 记为 `ws`、`BACKEND_DIR`、`FRONTEND_DIR`。`sed $'...'` 是 bash 语法，用 bash 跑，不要用 dash）：
 
 ```bash
 prefix="$(git -C "$ws" rev-parse --show-prefix)"
@@ -75,8 +75,8 @@ LC_ALL=C git -C "$ws" add -A --dry-run -- "$BACKEND_DIR" "$FRONTEND_DIR"
 
 判定：
 
-- 两目录存在且含 `.git`；内容两条命中；来源含 `"${prefix}.gitignore:"`；无 `160000` 且没有其他已跟踪路径；`!! ${prefix}<dir>/`；add 退 1 且提示 ignored → PASS。
-- `add -A --dry-run` 退 0 且列出 `add '<dir>/...'` → FAIL（没忽略）；退 128 是目录缺失或 pathspec 不匹配，先由存在层判 FAIL。
+- 两目录存在且含 `.git`；内容两条命中；来源含 `"${prefix}.gitignore:"`；无 `160000` 且没有其他已跟踪路径；`!! ${prefix}${dir}/`；add 退 1 且提示 ignored → PASS。
+- `add -A --dry-run` 退 0 且列出 `add '${dir}/...'` → FAIL（没忽略）；退 128 是目录缺失或 pathspec 不匹配，先由存在层判 FAIL。
 - 来源是父规则（不含前缀）→ SKIP（父规则遮蔽）；内容仍要过。
 - 目录缺失/没有 `.git` → FAIL。
 - 有 `160000` → 停机，提示 `git rm --cached`；其他已跟踪路径也停机，由用户判断，不自动处理。
@@ -85,7 +85,7 @@ LC_ALL=C git -C "$ws" add -A --dry-run -- "$BACKEND_DIR" "$FRONTEND_DIR"
 - 非 Git 仓：照写，验证记 SKIP；仓内 128（如子仓目录是符号链接）记 FAIL。
 - 非 ASCII 工作区路径必须 `-c core.quotePath=false`，否则来源被写成 `\NNN` 引号。
 
-与另外两个写入者：`f-project-runtime-manager` 之后追加四条运行时规则；`f-git-origin-doc` 在用户明确要求时按 `/<path>/` 写全部子仓，路径形式相同；去重不在本步骤负责。
+与另外两个写入者：`f-project-runtime-manager` 之后追加四条运行时规则；`f-git-origin-doc` 在用户明确要求时按 `/${path}/` 写全部子仓，路径形式相同；去重不在本步骤负责。
 
 模板来源、数据库安全边界与运行与编码期配置这三节的正文在 f-boot-rules 的 references/boundaries.md。
 
@@ -104,16 +104,16 @@ LC_ALL=C git -C "$ws" add -A --dry-run -- "$BACKEND_DIR" "$FRONTEND_DIR"
 ```yaml
 schemaVersion: 2
 project:
-  name: <PROJECT_NAME>
+  name: ${PROJECT_NAME}
   dialect: yudao
 repositories:
   backend:
-    path: <BACKEND_DIR>
+    path: ${BACKEND_DIR}
   frontend:
-    path: <FRONTEND_DIR>
+    path: ${FRONTEND_DIR}
 java:
   basePackage: cn.fanstars
-  groupId: <MAVEN_GROUP_ID>
+  groupId: ${MAVEN_GROUP_ID}
 database:
   engine: mysql
   sqlReadme: sql/mysql/README.md
@@ -122,12 +122,12 @@ frontend:
   catalogFile: pnpm-workspace.yaml
 git:
   commit:
-    ancestorScope: <PROJECT_NAME>
+    ancestorScope: ${PROJECT_NAME}
   branches:
     development: master
     testing: master-test
-    feature: 'feature/<YYYYMM>/<DD>-<NNN>_<slug>'
-    featureTest: 'feature/<YYYYMM>/<DD>-<NNN>_<slug>-test'
+    feature: 'feature/${YYYYMM}/${DD}-${NNN}_${slug}'
+    featureTest: 'feature/${YYYYMM}/${DD}-${NNN}_${slug}-test'
     excluded: []
   policy:
     allow:

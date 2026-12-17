@@ -395,28 +395,36 @@ SLOTS = (
     "库名",
     "可执行模块",
 )
-ANGLE_TOKEN = re.compile(
-    r"(?<!`)([A-Za-z0-9_.*|:/'-]*<[^`\n]+>[A-Za-z0-9_.*|:/'-]*)(?!`)"
+META = SLOTS + (
+    "YYYYMM",
+    "DD",
+    "NNN",
+    "slug",
+    "业务",
+    "域",
+    "os",
+    "模块",
+    "资源",
+    "动作",
+    "change-name",
+    "名",
+    "scope",
 )
 
 
-def code_span(text):
-    text = str(text).strip()
-    if text in {"", "无"} or (text.startswith("`") and text.endswith("`")):
-        return text
-    if "<" in text and ">" in text:
-        return f"`{text}`"
+def brace(name):
+    return "${" + name + "}"
+
+
+def to_braces(text):
+    for name in sorted(META, key=len, reverse=True):
+        text = text.replace(f"`<{name}>`", brace(name))
+        text = text.replace(f"<{name}>", brace(name))
     return text
 
 
-def protect_angles(text):
-    def repl(match):
-        token = match.group(1)
-        if re.fullmatch(r"<[^<>]+>", token) and token[1:-1] in SLOTS:
-            return token
-        return f"`{token}`"
-
-    return ANGLE_TOKEN.sub(repl, text)
+def code_span(text):
+    return to_braces(str(text).strip())
 
 
 def force_init_revision(text):
@@ -439,15 +447,15 @@ def force_init_revision(text):
 
 
 def fill_database_name(text, database_name):
-    text = text.replace("`<库名>`", f"`{database_name}`")
-    return text.replace("<库名>", f"`{database_name}`")
+    return text.replace(brace("库名"), database_name)
 
 
 def normalize_agents(text, database_name):
+    text = to_braces(text)
     if database_name:
         text = fill_database_name(text, database_name)
         text = force_init_revision(text)
-    return protect_angles(text)
+    return text
 
 
 BOOT_PREFIXES = (
@@ -700,7 +708,7 @@ def project_red_lines(existing):
     found = []
     for line in lines_under(existing, REDLINE_TITLES):
         stripped = line.strip()
-        if not stripped.startswith("- ") or "<项目红线>" in stripped or catalog_red(stripped):
+        if not stripped.startswith("- ") or brace("项目红线") in stripped or "<项目红线>" in stripped or catalog_red(stripped):
             continue
         if stripped not in found:
             found.append(stripped)
@@ -730,7 +738,7 @@ def extra_route_rows(existing):
         cells = [cell.strip() for cell in stripped.strip("|").split("|")]
         if cells and all(cell and set(cell) <= set("-:") for cell in cells):
             continue
-        if stripped in known or "<额外阅读行>" in stripped:
+        if stripped in known or brace("额外阅读行") in stripped or "<额外阅读行>" in stripped:
             continue
         if stripped not in found:
             found.append(stripped)
@@ -1043,21 +1051,21 @@ def fact_block(workspace, project, existing, children, database_name):
     server = SERVER_NAMES.get(dialect_of(project) or "", "无")
     rows, extra_install = command_rows(workspace, project, boot)
     if database_name:
-        database_line = f"<库名>：{database_name}"
+        database_line = f"{brace('库名')}：{database_name}"
     else:
-        database_line = "<库名> 无值"
+        database_line = f"{brace('库名')} 无值"
     lines = [
-        f"<线名>：{line_name}",
-        "<子仓目录>：" + ("、".join(children) if children else "无"),
+        f"{brace('线名')}：{line_name}",
+        f"{brace('子仓目录')}：" + ("、".join(children) if children else "无"),
         f"子仓个数：{len(children)}",
-        f"<只读目录>：{readonly}",
-        f"<项目一句话>：{project_sentence(existing, workspace)}",
-        "<目录表>：",
+        f"{brace('只读目录')}：{readonly}",
+        f"{brace('项目一句话')}：{project_sentence(existing, workspace)}",
+        f"{brace('目录表')}：",
         directory_table(workspace, children),
-        f"<分支公式>：{code_span(branch)}",
-        f"<测试所在分支>：{code_span(test_branch)}",
-        f"<祖先仓scope>：{scope}",
-        f"<可执行模块>：{server}",
+        f"{brace('分支公式')}：{code_span(branch)}",
+        f"{brace('测试所在分支')}：{code_span(test_branch)}",
+        f"{brace('祖先仓scope')}：{scope}",
+        f"{brace('可执行模块')}：{server}",
         f"<修订日期>：{datetime.date.today().isoformat()}",
         database_line,
         "第 5 节正文：",
@@ -1080,11 +1088,11 @@ def fact_block(workspace, project, existing, children, database_name):
         lines.append(f"开发线：{development}")
     reds = project_red_lines(existing)
     if reds:
-        lines.append("<项目红线>：")
+        lines.append(f"{brace('项目红线')}：")
         lines.extend(reds)
     extras = extra_route_rows(existing)
     if extras:
-        lines.append("<额外阅读行>：")
+        lines.append(f"{brace('额外阅读行')}：")
         lines.extend(extras)
     if planning_root_is_not_openspec(workspace):
         lines.append("不写 config")
@@ -1250,17 +1258,17 @@ def validate_agents(agents, config, workspace, existing, boot, database_name):
         return bad_slot
     if boot:
         if database_name:
-            if "<库名>" in agents or database_name not in agents:
-                return "校验失败：<库名> 必须替换为传入的库名"
-        elif "<库名>" not in agents:
-            return "校验失败：未传入库名时必须保留 <库名>"
+            if brace("库名") in agents or "<库名>" in agents or database_name not in agents:
+                return "校验失败：${库名} 必须替换为传入的库名"
+        elif brace("库名") not in agents and "<库名>" not in agents:
+            return "校验失败：未传入库名时必须保留 ${库名}"
     for line in agents.splitlines():
         if not line.startswith("分支公式："):
             continue
         bare = [token for token in re.findall(r"<([^<>]+)>", line) if token not in SLOTS]
-        if bare and "`" not in line:
-            return "校验失败：分支公式里的尖括号必须放在反引号中"
-    if "<目录表>" not in agents and "## 项目概览与目录" in agents:
+        if bare:
+            return "校验失败：分支公式里的占位必须写成 ${...}"
+    if brace("目录表") not in agents and "<目录表>" not in agents and "## 项目概览与目录" in agents:
         overview = section_body(agents, "## 项目概览与目录")
         if "| 目录 |" not in overview or "| 用途 |" not in overview or "| 可写或只读 |" not in overview:
             return "校验失败：目录必须是三列表"
@@ -1332,7 +1340,7 @@ def apply(workspace, model_text, database_name=None):
     project = load_project(workspace)
     boot = boot_enabled(project)
     agents = normalize_agents(parsed["agents"], database_name)
-    config = parsed["config"] if parsed["config"].strip() == "无" else protect_angles(parsed["config"])
+    config = parsed["config"] if parsed["config"].strip() == "无" else to_braces(parsed["config"])
     error = validate_agents(agents, config, workspace, existing, boot, database_name)
     if error:
         print(error)

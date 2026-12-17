@@ -6,8 +6,8 @@
 
 ### 数据库安全边界
 
-库名是 `<库名>`。未经授权不创建、不重命名、不删除真实库。
+库名是 ${库名}。未经授权不创建、不重命名、不删除真实库。
 
 ### 运行与编码期配置
 
-脚本在 `scripts/runtime/<os>/`。开发或修代码时不改 `application*.yml|yaml`、`bootstrap*`、`.env*`、`package.json`、`vite.config.*`、`pom.xml`、`build.gradle*`、`settings.gradle*`。运行覆盖只写 `scripts/runtime/<os>/config/`。这条规则不撤销初始化已经做过的那一次身份迁移。可执行模块保持 `fan-server`，产物保持 `fan-server.jar`。
+脚本在 `scripts/runtime/${os}/`。开发或修代码时不改 `application*.yml|yaml`、`bootstrap*`、`.env*`、`package.json`、`vite.config.*`、`pom.xml`、`build.gradle*`、`settings.gradle*`。运行覆盖只写 `scripts/runtime/${os}/config/`。这条规则不撤销初始化已经做过的那一次身份迁移。可执行模块保持 `fan-server`，产物保持 `fan-server.jar`。

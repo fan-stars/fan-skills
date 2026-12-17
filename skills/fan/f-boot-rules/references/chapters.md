@@ -1,6 +1,6 @@
 ## 包结构地图
 
-管理端控制器在 `controller.admin.<业务>`，应用端在 `controller.app.<业务>`。请求与响应 VO 放在对应 `vo` 包，名字用 `ReqVO`、`RespVO`。DO 在 `dal.dataobject`，MySQL Mapper 在 `dal.mysql`。Redis DAO 在 `dal.redis`，OAuth2 的 Redis DAO 在 `dal.redis.oauth2`。转换用 MapStruct，放在 `convert.<业务>`。常量是 `interface`，放在 `enums`。跨模块契约放在 `framework.common.biz.<module>.<业务>` 的 `*CommonApi`。出站 HTTP Interface 放在 `framework.<业务>.rest`。
+管理端控制器在 `controller.admin.${业务}`，应用端在 `controller.app.${业务}`。请求与响应 VO 放在对应 `vo` 包，名字用 `ReqVO`、`RespVO`。DO 在 `dal.dataobject`，MySQL Mapper 在 `dal.mysql`。Redis DAO 在 `dal.redis`，OAuth2 的 Redis DAO 在 `dal.redis.oauth2`。转换用 MapStruct，放在 `convert.${业务}`。常量是 `interface`，放在 `enums`。跨模块契约放在 `framework.common.biz.${module}.${业务}` 的 `*CommonApi`。出站 HTTP Interface 放在 `framework.${业务}.rest`。
 
 这些路径的正反例、检查命令和存量例外只写在 `f-boot-java`。
 

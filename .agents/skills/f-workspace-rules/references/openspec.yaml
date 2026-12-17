@@ -9,9 +9,9 @@ context: |
   tasks 保留 `- [ ] X.Y`。标题下的正文用中文。
   不要把本 context 原文复制进产物。
 
-  工作区 `<名>` 的 openspec/ 在工作区根。不在独立子仓内再放一份。
+  工作区 ${名} 的 openspec/ 在工作区根。不在独立子仓内再放一份。
   不把子仓整树并进祖先仓。不写本机绝对路径。产物不写口令、密钥或连接串。
-  祖先仓提交仅在用户明确要求时进行：type(`<scope>`): 中文摘要。未点名不 push。
+  祖先仓提交仅在用户明确要求时进行：type(${scope}): 中文摘要。未点名不 push。
   子仓用 git -C，提交 type(scope): 中文摘要，只推该子仓 origin。
   参考其他工作区的 config.yaml 时只借鉴结构，不抄业务规则。
 
@@ -36,5 +36,5 @@ operations:
       - 产物和提交中不加入口令与密钥。
   archive:
     guidance:
-      - 归档目录保持 openspec/changes/archive/`YYYY-MM-DD-<change-name>`。
+      - 归档目录保持 openspec/changes/archive/`YYYY-MM-DD-${change-name}`。
       - 用中文写完成摘要。不要粘贴 context 原文。

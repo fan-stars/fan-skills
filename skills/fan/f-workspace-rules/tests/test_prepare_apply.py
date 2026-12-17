@@ -35,23 +35,23 @@ def facts_of(text):
 
 
 def nine_agents(version="v1.0.0"):
-    text = f"""# AGENTS.md
+    text = """# AGENTS.md
 
 ## 版本与优先级
 
-- 规范版本：{version}
+- 规范版本：__VERSION__
 - 优先级：本文件的红线高于各技能。
 
 ## 工作区与仓库边界
 
-本工作区承载 <线名>。
-独立 Git 仓：<子仓目录>。只读目录：<只读目录>。
+本工作区承载 ${线名}。
+独立 Git 仓：${子仓目录}。只读目录：${只读目录}。
 
 ## 项目概览与目录
 
-<项目一句话>
+${项目一句话}
 技术栈以仓库为准，此处不抄版本号。
-<目录表>
+${目录表}
 
 ## 命令与分支
 
@@ -62,9 +62,9 @@ def nine_agents(version="v1.0.0"):
 | 测试 | 无 |
 | 构建 | 无 |
 
-分支公式：<分支公式>。
-测试写在 <测试所在分支>。
-祖先仓 scope：<祖先仓scope>。
+分支公式：${分支公式}。
+测试写在 ${测试所在分支}。
+祖先仓 scope：${祖先仓scope}。
 
 ## 检出与提交
 
@@ -76,11 +76,11 @@ def nine_agents(version="v1.0.0"):
 |---|---|
 | 判断能不能做 | 本文件红线 |
 
-产物写明已遵循本文件 <规范版本>。
+产物写明已遵循本文件 ${规范版本}。
 
 ## 红线
 
-- <项目红线>
+- ${项目红线}
 
 ## 完成标准
 
@@ -90,8 +90,9 @@ def nine_agents(version="v1.0.0"):
 
 | 版本 | 日期 | 说明 |
 |---|---|---|
-| <规范版本> | <修订日期> | 按模板合并 |
+| ${规范版本} | ${修订日期} | 按模板合并 |
 """
+    text = text.replace("__VERSION__", version)
     missing = [title for title in NINE if title not in text]
     if missing:
         raise AssertionError(missing)
@@ -237,13 +238,13 @@ class PrepareApplyTest(unittest.TestCase):
             workspace.mkdir()
             omitted = run_sync(["--prepare", "--workspace", str(workspace)])
             self.assertEqual(omitted.returncode, 0, omitted.stderr + omitted.stdout)
-            self.assertIn("<库名> 无值", facts_of(omitted.stdout))
+            self.assertIn("${库名} 无值", facts_of(omitted.stdout))
             named = run_sync(
                 ["--prepare", "--workspace", str(workspace), "--database-name", "demo_db"]
             )
             self.assertEqual(named.returncode, 0, named.stderr + named.stdout)
             named_facts = facts_of(named.stdout)
-            self.assertNotIn("<库名> 无值", named_facts)
+            self.assertNotIn("${库名} 无值", named_facts)
             self.assertIn("demo_db", named_facts)
 
     def test_non_boot_rejects_boot_section_list(self):
@@ -352,8 +353,8 @@ class PrepareApplyTest(unittest.TestCase):
             workspace = Path(raw) / "maven-prop"
             workspace.mkdir()
             agents = nine_agents().replace(
-                "- <项目红线>\n",
-                "- <项目红线>\n- 在 dependencyManagement 登记 `${revision}`。\n",
+                "- ${项目红线}\n",
+                "- ${项目红线}\n- 在 dependencyManagement 登记 `${revision}`。\n",
                 1,
             )
             result = run_sync(
@@ -381,7 +382,8 @@ class PrepareApplyTest(unittest.TestCase):
             facts = facts_of(result.stdout)
             self.assertIn("| 目录 | 用途 | 可写或只读 |", facts)
             self.assertIn("| docs | 规划与证据 | 可写 |", facts)
-            self.assertIn("`feature/<YYYYMM>/<DD>-<NNN>_<slug>`", facts)
+            self.assertIn("feature/${YYYYMM}/${DD}-${NNN}_${slug}", facts)
+            self.assertNotIn("<YYYYMM>", facts)
             self.assertNotIn("- docs", facts)
 
     def test_apply_database_name_keeps_one_revision_and_backticks(self):
@@ -389,13 +391,13 @@ class PrepareApplyTest(unittest.TestCase):
             workspace = Path(raw) / "init-out"
             workspace.mkdir()
             agents = nine_agents().replace(
-                "分支公式：<分支公式>。",
+                "分支公式：${分支公式}。",
                 "分支公式：feature/<YYYYMM>/<DD>-<NNN>_<slug>。",
             ).replace(
-                "<目录表>",
+                "${目录表}",
                 "| 目录 | 用途 | 可写或只读 |\n|---|---|---|\n| docs | 规划与证据 | 可写 |",
             ).replace(
-                "| <规范版本> | <修订日期> | 按模板合并 |",
+                "| ${规范版本} | ${修订日期} | 按模板合并 |",
                 "| v1.0.0 | 2026-01-01 | 由 f-workspace-rules 写出骨架 |\n"
                 "| v1.0.0 | 2026-01-01 | 按模板合并 |",
             )
@@ -405,7 +407,9 @@ class PrepareApplyTest(unittest.TestCase):
             )
             self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
             written = (workspace / "AGENTS.md").read_text(encoding="utf-8")
-            self.assertIn("分支公式：`feature/<YYYYMM>/<DD>-<NNN>_<slug>`。", written)
+            self.assertIn("分支公式：feature/${YYYYMM}/${DD}-${NNN}_${slug}。", written)
+            self.assertNotIn("`f`", written)
+            self.assertNotIn("<YYYYMM>", written)
             self.assertIn("| 由 f-boot-init 生成 |", written)
             self.assertNotIn("写出骨架", written)
             self.assertNotIn("按模板合并", written)

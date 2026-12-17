@@ -54,7 +54,7 @@ class RenderOrderTest(unittest.TestCase):
         text = (ROOT / "references/boundaries.md").read_text(encoding="utf-8")
         assert text.index("### 模板来源") < text.index("### 数据库安全边界")
         assert text.index("### 数据库安全边界") < text.index("### 运行与编码期配置")
-        assert "<库名>" in text
+        assert "${库名}" in text
 
     def test_sync_matches_exact_redline_line(self):
         with tempfile.TemporaryDirectory() as tmp:
