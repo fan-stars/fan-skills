@@ -298,3 +298,20 @@ class PrepareApplyTest(unittest.TestCase):
             self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
             self.assertNotIn("## 包结构地图", result.stdout)
             self.assertNotIn("## 模板、数据库与运行边界", result.stdout)
+
+    def test_apply_keeps_maven_revision_property(self):
+        with tempfile.TemporaryDirectory() as raw:
+            workspace = Path(raw) / "maven-prop"
+            workspace.mkdir()
+            agents = nine_agents().replace(
+                "- <项目红线>\n",
+                "- <项目红线>\n- 在 dependencyManagement 登记 `${revision}`。\n",
+                1,
+            )
+            result = run_sync(
+                ["--apply", "--workspace", str(workspace)],
+                stdin=wrap(agents),
+            )
+            self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+            written = (workspace / "AGENTS.md").read_text(encoding="utf-8")
+            self.assertIn("${revision}", written)

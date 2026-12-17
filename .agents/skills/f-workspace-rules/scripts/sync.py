@@ -1041,8 +1041,6 @@ def parse_model(text):
 
 
 def slot_error(text):
-    if "${" in text or "{{" in text:
-        return "校验失败：槽位出现第三种拼法"
     for name in SLOTS:
         if f"＜{name}＞" in text:
             return f"校验失败：槽位 <{name}> 出现第三种拼法"
