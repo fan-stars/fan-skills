@@ -68,7 +68,7 @@ codegen_capabilities
 2. 未导入时用 `codegen_db_tables` 找数据源，`codegen_import` 导入。
 3. `codegen_detail` 读取表 + 字段。
 4. 建表/改表前调用 `codegen_capabilities`，确认 scopes 包含 `ddl:create_table` / `ddl:alter_table`；缺失时停止，不使用猜测。
-5. 按 [prompts.md](prompts.md) 写十二份结论，顺序固定：注释、字典、查询、查询方式、显示类型、允许空、列表、插入、编辑、列宽、菜单、排序。除菜单外按详情列顺序一列一行。缺一份、漏一列、或出现「其余不要」，不调用 `codegen_update`。
+5. 按 [prompts.md](prompts.md) 写十二份结论，顺序固定：注释、字典、查询、查询方式、显示类型、允许空、列表、插入、编辑、列宽、菜单、排序。父模型编排，每一步一个新的子智能体作答，停止条件由父模型执行。查询方式和显示类型附上查询结论，显示类型再附上字典结论，列宽附上列表结论。除菜单外按详情列顺序一列一行。缺一份、漏一列、或出现「其余不要」，不调用 `codegen_update`。
 6. 表类型默认 `templateType=1`。用户这次明确说了树表才用 `2`，明确说了主子表才用 `12`/`15`。有 `parent_id` 或 `*_id` 时仍然是单表。树表和主子表的列规则见 [reference.md](reference.md)。
 7. 名字按 `sqlRulesPath` 指向的 SQL README 切段结果核对 `moduleName`、`businessName`、`className`。人点名要改的字段才覆盖。三字段由这次更新显式写入。核对后必须在对话里写出三个字段的当前值（即使与切段结果相同、即使未覆盖）。
 8. 十二份都写全之后，调用一次 `codegen_update`。参数是 `{"reqVO":{"table":{...},"columns":[...]}}`，`table` 与 `columns` 不要放在顶层。载荷包含详情里的每一列，以及表类型和三个名字。每一列带上排序步的 `ordinalPosition`。每列 `dictType` 只取自 `.tmp/dict-decision.json`（`bind`/`create` 写类型名，`none` 为空），不按列名或语义指定该绑哪个字典。`frontType` 默认 `20`；用户显式要求 `40` 时才用 `40`。列表不展示的列把 `colWidth` 显式传 `null`。工具会丢掉 `null` 时停止。主键 `id` 的 `updateOperation` 保持 `true`。菜单结论写入 `.tmp/menu-decision.json`，列宽类别写入 `.tmp/column-categories.json`（键用 Java 属性名如 `createTime`，值是「编号 / 状态 / 时间 / 短名称 / 中等文本 / 长文本」）。字典结论写入 `.tmp/dict-decision.json`（不提交），形状见下。`table.parentMenuId` 固定传 `0`。它只用来通过远端 `CodegenTableSaveReqVO` 的非空校验。`menu.plan.json` 和 bundle 都不读它。不把本地菜单 id 写进这次 update。`codegen_preview` 里的 `parent_id=0` 是模板自己的根菜单，不作为落盘依据。
@@ -219,6 +219,8 @@ public enum ExampleStatusEnum implements ArrayValuable<Integer> {
 - 排序漏列、重复，或不是从 1 开始的连续整数
 - 列表要展示的列在列宽步没有类别
 - 同一 ZIP 重跑落盘时缺少 `--menu-decision` 或 `--column-categories`（缺 categories 会用 ZIP 覆写掉已写入的 `headerAlign` / `align`）
+- 同一次回复含两个或更多步骤标题
+- 查询方式的输入里没有查询结论，或显示类型的输入里没有查询结论或字典结论，或列宽的输入里没有列表结论
 
 ## 常见失败
 
@@ -228,7 +230,7 @@ public enum ExampleStatusEnum implements ArrayValuable<Integer> {
 | 关联表可以猜 | 找不到就写「无关联表」，不编造 DDL |
 | 注释应保持 DDL 原文 | `columnComment` 最多 8 个汉字，去掉括号枚举、预留、加密、不 DROP、存储说明 |
 | 列宽让模板默认 120 | 列表列写整数 `colWidth`；不展示的列传 `null`；定稿没有整数就停止 |
-| 十二步可以合成一次 | 十二份按列写全之前不调用 `codegen_update` |
+| 十二步可以合成一次 | 十二次子智能体按序返回之前不调用 `codegen_update`。同一次回复含两个或更多步骤标题就停止。 |
 | 其余字段沿用导入值 | 出现「其余不要」就重做该步 |
 | 页面菜单写成「类注释 + 管理」 | 本页名由菜单 prompt 决定，不带「管理」 |
 | 重跑 ZIP 可省略两类 JSON | 每次 `apply_bundle` 都带 `--menu-decision` 与 `--column-categories` |

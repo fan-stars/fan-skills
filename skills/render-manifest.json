@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "generatedAt": "2026-12-17T16:02:52Z",
+  "generatedAt": "2026-12-17T18:47:37Z",
   "skills": {
     "agent-browser": {
       "contentHash": "ecc7641aea05f85ca3b11e7759d32aaf52fe05946ab4b63739c7bf78a41237a2",
@@ -47,7 +47,7 @@
       "copyCount": 2
     },
     "f-base-codegen-mcp": {
-      "contentHash": "ca8fbd3b036fdb0545a71b58d956a3091c159113725e7da365e22b22974262dd",
+      "contentHash": "d5ae64e641a54882ad8f922d2cacbecce9d60cd3afddddb22fd2af53f4a0f84a",
       "copyCount": 3
     },
     "f-base-project-initializer": {
@@ -59,7 +59,7 @@
       "copyCount": 2
     },
     "f-boot-core": {
-      "contentHash": "e453e11466ea556a18191c3a41fce867132be01e21f5ed48c43c17add4264981",
+      "contentHash": "520d2f973643e741e9298a61f46dfbc3b8fa533a9ee0cebb514e6f1a951dd983",
       "copyCount": 1
     },
     "f-boot-format": {
@@ -75,7 +75,7 @@
       "copyCount": 2
     },
     "f-boot-init": {
-      "contentHash": "af1b02b47044e9d5cca34cacc3fb6349f74fe85087c3f895e39debd7581dc7e2",
+      "contentHash": "d21f4132b3e47dc268167ce92e4366f54e74b7483a3fffd90f806ff05f382220",
       "copyCount": 2
     },
     "f-boot-java": {
@@ -83,7 +83,7 @@
       "copyCount": 2
     },
     "f-boot-rules": {
-      "contentHash": "dbd1825ed99db83cee5f6b187462e6d6f77361448846fd27d192d0681060d8b8",
+      "contentHash": "a88fa4a5fcb40e10fef16b440d4c67b1c2e49a85a92c41d06ce61820bc816a49",
       "copyCount": 2
     },
     "f-boot-spec": {
@@ -131,7 +131,7 @@
       "copyCount": 2
     },
     "f-workspace-rules": {
-      "contentHash": "20985ea67366256111b56c3239f5acd21350680fd145146c0d9a4762eba5f634",
+      "contentHash": "bc790bd77409edee40e13ca0e54ef608ac06ba5178f24a69daa9a84c3b437936",
       "copyCount": 2
     },
     "f-yudao-boot-mini-graalvm": {

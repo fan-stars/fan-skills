@@ -158,7 +158,7 @@
 
 #### 核心能力
 
-克隆并改名后端与 Vue3 前端模板，完成身份迁移与构建，调用运行时脚本技能。缺骨架由 f-workspace-git 整份写出；已有文件按 prepare、模型合并、apply 合并，再由 f-boot-rules 追加缺失的 boot 红线，并写入 f-boot project.yaml。工作区根 .gitignore 忽略两个子仓，然后做启停与接口界面验证。
+克隆并改名后端与 Vue3 前端模板，完成身份迁移与构建，调用运行时脚本技能。缺骨架由 f-workspace-git 整份写出；已有文件按 prepare、子智能体合并、apply 合并，再由 f-boot-rules 追加缺失的 boot 红线，并写入 f-boot project.yaml。工作区根 .gitignore 忽略两个子仓，然后做启停与接口界面验证。
 
 #### 适用场景
 
@@ -258,7 +258,7 @@
 
 #### 核心能力
 
-运行前读取各入口 frontmatter 的 requires，依赖名必须是 catalog 技能名。scripts/resolve_requires.py 计算传递闭包，输出 resolved_skills 与 excluded_skills。缺少依赖、未知技能、循环或版本不兼容时，不可拆分的写动作停止。通用骨架在 references 的 AGENTS.md 与 openspec.yaml。sync.py 的 --prepare 只读拼出模板、已有文件和项目事实；有 project.yaml 时附上已替换的 Boot 配置上下文。--apply 从标准输入读三段文本，校验通过才原子写入。
+运行前读取各入口 frontmatter 的 requires，依赖名必须是 catalog 技能名。scripts/resolve_requires.py 计算传递闭包，输出 resolved_skills 与 excluded_skills。缺少依赖、未知技能、循环或版本不兼容时，不可拆分的写动作停止。通用骨架在 references 的 AGENTS.md 与 openspec.yaml。sync.py 的 --prepare 只读拼出模板、已有文件和项目事实；有 project.yaml 时附上已替换的 Boot 配置上下文。合并执行把 prepare 全文和 merge-prompt.md 交给新的子智能体，返回值匹配 MODEL_RE；标准输出含分段边界时不 --apply。--apply 从标准输入读三段文本，校验通过才原子写入。
 
 #### 适用场景
 

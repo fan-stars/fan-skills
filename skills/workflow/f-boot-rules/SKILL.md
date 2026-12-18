@@ -42,7 +42,7 @@ stdout 顺序：`moduleChain`、`---MODULE---`、通用章节、`---CHAPTERS---`
 
 ### sync
 
-在 `f-workspace-rules` 的 `sync.py --prepare`、模型合并、`sync.py --apply` 之后运行。只追加缺失的 boot `RED-*`。
+在 `f-workspace-rules` 的 `sync.py --prepare`、子智能体合并、`sync.py --apply` 之后运行。只追加缺失的 boot `RED-*`。
 
 调用：
 

@@ -76,7 +76,7 @@ Ant Design 6 项目出现间距混乱、迁移或 PR 审计时使用。也可在
 
 #### 注意事项
 
-每列都要给出字典结论：绑定、新建或不绑，不按列名猜。仅用 Streamable HTTP /mcp。未登记的模块先跑 register_module。用户没点名时三字段不偏离 SQL README 切段；不说树表或主子表就用 templateType=1。缺一份结论、漏列或出现「其余不要」立即停止。不展示的列 colWidth 传 null。.tmp 结论与基线不提交；不删表、不写密钥。frontendDictFlavor 必填 vue3；vbenRoot 仍是 vue3 工程根的字段名；vben 模板保留但不维护。codegen/sql/sql.vm 的参考 SQL 本页菜单仍拼「管理」（5 处），技能只读 menu.plan.json，以菜单计划为准；该缺口已记入 GAPS，本轮不改模板。CLI 必须配置 sqlRulesPath，未配置时拒绝落盘；函数级 sort=10 与全局最大编号回退只用于直接调用与单测。
+每列都要给出字典结论：绑定、新建或不绑，不按列名猜。仅用 Streamable HTTP /mcp。未登记的模块先跑 register_module。用户没点名时三字段不偏离 SQL README 切段；不说树表或主子表就用 templateType=1。缺一份结论、漏列或出现「其余不要」立即停止。不展示的列 colWidth 传 null。.tmp 结论与基线不提交；不删表、不写密钥。frontendDictFlavor 必填 vue3；vbenRoot 仍是 vue3 工程根的字段名；vben 模板保留但不维护。codegen/sql/sql.vm 的参考 SQL 本页菜单仍拼「管理」（5 处），技能只读 menu.plan.json，以菜单计划为准；该缺口已记入 GAPS，本轮不改模板。CLI 必须配置 sqlRulesPath，未配置时拒绝落盘；函数级 sort=10 与全局最大编号回退只用于直接调用与单测。十二步各交一个新的子智能体。查询方式和显示类型附上查询结论，显示类型再附上字典结论，列宽附上列表结论。同一次回复含两个或更多步骤标题就停止，不调用 codegen_update。
 
 ### `f-base-project-initializer`
 
@@ -136,7 +136,7 @@ Boot 技能要读项目事实、解析依赖闭包，或在没有结构化策略
 
 #### 注意事项
 
-本入口不加载 Java 或 Vue 规则正文。项目事实只读 project.yaml，未解决问题只读 known-issues.md。没有结构化策略决策时不改 Git。字段细节以 references 与 scripts 为准。
+本入口不加载 Java 或 Vue 规则正文。项目事实只读 project.yaml，未解决问题只读 known-issues.md。没有结构化策略决策时不改 Git。写代码、写计划或写回文件之前读 references/behavior.md。字段细节以 references 与 scripts 为准。
 
 ### `f-boot-format`
 
@@ -204,7 +204,7 @@ IDE 只用于查看，不写回仓库。不在这里切分支。没有 project.y
 
 #### 核心能力
 
-克隆并改名后端与 Vue3 前端模板，完成身份迁移与构建，调用运行时脚本技能。缺骨架由 f-workspace-git 整份写出；已有文件按 prepare、模型合并、apply 合并，再由 f-boot-rules 追加缺失的 boot 红线，并写入 f-boot project.yaml。工作区根 .gitignore 忽略两个子仓，然后做启停与接口界面验证。
+克隆并改名后端与 Vue3 前端模板，完成身份迁移与构建，调用运行时脚本技能。缺骨架由 f-workspace-git 整份写出；已有文件按 prepare、子智能体合并、apply 合并，再由 f-boot-rules 追加缺失的 boot 红线，并写入 f-boot project.yaml。工作区根 .gitignore 忽略两个子仓，然后做启停与接口界面验证。
 
 #### 适用场景
 
@@ -484,7 +484,7 @@ init 完成后逐模块迁移页面/数据时使用。也可在用户明确点�
 
 #### 核心能力
 
-运行前读取各入口 frontmatter 的 requires，依赖名必须是 catalog 技能名。scripts/resolve_requires.py 计算传递闭包，输出 resolved_skills 与 excluded_skills。缺少依赖、未知技能、循环或版本不兼容时，不可拆分的写动作停止。通用骨架在 references 的 AGENTS.md 与 openspec.yaml。sync.py 的 --prepare 只读拼出模板、已有文件和项目事实；有 project.yaml 时附上已替换的 Boot 配置上下文。--apply 从标准输入读三段文本，校验通过才原子写入。
+运行前读取各入口 frontmatter 的 requires，依赖名必须是 catalog 技能名。scripts/resolve_requires.py 计算传递闭包，输出 resolved_skills 与 excluded_skills。缺少依赖、未知技能、循环或版本不兼容时，不可拆分的写动作停止。通用骨架在 references 的 AGENTS.md 与 openspec.yaml。sync.py 的 --prepare 只读拼出模板、已有文件和项目事实；有 project.yaml 时附上已替换的 Boot 配置上下文。合并执行把 prepare 全文和 merge-prompt.md 交给新的子智能体，返回值匹配 MODEL_RE；标准输出含分段边界时不 --apply。--apply 从标准输入读三段文本，校验通过才原子写入。
 
 #### 适用场景
 
