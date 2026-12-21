@@ -208,3 +208,29 @@ class WriteOpenspecReadonlyTest(unittest.TestCase):
             self.assertIn("MODULE_LIST", proc.stdout)
             self.assertNotEqual(proc.stdout.strip(), "没有缺键")
             self.assertIn("新模块在根 pom、fan-server、fan-dependencies 三处登记。", text)
+
+    def test_wrapped_enabled_modules_are_present(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "config.yaml"
+            text = FILLED_BOOT.replace(
+                "根 pom 当前启用 fan-dependencies、fan-framework、fan-server、fan-module-system、fan-module-infra。",
+                "根 pom 当前启用 fan-dependencies、fan-framework、\n    fan-server、fan-module-system、fan-module-infra。",
+            )
+            path.write_text(text, encoding="utf-8")
+            proc = run_filled(path)
+            self.assertEqual(proc.returncode, 0, proc.stderr)
+            self.assertEqual(proc.stdout, "没有缺键\n")
+
+    def test_bare_backend_slash_elsewhere_does_not_count(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "config.yaml"
+            text = FILLED_BOOT.replace("后端：fan-idc/", "后端：other-backend/")
+            text = text.replace(
+                "工作区 fan-idc 的 openspec/ 在工作区根。",
+                "工作区 fan-idc 的 openspec/ 在工作区根。不在 fan-idc/ 内再放一份。",
+            )
+            path.write_text(text, encoding="utf-8")
+            proc = run_filled(path)
+            self.assertEqual(proc.returncode, 0, proc.stderr)
+            self.assertIn("BACKEND_DIR", proc.stdout)
+            self.assertNotEqual(proc.stdout.strip(), "没有缺键")

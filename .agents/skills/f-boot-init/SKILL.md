@@ -78,9 +78,13 @@ mvn -pl fan-server -am package -DskipTests
 
 仅当阶段 1 记下了 MySQL 目录或 Redis 目录时，才根据 Docker 目录解析 compose 与口令，写入后端运行时 env。口令只写入已忽略的运行时 env，不写仓库 `.env`、`application*.yaml`、`AGENTS.md`、`config.yaml`。example 口令位保持运行时技能的 `change-me`。用户没给 Docker 目录时，保持运行时技能刚写出的 env，不猜测本机容器。
 
-MySQL 目录：读该目录下的 `docker-compose.yml`、`docker-compose.yaml` 或 `compose.yaml`。宿主机端口取映射到容器 `3306` 的左侧端口。用户名缺省 `root`。口令优先读该目录 `.env` 的 `MYSQL_ROOT_PASSWORD`，否则读 compose 里的同名变量。MySQL 口令读不到：停止。写入后端运行时 env：`FAN_DB_HOST=127.0.0.1`、`FAN_DB_PORT`、`FAN_DB_USERNAME`、`FAN_DB_PASSWORD`、`FAN_DB_NAME`（库名仍是项目名，短横线换下划线）。
+先解析阶段 1 记下的全部 Docker 目录，全部成功后再写运行时 env。任一目录失败：停止，不写半套 env。
 
-Redis 目录：同样读 compose。宿主机端口取映射到容器 `6379` 的左侧端口。口令从 compose `command` 的 `--requirepass` 读取；没有 `--requirepass` 则写空，表示无密码，继续。写入：`FAN_REDIS_HOST=127.0.0.1`、`FAN_REDIS_PORT`、`FAN_REDIS_PASSWORD`。`FAN_REDIS_DATABASE` 保持 `0`，除非用户另行指定。
+端口映射接受短语法 `HOST:CONTAINER`、`IP:HOST:CONTAINER`，以及长语法的 `published`/`target`。宿主机端口取映射到容器端口的 `HOST` 或 `published`，不取 IP。`${VAR}` 先用该目录 `.env` 插值。
+
+MySQL 目录：读该目录下的 `docker-compose.yml`、`docker-compose.yaml` 或 `compose.yaml`。宿主机端口取映射到容器 `3306` 的宿主机端口。用户名缺省 `root`。口令优先读该目录 `.env` 的 `MYSQL_ROOT_PASSWORD`，否则读 compose 里的同名变量。MySQL 口令读不到：停止。写入后端运行时 env：`FAN_DB_HOST=127.0.0.1`、`FAN_DB_PORT`、`FAN_DB_USERNAME`、`FAN_DB_PASSWORD`、`FAN_DB_NAME`（库名仍是项目名，短横线换下划线）。
+
+Redis 目录：同样读 compose。宿主机端口取映射到容器 `6379` 的宿主机端口。口令从 compose `command` 的 `--requirepass` 读取；没有 `--requirepass` 则写空，表示无密码，继续。有 `--requirepass` 但读不到值：停止。写入：`FAN_REDIS_HOST=127.0.0.1`、`FAN_REDIS_PORT`、`FAN_REDIS_PASSWORD`。`FAN_REDIS_DATABASE` 保持 `0`，除非用户另行指定。
 
 compose 文件不存在、端口映射读不到：停止并报告缺哪一项，不写半套 env，不改仓库配置。MySQL 口令读不到：停止。Redis 没有 `--requirepass`：写空 `FAN_REDIS_PASSWORD`，继续。
 
@@ -99,7 +103,7 @@ compose 文件不存在、端口映射读不到：停止并报告缺哪一项，
 3. 子智能体按 `f-workspace-rules` 的「合并执行」产出三段文本。父模型不改写三段。只读审计对照 `references/audit-prompt.md`。审计通过才进入下一步。
 4. 三段文本从标准输入交给 `f-workspace-rules` 的 `scripts/sync.py --apply --workspace ${工作区根} --database-name ${库名}`。不得省略。完成前检查填值槽不得残留，命令表里的前端构建 script 必须存在；`pnpm install`、`npm install`、`yarn install` 不要求出现在 `scripts` 里。
 5. 已有 `RED-CO-01` 后，才调用 `f-boot-rules` 的 `sync`，只追加缺失的 boot `RED-*`。没有 `RED-CO-01` 就停，不调用 `sync`，也不自己写入这五条。
-6. `--apply` 之后，`openspec/config.yaml` 已存在时运行下面的 `write_openspec.py`。文件已存在时只报告缺键，不改文件。本技能不创建该文件。标准输出只有一行：`没有缺键`，或 `缺键：` 接上缺失的名字。名字可以是 `schema`、`context`、`rules`、`operations`、`BASE_PACKAGE`，也可以是残留 token：`PROJECT_NAME`、`BACKEND_DIR`、`FRONTEND_DIR`、`MAVEN_GROUP_ID`、`MODULE_LIST`、`${名}`、`${scope}`、`{server}`、`{dependencies}`、`{common}`、`{frameworkGlob}`、`{mqModule}`。
+6. `--apply` 之后，`openspec/config.yaml` 已存在时运行下面的 `write_openspec.py`。文件已存在时只报告缺键，不改文件。本技能不创建该文件。标准输出只有一行：`没有缺键`，或 `缺键：` 接上缺失的名字。名字可以是 `schema`、`context`、`rules`、`operations`、`BASE_PACKAGE`，也可以是残留 token：`PROJECT_NAME`、`BACKEND_DIR`、`FRONTEND_DIR`、`MAVEN_GROUP_ID`、`MODULE_LIST`、`${名}`、`${scope}`、`{server}`、`{dependencies}`、`{common}`、`{frameworkGlob}`、`{mqModule}`。`BACKEND_DIR`、`FRONTEND_DIR`、`MODULE_LIST` 也会在正文未出现带 `后端`/`前端` 标签的目录名，或 `当前启用` 列表（含换行续行）未出现某个模块名时报告。
 
 | 文件 | 缺失 | 已存在 |
 |---|---|---|
@@ -122,7 +126,7 @@ python3 scripts/sync_agents.py --agents ${工作区}/AGENTS.md --dialect fan --c
 python3 scripts/write_openspec.py --out openspec/config.yaml --dialect ${fan|yudao} --project ${name} --backend ${dir} --frontend ${dir} --group ${groupId} --modules ${list} --base-package ${pkg}
 ```
 
-`--modules` 用英文逗号连接根 pom 当前启用的模块名，中间不留空格。文件已存在时只报告缺键，不改文件。标准输出只有一行：`没有缺键`，或 `缺键：` 接上缺失的名字。
+`--modules` 用英文逗号连接根 pom 当前启用的模块名，中间不留空格。文件已存在时只报告缺键，不改文件。标准输出只有一行：`没有缺键`，或 `缺键：` 接上缺失的名字。`BACKEND_DIR`、`FRONTEND_DIR`、`MODULE_LIST` 也会在正文未出现带标签的目录名或启用模块名时报告，不只表示残留占位符。
 
 ## 验证
 

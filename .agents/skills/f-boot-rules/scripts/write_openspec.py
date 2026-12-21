@@ -36,11 +36,9 @@ def token_present(text, token):
 
 def dir_present(text, token, labels):
     escaped = re.escape(token)
-    if re.search(r"(^|[^A-Za-z0-9_-])" + escaped + r"/", text):
-        return True
     label = "|".join(re.escape(item) for item in labels)
     return re.search(
-        r"(" + label + r")[：:\s]+" + escaped + r"([^A-Za-z0-9_-]|$)",
+        r"(" + label + r")[：:\s]+" + escaped + r"/?([^A-Za-z0-9_-]|$)",
         text,
     ) is not None
 
@@ -49,7 +47,7 @@ def module_present(text, token):
     escaped = re.escape(token)
     if re.search(r"模块[：:\s]+" + escaped + r"([^A-Za-z0-9_-]|$)", text):
         return True
-    for match in re.finditer(r"当前启用([^\n]*)", text):
+    for match in re.finditer(r"当前启用(.*?)(?:。|$)", text, re.S):
         if token_present(match.group(1), token):
             return True
     return False

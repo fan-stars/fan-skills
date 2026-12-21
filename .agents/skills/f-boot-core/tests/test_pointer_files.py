@@ -97,6 +97,23 @@ class PointerFilesTest(unittest.TestCase):
             pointer_errors(result),
         )
 
+    def test_symlink_escape_fails(self):
+        with tempfile.TemporaryDirectory() as raw:
+            workspace = Path(raw)
+            outside = Path(raw).parent / "outside-sql-readme.md"
+            outside.write_text("# outside\n", encoding="utf-8")
+            sql_readme = workspace / "backend" / "sql" / "mysql" / "README.md"
+            sql_readme.parent.mkdir(parents=True)
+            sql_readme.symlink_to(outside)
+            catalog = workspace / "frontend" / "pnpm-workspace.yaml"
+            catalog.parent.mkdir(parents=True)
+            catalog.write_text("packages: []\n", encoding="utf-8")
+            result = CHECKER.check_text(project_text(), str(workspace))
+            outside.unlink()
+        self.assertFalse(result["ok"])
+        codes = {item["error_code"] for item in result["errors"]}
+        self.assertTrue(codes & {"POINTER_MISSING", "SYMLINK_ESCAPE"})
+
 
 if __name__ == "__main__":
     unittest.main()

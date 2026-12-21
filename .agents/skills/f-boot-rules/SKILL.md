@@ -60,7 +60,7 @@ python3 scripts/sync_agents.py --agents <agentsPath> --dialect <dialect> --categ
 python3 scripts/write_openspec.py --out <openspec/config.yaml> --dialect <fan|yudao> --project <name> --backend <dir> --frontend <dir> --group <groupId> --modules <list> --base-package <pkg>
 ```
 
-标准输出只有一行：`没有缺键`，或 `缺键：` 接上缺失的名字。名字可以是 `schema`、`context`、`rules`、`operations`、`BASE_PACKAGE`，也可以是因正文未出现后端目录、前端目录或模块名而报告的 `BACKEND_DIR`、`FRONTEND_DIR`、`MODULE_LIST`。文件不改。骨架写入仍由 `sync.py --apply` 与 `f-workspace-git` 负责。
+标准输出只有一行：`没有缺键`，或 `缺键：` 接上缺失的名字。名字可以是 `schema`、`context`、`rules`、`operations`、`BASE_PACKAGE`，也可以是因正文未出现带 `后端`/`前端` 标签的目录名，或 `当前启用` 列表（含换行续行）未出现模块名而报告的 `BACKEND_DIR`、`FRONTEND_DIR`、`MODULE_LIST`。文件不改。骨架写入仍由 `sync.py --apply` 与 `f-workspace-git` 负责。
 
 ## 停机条件
 
