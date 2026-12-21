@@ -170,7 +170,7 @@
 
 #### 注意事项
 
-目标非空即停。Docker 输入只接受目录；没给目录则不询问、不改 Docker 相关 env；只给端口或口令则停。容器未运行且未授权启动则停在阶段 5 之后。JDK 以 Maven 将使用的 java 为准。验证等待 360 秒。端口占用默认不杀，用户明确授权才杀并记录 PID。不改旧初始化技能，不调 create-agentsmd，不克隆 vben，不改 f-project-runtime-manager。未授权不建库、不推送。端口只写运行时 env。
+目标非空即停。Docker 输入只接受目录；没给目录则不询问、不改 Docker 相关 env；只给端口或口令则停。MySQL 口令读不到则停止。Redis 没有 --requirepass 时写空 FAN_REDIS_PASSWORD 并继续。容器未运行且未授权启动则停在阶段 5 之后。JDK 以 Maven 将使用的 java 为准。验证等待 360 秒。端口占用默认不杀，用户明确授权才杀并记录 PID。不改旧初始化技能，不调 create-agentsmd，不克隆 vben，不改 f-project-runtime-manager。未授权不建库、不推送。端口只写运行时 env。
 
 ### `f-boot-rules`
 
@@ -178,7 +178,7 @@
 
 #### 核心能力
 
-持有通用红线、通用章节和 OpenSpec 的 boot 事实片段。正文在 references，第 10 节只在 boundaries.md。按 dialect、categories 和 mode 选择 init、sync 或 openspec。init 不写 AGENTS.md，只给出供缺失插入的片段。sync 在骨架合并之后只追加缺失的 boot 红线。openspec 在配置已存在时只报告缺键，并按独立路径片段检查后端目录、前端目录和模块名是否出现在正文。
+持有通用红线、通用章节和 OpenSpec 的 boot 事实片段。正文在 references，第 10 节只在 boundaries.md。按 dialect、categories 和 mode 选择 init、sync 或 openspec。init 不写 AGENTS.md，只给出供缺失插入的片段。sync 在骨架合并之后只追加缺失的 boot 红线。openspec 在配置已存在时只报告缺键，并检查后端目录、前端目录是否以路径提及出现，以及模块名是否出现在当前启用清单。
 
 #### 适用场景
 
@@ -190,7 +190,7 @@
 
 #### 注意事项
 
-目标 AGENTS.md 没有 RED-CO-01 就停，不调用脚本。不认识的 dialect 或分类停。openspec 配置不存在时退出码 2，不创建文件；已存在时只报告缺键，不改文件。目录名和模块名按独立路径片段匹配，demo 不得因正文只有 demo-vue3 算作出现。已有编号正文不同则保留本地。
+目标 AGENTS.md 没有 RED-CO-01 就停，不调用脚本。不认识的 dialect 或分类停。openspec 配置不存在时退出码 2，不创建文件；已存在时只报告缺键，不改文件。目录名须以 fan-idc/ 或 后端：fan-idc 这类路径提及出现，不得只命中 groupId 或工作区标题。模块名须出现在当前启用清单或模块标注中，不得只靠其他模板句子。已有编号正文不同则保留本地。
 
 ### `f-enterprise-source-reverse-engineering`
 
@@ -258,7 +258,7 @@
 
 #### 核心能力
 
-运行前读取各入口 frontmatter 的 requires，依赖名必须是 catalog 技能名。scripts/resolve_requires.py 计算传递闭包，输出 resolved_skills 与 excluded_skills。缺少依赖、未知技能、循环或版本不兼容时，不可拆分的写动作停止。通用骨架在 references 的 AGENTS.md 与 openspec.yaml。sync.py 的 --prepare 只读拼出模板、已有文件和项目事实；项目一句话跳过单独的无，回退到 README、project.yaml 的 project.name 或工作区目录名。合并执行把 prepare 全文和 merge-prompt.md 交给新的子智能体，返回值匹配 MODEL_RE。--apply 从标准输入读三段文本，概述第一句为无时拒绝落盘。
+运行前读取各入口 frontmatter 的 requires，依赖名必须是 catalog 技能名。scripts/resolve_requires.py 计算传递闭包，输出 resolved_skills 与 excluded_skills。缺少依赖、未知技能、循环或版本不兼容时，不可拆分的写动作停止。通用骨架在 references 的 AGENTS.md 与 openspec.yaml。sync.py 的 --prepare 只读拼出模板、已有文件和项目事实；项目一句话跳过单独的无和单独的无。，回退到 README、project.yaml 的 project.name 或工作区目录名。合并执行把 prepare 全文和 merge-prompt.md 交给新的子智能体，返回值匹配 MODEL_RE。--apply 从标准输入读三段文本，概述第一句为无或无。时拒绝落盘。
 
 #### 适用场景
 
@@ -266,11 +266,11 @@
 
 #### 主要覆盖内容
 
-覆盖依赖闭包、通用骨架模板、项目一句话生成和规范文件组合。不解释 Java、Vue 或项目字段，也不实现规则文件事务。检出判断交给 f-workspace-git。审计要求项目一句话位置是事实中的句子，不能是无。
+覆盖依赖闭包、通用骨架模板、项目一句话生成和规范文件组合。不解释 Java、Vue 或项目字段，也不实现规则文件事务。检出判断交给 f-workspace-git。审计要求项目一句话位置是事实中的句子，不能是无，也不能是无。
 
 #### 注意事项
 
-只读诊断在依赖有问题时可以继续。不回退旧规则正文。模板文件不写具体项目事实。单独一行的无不是可用句子。--apply 在项目概览第一句非空正文为无时返回校验失败。--prepare 在工作区已有 project.yaml 时读取方言和目录，用来替换 Boot 配置片段。检出判断在 f-workspace-git。
+只读诊断在依赖有问题时可以继续。不回退旧规则正文。模板文件不写具体项目事实。单独一行的无和单独一行的无。都不是可用句子。--apply 在项目概览第一句非空正文为无或无。时返回校验失败。--prepare 在工作区已有 project.yaml 时读取方言和目录，用来替换 Boot 配置片段。检出判断在 f-workspace-git。
 
 ### `find-skills`
 

@@ -33,6 +33,27 @@ def token_present(text, token):
     pattern = r"(^|[^A-Za-z0-9_-])" + re.escape(token) + r"([^A-Za-z0-9_-]|$)"
     return re.search(pattern, text) is not None
 
+
+def dir_present(text, token, labels):
+    escaped = re.escape(token)
+    if re.search(r"(^|[^A-Za-z0-9_-])" + escaped + r"/", text):
+        return True
+    label = "|".join(re.escape(item) for item in labels)
+    return re.search(
+        r"(" + label + r")[：:\s]+" + escaped + r"([^A-Za-z0-9_-]|$)",
+        text,
+    ) is not None
+
+
+def module_present(text, token):
+    escaped = re.escape(token)
+    if re.search(r"模块[：:\s]+" + escaped + r"([^A-Za-z0-9_-]|$)", text):
+        return True
+    for match in re.finditer(r"当前启用([^\n]*)", text):
+        if token_present(match.group(1), token):
+            return True
+    return False
+
 def missing_keys(text, base_package, backend, frontend, modules):
     try:
         data = yaml.safe_load(text)
@@ -51,12 +72,12 @@ def missing_keys(text, base_package, backend, frontend, modules):
     for token in RESIDUALS:
         if token in text and token not in missing:
             missing.append(token)
-    if not token_present(text, backend) and "BACKEND_DIR" not in missing:
+    if not dir_present(text, backend, ("后端",)) and "BACKEND_DIR" not in missing:
         missing.append("BACKEND_DIR")
-    if not token_present(text, frontend) and "FRONTEND_DIR" not in missing:
+    if not dir_present(text, frontend, ("前端",)) and "FRONTEND_DIR" not in missing:
         missing.append("FRONTEND_DIR")
     for module in modules.split(","):
-        if not token_present(text, module) and "MODULE_LIST" not in missing:
+        if not module_present(text, module) and "MODULE_LIST" not in missing:
             missing.append("MODULE_LIST")
     return missing
 

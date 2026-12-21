@@ -486,6 +486,38 @@ class PrepareApplyTest(unittest.TestCase):
             self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
             self.assertIn("项目一句话不能为无", result.stdout)
 
+    def test_existing_overview_wu_period_is_not_a_fact(self):
+        with tempfile.TemporaryDirectory() as raw:
+            workspace = Path(raw) / "wu-period-sentence"
+            workspace.mkdir()
+            nest = workspace / ".fan-skills" / "f-boot"
+            nest.mkdir(parents=True)
+            (nest / "project.yaml").write_text(
+                "project:\n  name: demo\n  dialect: fan\n",
+                encoding="utf-8",
+            )
+            agents = nine_agents().replace("${项目一句话}", "无。")
+            (workspace / "AGENTS.md").write_text(agents, encoding="utf-8")
+            result = run_sync(["--prepare", "--workspace", str(workspace)])
+            self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+            facts = facts_of(result.stdout)
+            self.assertIn("${项目一句话}：本工作区是 demo 的 Boot 后端与 Vue3 管理端。", facts)
+            self.assertNotIn("${项目一句话}：无。", facts)
+            self.assertNotIn("${项目一句话}：无", facts)
+
+    def test_apply_rejects_overview_wu_period(self):
+        with tempfile.TemporaryDirectory() as raw:
+            workspace = Path(raw) / "wu-period-apply"
+            workspace.mkdir()
+            agents = settle_agents(nine_agents()).replace(
+                "本工作区是 demo 的 Boot 后端与 Vue3 管理端。",
+                "无。",
+            )
+            result = run_sync(["--apply", "--workspace", str(workspace)], stdin=wrap(agents))
+            self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
+            self.assertIn("项目一句话不能为无", result.stdout)
+            self.assertFalse((workspace / "AGENTS.md").exists())
+
     def test_reference_install_is_not_a_project_command(self):
         with tempfile.TemporaryDirectory() as raw:
             workspace = Path(raw) / "ref-ws"
