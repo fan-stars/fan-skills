@@ -338,16 +338,82 @@ runtime_stop() {
   echo "$APP_NAME: stopped"
 }
 
+port_pids_from_inodes() {
+  local inodes="${1:-}" proc_root="${PROC_ROOT:-/proc}"
+  local pid_dir="" fd_dir="" pid="" link="" target="" inode=""
+  local target_inodes="" mapped_inodes=" " pids="" incomplete=0
+  PORT_MAPPING_PIDS=""
+  PORT_MAPPING_INCOMPLETE=1
+  for inode in $inodes; do
+    case "$inode" in
+      ''|*[!0-9]*)
+        incomplete=1
+        ;;
+      *)
+        target_inodes="$target_inodes $inode "
+        ;;
+    esac
+  done
+  [[ -n "$target_inodes" ]] || return 0
+  for pid_dir in "$proc_root"/[0-9]*; do
+    [[ -d "$pid_dir" ]] || continue
+    pid="${pid_dir##*/}"
+    case "$pid" in
+      ''|*[!0-9]*) continue ;;
+    esac
+    fd_dir="$pid_dir/fd"
+    [[ -d "$fd_dir" ]] || continue
+    if [[ ! -r "$fd_dir" || ! -x "$fd_dir" ]]; then
+      incomplete=1
+      continue
+    fi
+    for link in "$fd_dir"/[0-9]*; do
+      [[ -e "$link" || -L "$link" ]] || continue
+      target="$(readlink "$link" 2>/dev/null)" || {
+        incomplete=1
+        continue
+      }
+      case "$target" in
+        socket:\[*\])
+          inode="${target#socket:[}"
+          inode="${inode%]}"
+          case "$target_inodes" in
+            *" $inode "*)
+              case "$mapped_inodes" in
+                *" $inode "*) ;;
+                *) mapped_inodes="$mapped_inodes$inode " ;;
+              esac
+              case " $pids " in
+                *" $pid "*) ;;
+                *) pids="$pids $pid" ;;
+              esac
+              ;;
+          esac
+          ;;
+      esac
+    done
+  done
+  for inode in $inodes; do
+    case "$mapped_inodes" in
+      *" $inode "*) ;;
+      *) incomplete=1 ;;
+    esac
+  done
+  PORT_MAPPING_PIDS="${pids# }"
+  PORT_MAPPING_INCOMPLETE="$incomplete"
+  return 0
+}
+
 port_probe() {
-  local port="${1:-}" output="" status=0 inodes="" raw_inodes="" line="" rest="" pid=""
-  local pids="" list="" line_count=0 pid_lines=0 invalid=0 proc_unreadable=0
+  local port="${1:-}" raw_inodes="" line="" inodes=""
+  local proc_unreadable=0 sorted=""
   PORT_PIDS=""
   PORT_OCCUPIED=0
   PORT_UNREADABLE=0
   [[ -n "$port" ]] || port="$(app_port)"
   [[ -n "$port" ]] || return 0
   case "$port" in
-    *[!0-9]*)
+    ''|*[!0-9]*)
       PORT_UNREADABLE=1
       return 0
       ;;
@@ -357,69 +423,37 @@ port_probe() {
     return 0
   fi
   raw_inodes="$(PORT_PROBE_INODES=1 port_listen_inodes "$port" 2>/dev/null || true)"
-  inodes=""
   while IFS= read -r line; do
     [[ -n "$line" ]] || continue
     if [[ "$line" == "__UNREADABLE__" ]]; then
       proc_unreadable=1
       continue
     fi
+    case "$line" in
+      ''|*[!0-9]*)
+        proc_unreadable=1
+        continue
+        ;;
+    esac
     inodes="$inodes $line"
   done <<< "$raw_inodes"
   if [[ -n "$inodes" ]]; then
     PORT_OCCUPIED=1
   fi
-  if ! command -v ss >/dev/null 2>&1; then
-    PORT_UNREADABLE=1
-    return 0
-  fi
-  output="$(ss -H -ltnp "sport = :${port}" 2>/dev/null)" || status=$?
-  if [[ "$status" -ne 0 ]]; then
-    PORT_UNREADABLE=1
-    return 0
-  fi
-  while IFS= read -r line; do
-    [[ -n "$line" ]] || continue
-    line_count=$((line_count + 1))
-    if [[ "$line" == *pid=* ]]; then
-      pid_lines=$((pid_lines + 1))
-    fi
-    rest="$line"
-    while [[ "$rest" == *pid=* ]]; do
-      rest="${rest#*pid=}"
-      pid="${rest%%[!0-9]*}"
-      if [[ -z "$pid" ]]; then
-        invalid=1
-        break
-      fi
-      rest="${rest#"$pid"}"
-      case "${rest:0:1}" in
-        ''|,|')'|[[:space:]]) ;;
-        *)
-          invalid=1
-          break
-          ;;
-      esac
-      case " $pids " in
-        *" $pid "*) ;;
-        *) pids="$pids $pid" ;;
-      esac
-    done
-  done <<< "$output"
-  if [[ "$line_count" -gt 0 ]]; then
-    PORT_OCCUPIED=1
-  fi
-  if [[ -n "$pids" ]]; then
-    # shellcheck disable=SC2086
-    list="$(printf '%s\n' $pids | sort -n -u | tr '\n' ' ')"
-    PORT_PIDS="${list% }"
-  fi
-  if [[ "$PORT_OCCUPIED" -eq 1 ]]; then
-    if [[ "$line_count" -eq 0 || "$pid_lines" -ne "$line_count" || "$invalid" -eq 1 || -z "$PORT_PIDS" ]]; then
-      PORT_UNREADABLE=1
-    fi
-  fi
   if [[ "$proc_unreadable" -eq 1 ]]; then
+    PORT_UNREADABLE=1
+    return 0
+  fi
+  [[ -n "$inodes" ]] || return 0
+  port_pids_from_inodes "${inodes# }"
+  if [[ "${PORT_MAPPING_INCOMPLETE:-1}" -ne 0 || -z "${PORT_MAPPING_PIDS:-}" ]]; then
+    PORT_UNREADABLE=1
+    return 0
+  fi
+  # shellcheck disable=SC2086
+  sorted="$(printf '%s\n' $PORT_MAPPING_PIDS | sort -n -u | tr '\n' ' ')"
+  PORT_PIDS="${sorted% }"
+  if [[ -z "$PORT_PIDS" ]]; then
     PORT_UNREADABLE=1
   fi
   return 0
@@ -427,7 +461,7 @@ port_probe() {
 
 port_listen_inodes() {
   local port="${1:-}" hex="" file="" local_addr="" state="" line_inode=""
-  local proc_dir="${PROC_NET_DIR:-/proc/net}" readable=0 unreadable=0
+  local proc_dir="${PROC_NET_DIR:-${PROC_ROOT:-/proc}/net}" readable=0 unreadable=0
   case "$port" in
     ''|*[!0-9]*)
       return 0
@@ -462,27 +496,18 @@ port_listen_inodes() {
 }
 
 port_pids() {
-  local port="$1" line="" rest="" pid="" result=""
+  local port="$1" pid
   [[ -n "$port" ]] || return 0
   case "$port" in
     ''|*[!0-9]*)
       return 0
       ;;
   esac
-  command -v ss >/dev/null 2>&1 || return 0
-  while IFS= read -r line; do
-    rest="$line"
-    while [[ "$rest" == *pid=* ]]; do
-      rest="${rest#*pid=}"
-      pid="${rest%%[!0-9]*}"
-      [[ -n "$pid" ]] || break
-      case " $result " in
-        *" $pid "*) ;;
-        *) result="$result $pid" ;;
-      esac
-    done
-  done < <(ss -H -ltnp "sport = :${port}" 2>/dev/null || true)
-  for pid in $result; do
+  port_probe "$port"
+  if [[ "$PORT_UNREADABLE" -eq 1 || "$PORT_OCCUPIED" -ne 1 ]]; then
+    return 0
+  fi
+  for pid in $PORT_PIDS; do
     printf '%s\n' "$pid"
   done
   return 0
@@ -641,23 +666,25 @@ cleanup_port_conflicts() {
 }
 
 refuse_port_conflict() {
-  local port="" conflicts="" inodes="" holders=""
+  local port="" pid="" conflicts=""
   port="$(app_port)"
   [[ -n "$port" ]] || return 0
+  port_probe "$port"
+  if [[ "$PORT_UNREADABLE" -eq 1 || ( "$PORT_OCCUPIED" -eq 1 && -z "$PORT_PIDS" ) ]]; then
+    die "端口 $port 探测不完整，拒绝启动"
+  fi
+  for pid in $PORT_PIDS; do
+    if ! process_matches "$pid"; then
+      conflicts="$conflicts $pid"
+    fi
+  done
+  conflicts="${conflicts# }"
   if allow_kill_port_from_env_file "${ENV_FILE:-}"; then
     cleanup_port_conflicts "$port"
     return $?
   fi
-  conflicts="$(port_conflict_pids "$port")"
   if [[ -n "$conflicts" ]]; then
     die "端口 $port 已被其他 PID 占用: $conflicts"
-  fi
-  inodes="$(port_listen_inodes "$port")"
-  if [[ -n "$inodes" ]]; then
-    holders="$(port_pids "$port")"
-    if [[ -z "$holders" ]]; then
-      die "端口 $port 已被占用，但读不到监听 PID"
-    fi
   fi
 }
 

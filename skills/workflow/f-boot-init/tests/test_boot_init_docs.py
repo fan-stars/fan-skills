@@ -92,9 +92,31 @@ class BootInitPortFlowDocsTest(unittest.TestCase):
             "start-all",
             "报告",
             "不改仓库端口",
+            "本次授权或既有设置",
+            "既有设置",
+            "不要求本次重新授权",
+            "即使本次已授权也不改写",
         ):
             with self.subTest(token=token):
                 self.assertIn(token, stage7)
+        self.assertNotIn("只有用户已明确授权端口清理，且", stage7)
+
+    def test_existing_enabled_env_is_enough_without_new_authorization(self):
+        stage7 = paragraph_with(self.skill, "`status-all` 之前", "start-all")
+        self.assertIn("本次授权或既有设置", stage7)
+        self.assertIn("本次未授权且 env 未开启", stage7)
+        rationale = self.skill.split("## 合理化", 1)[1]
+        row = paragraph_with(rationale, "端口被占用，先杀掉再验证")
+        for token in (
+            "默认不杀",
+            "本次授权写入的 `1` 或既有设置",
+            "未开启或探测不可读",
+            "不改仓库端口",
+            "已有非空值不是 `1`",
+        ):
+            with self.subTest(token=token):
+                self.assertIn(token, row)
+        self.assertNotIn("仅在用户明确授权且", rationale)
 
     def test_old_absolute_limit_and_manual_kill_are_removed(self):
         self.assertNotIn(OLD_RUNTIME_LIMIT, self.skill)

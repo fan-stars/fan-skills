@@ -3,6 +3,7 @@ import importlib.util
 import io
 import json
 import os
+import shlex
 import subprocess
 import sys
 import tempfile
@@ -15,8 +16,7 @@ ROOT = Path(__file__).resolve().parents[1]
 SCRIPT = ROOT / "scripts" / "check_node_engines.py"
 SKILL = ROOT / "SKILL.md"
 
-STUB_CAPTURE_HEADER = """#!/bin/sh
-if [ -n "$STUB_CAPTURE" ]; then
+STUB_CAPTURE_BODY = """if [ -n "$STUB_CAPTURE" ]; then
   {
     printf 'ARG=%s\\n' "$@"
     printf 'PWD=%s\\n' "$PWD"
@@ -38,9 +38,16 @@ def write_package(frontend, package):
     write(frontend / "package.json", json.dumps(package, indent=2) + "\n")
 
 
-def write_stub(bin_dir, body):
+def write_stub(bin_dir, body, version="11.16.0", version_handler=None):
+    if version_handler is None:
+        version_handler = (
+            'if [ "$1" = "--version" ]; then\n'
+            "  printf '%s\\n' " + shlex.quote(version) + "\n"
+            "  exit 0\n"
+            "fi\n"
+        )
     stub = bin_dir / "pnpm"
-    write(stub, STUB_CAPTURE_HEADER + body + "\n")
+    write(stub, "#!/bin/sh\n" + version_handler + STUB_CAPTURE_BODY + body + "\n")
     stub.chmod(0o755)
     return stub
 
@@ -113,6 +120,7 @@ class NodeEngineGateTest(unittest.TestCase):
                     write_stub(
                         bin_dir,
                         'printf called > "$STUB_MARKER"\nexit 0',
+                        version_handler='printf called > "$STUB_MARKER"\nexit 0\n',
                     )
                     proc = run_cli(
                         frontend / "package.json",
@@ -437,7 +445,11 @@ class NodeEngineGateTest(unittest.TestCase):
                     proc = run_cli(frontend / "package.json", bin_dir, capture=capture)
                     self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
                     self.assertEqual(proc.stdout, "NODE_ENGINE_GATE=pass\n")
-                    self.assertEqual(proc.stderr, "")
+                    source = "packageManager" if "packageManager" in package else "PATH"
+                    self.assertEqual(
+                        proc.stderr.strip(),
+                        "pnpm: version=11.16.0 source=%s" % source,
+                    )
                     self.assertEqual((frontend / "package.json").read_bytes(), package_before)
                     args, probe_dir, probe, files = parse_capture(capture)
                     self.assertEqual(
@@ -464,6 +476,169 @@ class NodeEngineGateTest(unittest.TestCase):
                     self.assertFalse(Path(probe_dir).exists())
             self.assertEqual(probes[0]["name"], probes[1]["name"])
 
+    def test_declared_package_manager_mismatch_with_path_pnpm_is_error(self):
+        with tempfile.TemporaryDirectory() as raw:
+            root = Path(raw)
+            frontend = root / "frontend"
+            package = {
+                "name": "frontend",
+                "engines": {"node": ">=20.0.0"},
+                "packageManager": "pnpm@10.0.0+sha512.deadbeef",
+            }
+            write_package(frontend, package)
+            bin_dir = root / "bin"
+            bin_dir.mkdir()
+            write_stub(bin_dir, "exit 0", version="11.16.0")
+            capture = root / "capture.txt"
+            proc = run_cli(frontend / "package.json", bin_dir, capture=capture)
+            self.assertEqual(proc.returncode, 1, proc.stdout + proc.stderr)
+            self.assertEqual(proc.stdout, "NODE_ENGINE_GATE=error\n")
+            self.assertIn("10.0.0", proc.stderr)
+            self.assertIn("11.16.0", proc.stderr)
+            self.assertNotIn("unsupported", proc.stderr.lower())
+            self.assertFalse(capture.exists())
+
+    def test_declared_package_manager_exact_match_is_used_and_recorded(self):
+        with tempfile.TemporaryDirectory() as raw:
+            root = Path(raw)
+            frontend = root / "frontend"
+            package = {
+                "name": "frontend",
+                "engines": {"node": ">=20.0.0"},
+                "packageManager": "pnpm@11.16.0+sha512.deadbeef",
+            }
+            write_package(frontend, package)
+            bin_dir = root / "bin"
+            bin_dir.mkdir()
+            write_stub(bin_dir, "exit 0", version="11.16.0")
+            capture = root / "capture.txt"
+            proc = run_cli(frontend / "package.json", bin_dir, capture=capture)
+            self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+            self.assertEqual(proc.stdout, "NODE_ENGINE_GATE=pass\n")
+            self.assertEqual(
+                proc.stderr.strip(),
+                "pnpm: version=11.16.0 source=packageManager",
+            )
+            args, _, probe, _ = parse_capture(capture)
+            self.assertEqual(
+                args,
+                [
+                    "install",
+                    "--ignore-scripts",
+                    "--ignore-workspace",
+                    "--config.engine-strict=true",
+                ],
+            )
+            self.assertEqual(probe["packageManager"], package["packageManager"])
+
+    def test_no_declared_package_manager_allows_path_pnpm_and_records_source(self):
+        with tempfile.TemporaryDirectory() as raw:
+            root = Path(raw)
+            frontend = root / "frontend"
+            write_package(frontend, {"name": "frontend", "engines": {"node": ">=20.0.0"}})
+            bin_dir = root / "bin"
+            bin_dir.mkdir()
+            write_stub(bin_dir, "exit 0", version="11.15.0")
+            proc = run_cli(frontend / "package.json", bin_dir)
+            self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+            self.assertEqual(proc.stdout, "NODE_ENGINE_GATE=pass\n")
+            self.assertEqual(
+                proc.stderr.strip(),
+                "pnpm: version=11.15.0 source=PATH",
+            )
+
+    def test_unavailable_or_failing_pnpm_version_is_preflight_error(self):
+        with tempfile.TemporaryDirectory() as raw:
+            root = Path(raw)
+            frontend = root / "frontend"
+            package = {
+                "name": "frontend",
+                "engines": {"node": ">=20.0.0"},
+                "packageManager": "pnpm@10.0.0",
+            }
+            write_package(frontend, package)
+            empty_bin = root / "empty-bin"
+            empty_bin.mkdir()
+            env = os.environ.copy()
+            env["PATH"] = str(empty_bin)
+            proc = subprocess.run(
+                [
+                    sys.executable,
+                    str(SCRIPT),
+                    "--package-json",
+                    str(frontend / "package.json"),
+                ],
+                check=False,
+                capture_output=True,
+                text=True,
+                env=env,
+            )
+            self.assertEqual(proc.returncode, 1, proc.stdout + proc.stderr)
+            self.assertEqual(proc.stdout, "NODE_ENGINE_GATE=error\n")
+            self.assertTrue(proc.stderr.strip())
+            self.assertNotIn("unsupported", proc.stderr.lower())
+
+            for label, handler in (
+                (
+                    "corepack network failure",
+                    'printf "Corepack failed: network unavailable\\n" >&2\nexit 1\n',
+                ),
+                (
+                    "invalid version output",
+                    'printf "not-a-version\\n"\nexit 0\n',
+                ),
+            ):
+                with self.subTest(case=label):
+                    bin_dir = root / ("bin-" + label.replace(" ", "-"))
+                    bin_dir.mkdir()
+                    write_stub(bin_dir, "exit 0", version_handler=handler)
+                    capture = root / ("capture-" + label.replace(" ", "-") + ".txt")
+                    proc = run_cli(frontend / "package.json", bin_dir, capture=capture)
+                    self.assertEqual(proc.returncode, 1, proc.stdout + proc.stderr)
+                    self.assertEqual(proc.stdout, "NODE_ENGINE_GATE=error\n")
+                    self.assertTrue(proc.stderr.strip())
+                    self.assertNotIn("unsupported", proc.stderr.lower())
+                    self.assertFalse(capture.exists())
+
+    def test_pnpm_version_timeout_maps_to_error_gate(self):
+        gate = load_gate()
+        with tempfile.TemporaryDirectory() as raw:
+            root = Path(raw)
+            frontend = root / "frontend"
+            write_package(
+                frontend,
+                {
+                    "name": "frontend",
+                    "engines": {"node": ">=20.0.0"},
+                    "packageManager": "pnpm@10.0.0",
+                },
+            )
+            bin_dir = root / "bin"
+            bin_dir.mkdir()
+            write_stub(bin_dir, "exit 0", version_handler="exec sleep 5\n")
+            stdout = io.StringIO()
+            stderr = io.StringIO()
+            path_before = os.environ.get("PATH")
+            os.environ["PATH"] = str(bin_dir) + os.pathsep + (path_before or "")
+            old_timeout = gate.PNPM_TIMEOUT_SECONDS
+            gate.PNPM_TIMEOUT_SECONDS = 0.2
+            try:
+                with contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(stderr):
+                    started = time.monotonic()
+                    code = gate.main(["--package-json", str(frontend / "package.json")])
+                    elapsed = time.monotonic() - started
+            finally:
+                gate.PNPM_TIMEOUT_SECONDS = old_timeout
+                if path_before is None:
+                    os.environ.pop("PATH", None)
+                else:
+                    os.environ["PATH"] = path_before
+            self.assertEqual(code, 1)
+            self.assertEqual(stdout.getvalue(), "NODE_ENGINE_GATE=error\n")
+            self.assertIn("timed out", stderr.getvalue())
+            self.assertNotIn("Traceback", stderr.getvalue())
+            self.assertLess(elapsed, 3)
+
     def test_invalid_package_files_exit_1_without_running_pnpm(self):
         cases = (
             "missing",
@@ -472,6 +647,12 @@ class NodeEngineGateTest(unittest.TestCase):
             "engines-string",
             "node-number",
             "package-manager-number",
+            "package-manager-pnpm-no-version",
+            "package-manager-yarn",
+            "package-manager-range",
+            "package-manager-short",
+            "package-manager-extra",
+            "package-manager-empty",
         )
         for case in cases:
             with self.subTest(case=case):
@@ -503,6 +684,25 @@ class NodeEngineGateTest(unittest.TestCase):
                                     "name": "frontend",
                                     "engines": {"node": ">=20"},
                                     "packageManager": 11,
+                                }
+                            ),
+                        )
+                    elif case.startswith("package-manager-"):
+                        values = {
+                            "package-manager-pnpm-no-version": "pnpm",
+                            "package-manager-yarn": "yarn@4.0.0",
+                            "package-manager-range": "pnpm@^11",
+                            "package-manager-short": "pnpm@11",
+                            "package-manager-extra": "pnpm@11.16.0 extra",
+                            "package-manager-empty": "",
+                        }
+                        write(
+                            package_path,
+                            json.dumps(
+                                {
+                                    "name": "frontend",
+                                    "engines": {"node": ">=20"},
+                                    "packageManager": values[case],
                                 }
                             ),
                         )
@@ -544,6 +744,12 @@ class SkillStage4DocsTest(unittest.TestCase):
             "packageManager` 固定版本",
             "PATH`",
             "版本切换或网络",
+            "packageManager` 必须为 `pnpm@<版本>`",
+            "pnpm --version",
+            "与声明版本精确一致",
+            "不能退用 PATH 上的其它版本",
+            "同一个已验证的 `pnpm` 可执行文件",
+            "实际 `pnpm` 版本与来源",
             "build:prod",
             "不修改 `package.json`",
             ".nvmrc",
@@ -555,6 +761,15 @@ class SkillStage4DocsTest(unittest.TestCase):
             self.assertIn(text, skill)
         self.assertNotIn("报告 Node 不满足 `engines.node` 及当前/要求版本", skill)
         self.assertNotIn("/Users/stars/", skill)
+
+    def test_report_records_pnpm_version_and_source(self):
+        skill = SKILL.read_text(encoding="utf-8")
+        report = skill.split("## 报告", 1)[1]
+        self.assertIn("pnpm", report)
+        self.assertIn("版本", report)
+        self.assertIn("来源", report)
+        self.assertIn("packageManager", report)
+        self.assertIn("PATH", report)
 
 
 if __name__ == "__main__":

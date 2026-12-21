@@ -562,14 +562,23 @@ cleanup_port_conflicts() {
 }
 
 refuse_port_conflict() {
-  local port conflicts
+  local port="" pid="" conflicts=""
   port="$(app_port)"
   [[ -n "$port" ]] || return 0
+  port_probe "$port"
+  if [[ "$PORT_UNREADABLE" -eq 1 || ( "$PORT_OCCUPIED" -eq 1 && -z "$PORT_PIDS" ) ]]; then
+    die "端口 $port 探测不完整，拒绝启动"
+  fi
+  for pid in $PORT_PIDS; do
+    if ! process_matches "$pid"; then
+      conflicts="$conflicts $pid"
+    fi
+  done
+  conflicts="${conflicts# }"
   if allow_kill_port_from_env_file "${ENV_FILE:-}"; then
     cleanup_port_conflicts "$port"
     return $?
   fi
-  conflicts="$(port_conflict_pids "$port")"
   if [[ -n "$conflicts" ]]; then
     die "端口 $port 已被其他 PID 占用: $conflicts"
   fi

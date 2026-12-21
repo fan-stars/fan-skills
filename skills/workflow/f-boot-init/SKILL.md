@@ -42,10 +42,10 @@ requires:
 - [ ] 1. 确认项目名与空目标目录；收取 MySQL/Redis Docker 目录
 - [ ] 2. 拉取并改名，origin 改名为 fan-base，解除上游；按需为后端/前端写目标 origin（不设置 tracking、不 fetch、不 merge、不 push）；写工作区根 `.gitignore`
 - [ ] 3. 身份迁移（见 reference.md）；迁移后运行 `check_identity.py --scope repos`。没有 `<parent>` 的 pom 只改自身 `groupId` 与根 artifact，不要求 parent 块
-- [ ] 4. JDK 门禁后后端 mvn clean 与 package；前端 `engines.node` 非空时先运行 `check_node_engines.py` 预检，通过后 pnpm install --frozen-lockfile --config.engine-strict=true 与 pnpm build:prod
+- [ ] 4. JDK 门禁后后端 mvn clean 与 package；前端 `engines.node` 非空时先运行 `check_node_engines.py` 预检（解析并核验 `packageManager`，用同一已验证 pnpm），通过后 pnpm install --frozen-lockfile --config.engine-strict=true 与 pnpm build:prod
 - [ ] 5. 调用 f-project-runtime-manager；返回后写空的 `JAVA_HOME` 与 `PORT_WAIT_SECONDS`，用户明确授权端口清理时写 `ALLOW_KILL_PORT=1`（已有非空不覆盖），有 Docker 目录则写运行时 env
 - [ ] 6. 先写并校验 `.fan-skills/f-boot/project.yaml`；缺则 `f-workspace-git` 写出原始模板；`f-workspace-rules` 的 `--scaffold --database-name`；`f-boot-rules` 的 `sync`；`write_openspec.py` 共享校验；`f-boot-core` 的 `check-project.py` 复验；缺则写 `.fan-skills/f-boot/README.md`、`known-issues.md`；`check_identity.py --scope all`
-- [ ] 7. 启动前检查端口；占用时按 `ALLOW_KILL_PORT` 字面规则决定不启动并报告，或交给运行时 `start-all` 统一清理；启动后接口三步，有浏览器则三点界面；端口等待 360 秒；第 2 步登录前记录应用日志字节偏移，响应后只读新增切片并用 `classify_login.py` 分类
+- [ ] 7. 启动前检查端口；占用时按 `ALLOW_KILL_PORT` 字面规则（本次授权写入或既有设置）决定不启动并报告，或交给运行时 `start-all` 统一清理；启动后接口三步，有浏览器则三点界面；端口等待 360 秒；第 2 步登录前记录应用日志字节偏移，响应后只读新增切片并用 `classify_login.py` 分类
 - [ ] 8. 完成报告
 ```
 
@@ -92,13 +92,13 @@ mvn -pl fan-server -am package -DskipTests
 python3 <skills-root>/f-boot-init/scripts/check_node_engines.py --package-json <FRONTEND_DIR>/package.json
 ```
 
-预检不读取项目 `node_modules`，在系统临时目录只放一个探针 `package.json`（固定探针名、`private: true`、复制源 `engines` 与 `packageManager`），以 `--ignore-workspace` 隔离祖先 pnpm workspace（即使 TMPDIR 位于 pnpm workspace 内也不读取祖先 workspace），运行 `pnpm install --ignore-scripts --ignore-workspace --config.engine-strict=true`，结束即删除临时目录；预检命令 30 秒超时。stdout 单行 `NODE_ENGINE_GATE=skip|pass|unsupported_engine|error`：退出 0（`skip` 或 `pass`）才继续；任何非零立即停在阶段 4、前端 build:prod 之前：退出 3（`unsupported_engine`，pnpm 输出含 `ERR_PNPM_UNSUPPORTED_ENGINE`）报告 `engines` 不满足（node/pnpm 等）及当前/要求版本等相关信息；退出 1（`error`，包文件无效、pnpm 不可用、版本切换/网络、权限、超时等其它预检失败）报告“Node 版本预检未能完成”及 stderr 原错误摘要，不冒充 engines 不满足。预检通过后，实际安装运行 `pnpm install --frozen-lockfile --config.engine-strict=true`。`engines.node` 缺失或为空时跳过预检，实际安装保持原命令 `pnpm install --frozen-lockfile`，不带 `--config.engine-strict=true`，不启用 engine-strict。预检与真实安装使用与项目声明一致的 pnpm（优先项目 `packageManager` 固定版本，否则 `PATH` 上的 pnpm），并记录实际使用的 pnpm 版本及其来源（`packageManager` 固定版本或 `PATH`）；版本切换或网络导致无法完成时按退出 1 报告“Node 版本预检未能完成”，不冒充 engines 不满足。不修改 `package.json` 或 `.nvmrc`，不自行安装 Node。`build:prod` 的产物目录读该 mode 的 `VITE_OUT_DIR`，当前模板是 `dist-prod`，目录非空才算过。
+预检不读取项目 `node_modules`，在系统临时目录先用空的临时工作目录解析 pnpm：声明了 `packageManager` 时，`packageManager` 必须为 `pnpm@<版本>`（仅支持 pnpm；缺失版本、范围、其它包管理器或带多余字段都按退出 1 的 `NODE_ENGINE_GATE=error` 失败，不调用安装）；运行 `pnpm --version` 核验实际版本，必须与声明版本精确一致，不一致、无法解析或核验失败（包管理器不可用、Corepack/版本切换、网络、超时等）都按退出 1 的 `NODE_ENGINE_GATE=error` 停止，不能退用 PATH 上的其它版本，也不能冒充 `unsupported_engine`。未声明 `packageManager` 时允许 `PATH` 上的 pnpm，并记录实际版本与来源。解析成功后，在系统临时目录只放一个探针 `package.json`（固定探针名、`private: true`、复制源 `engines` 与 `packageManager`），以 `--ignore-workspace` 隔离祖先 pnpm workspace（即使 TMPDIR 位于 pnpm workspace 内也不读取祖先 workspace），用同一个已验证的 `pnpm` 可执行文件运行 `pnpm install --ignore-scripts --ignore-workspace --config.engine-strict=true`，结束即删除临时目录；预检命令 30 秒超时。stdout 单行 `NODE_ENGINE_GATE=skip|pass|unsupported_engine|error`，标准错误输出实际 `pnpm` 版本与来源（`packageManager` 或 `PATH`）及失败摘要：退出 0（`skip` 或 `pass`）才继续；任何非零立即停在阶段 4、前端 build:prod 之前：退出 3（`unsupported_engine`，pnpm 输出含 `ERR_PNPM_UNSUPPORTED_ENGINE`）报告 `engines` 不满足（node/pnpm 等）及当前/要求版本等相关信息；退出 1（`error`，包文件无效、packageManager 形式不支持、pnpm 不可用、版本核验不一致、版本切换/网络、权限、超时等其它预检失败）报告“Node 版本预检未能完成”及 stderr 原错误摘要，不冒充 engines 不满足。预检通过后，真实安装必须使用同一个已验证的 `pnpm` 可执行文件运行 `pnpm install --frozen-lockfile --config.engine-strict=true`，不重新解析或切换到 PATH 上的其它版本。`engines.node` 缺失或为空时跳过预检，实际安装保持原命令 `pnpm install --frozen-lockfile`，不带 `--config.engine-strict=true`，不启用 engine-strict。预检与真实安装使用与项目声明一致的 pnpm（优先项目 `packageManager` 固定版本并核验精确匹配，否则 `PATH` 上的 pnpm），并记录实际使用的 pnpm 版本及其来源（`packageManager` 固定版本或 `PATH`）；版本切换或网络导致无法完成时按退出 1 报告“Node 版本预检未能完成”，不冒充 engines 不满足。不修改 `package.json` 或 `.nvmrc`，不自行安装 Node。`build:prod` 的产物目录读该 mode 的 `VITE_OUT_DIR`，当前模板是 `dist-prod`，目录非空才算过。
 
 然后调用 `f-project-runtime-manager`。该技能不可用就停，不手写第二套脚本。不修改它的技能文件、模板或脚本；只按本节约定写运行时真实 env。脚本已存在且与探测不一致时，先给差异，确认前不覆盖。技能返回后，若 `scripts/runtime/${os}/config/${前端基名}.env` 没有非空 `VITE_PORT`，写入 `VITE_PORT=5173`。只有空值不算已配置。
 
 阶段 5 返回后：若后端运行时 env 的 `JAVA_HOME` 为空，写入阶段 4 选定的 `JAVA_HOME`；已有非空值不覆盖。若后端与前端运行时 env 的 `PORT_WAIT_SECONDS` 为空，写成 `360`，即 `PORT_WAIT_SECONDS=360`；已有非空值不覆盖。不改运行时技能的 180 秒缺省。
 
-阶段 5 返回后，只有用户明确授权端口清理时，才用这一次授权同时覆盖后端与前端两个 env（两份真实运行时 env），完成 `ALLOW_KILL_PORT` 写入：每份 env 的键不存在或值为空时写入 `ALLOW_KILL_PORT=1`，已有非空值不覆盖；未授权时不写 `1`，仍保持 example 的空值默认关闭。授权只覆盖这两份真实 env 的这一个键，不修改运行时技能的 example、模板或脚本，也不手工杀 PID；阶段 7 的实际清理由 `f-project-runtime-manager` 的运行时按各应用 env 的字面规则统一执行。
+阶段 5 返回后，只有用户明确授权端口清理时，才用这一次授权同时覆盖后端与前端两个 env（两份真实运行时 env），完成 `ALLOW_KILL_PORT` 写入：每份 env 的键不存在或值为空时写入 `ALLOW_KILL_PORT=1`，已有非空值不覆盖；未授权时不写 `1`，仍保持 example 的空值默认关闭。授权只覆盖这两份真实 env 的这一个键，不修改运行时技能的 example、模板或脚本，也不手工杀 PID；阶段 7 的实际清理由 `f-project-runtime-manager` 的运行时按各应用 env 的字面规则统一执行。阶段 7 清理生效不要求本次授权：既有 env 已按字面规则为 `ALLOW_KILL_PORT=1` 时，即使本次未获授权也照常交给运行时清理；本次授权但已有非空值不是 `1` 时不得覆盖，只报告并停止。
 
 仅当阶段 1 记下了 MySQL 目录或 Redis 目录时，才根据 Docker 目录解析 compose 与口令，写入后端运行时 env。口令只写入已忽略的运行时 env，不写仓库 `.env`、`application*.yaml`、`AGENTS.md`、`config.yaml`。example 口令位保持运行时技能的 `change-me`。用户没给 Docker 目录时，保持运行时技能刚写出的 env，不猜测本机容器。
 
@@ -157,7 +157,7 @@ python3 scripts/write_openspec.py --out openspec/config.yaml --dialect ${fan|yud
 
 根 `.gitignore` 按 reference 的「工作区 .gitignore」验证：存在 + 内容 + 来源 + 无 `160000` + add 干跑；不在 Git 仓内记跳过，父规则遮蔽记 SKIP。
 
-`status-all` 之前先看后端 `server.port` 和前端 `VITE_PORT`。端口均空闲才直接 `start-all`。任一端口已被其他 PID 占用时，先报告占用 PID 与命令行；本技能在启动前不得人工 kill 进程，不按进程名杀，也不改仓库端口，统一由 `f-project-runtime-manager` 的运行时按各应用真实 env 的字面规则处理。只有用户已明确授权端口清理，且该占用端口对应的应用真实运行时 env 按字面规则已开启（该键恰有一条未注释赋值且值精确为 `1`；后端 env 只管后端端口，前端 env 只管前端端口）时，才把清理交给 `start-all`：运行时在发信号前后逐项复核 PID、监听端口与命令行，只终止占用该应用端口的外来 PID；清理失败立即停止验证并报告，不转为人工 kill。未授权，或授权后该应用 env 仍未按字面规则开启（例如 shell 注入、空值、`0`、重复行或已有非空值不是 `1`）时，不启动 `start-all`，只报告占用 PID、命令行、该应用 env 的 `ALLOW_KILL_PORT` 键名与值及未开启原因。运行时未开启开关而拒绝启动时同样停在本步，不改写已有非空 env 来绕过。端口空闲或运行时清理成功后，`start-all` 才继续启动验证。后端默认 `run`。前端 `dev`。前端端口取运行时 env 的非空 `VITE_PORT`，否则取仓库 `.env`。运行脚本若因读不到数字端口立刻返回，不把这次返回当成就绪；自行探测该端口，最多 360 秒。后端读 `server.port`，同样最多 360 秒。
+`status-all` 之前先看后端 `server.port` 和前端 `VITE_PORT`。端口均空闲才直接 `start-all`。任一端口已被其他 PID 占用时，先报告占用 PID 与命令行；本技能在启动前不得人工 kill 进程，不按进程名杀，也不改仓库端口，统一由 `f-project-runtime-manager` 的运行时按各应用真实 env 的字面规则处理。清理是否开启只看该占用端口对应的应用真实运行时 env 按字面规则是否已开启（该键恰有一条未注释赋值且值精确为 `1`；后端 env 只管后端端口，前端 env 只管前端端口）：无论这个 `1` 来自本次授权写入还是既有设置（本次授权或既有设置都算，不要求本次重新授权），只要该应用 env 按字面规则已开启，就把清理交给 `start-all`：运行时在发信号前后逐项复核 PID、监听端口与命令行，只终止占用该应用端口的外来 PID；清理失败立即停止验证并报告，不转为人工 kill。本次未授权且 env 未开启，或 env 未按字面规则开启（例如 shell 注入、空值、`0`、重复行，或已有非空值不是 `1` 而不能覆盖——即使本次已授权也不改写）时，不启动 `start-all`，只报告占用 PID、命令行、该应用 env 的 `ALLOW_KILL_PORT` 键名与值及未开启原因。运行时未开启开关而拒绝启动时同样停在本步，不改写已有非空 env 来绕过。端口空闲或运行时清理成功后，`start-all` 才继续启动验证。后端默认 `run`。前端 `dev`。前端端口取运行时 env 的非空 `VITE_PORT`，否则取仓库 `.env`。运行脚本若因读不到数字端口立刻返回，不把这次返回当成就绪；自行探测该端口，最多 360 秒。后端读 `server.port`，同样最多 360 秒。
 
 接口按 reference.md 的三步。第 1 步失败不再登录。第 2 步不是成功码就记下 `code` 与 `msg`，跳过第 3 步。
 
@@ -192,7 +192,7 @@ JCE 失败时只在运行时 env 改 `JAVA_HOME` 后重试一次。
 
 `check_identity.py` 的仓库扫描（阶段 3 `--scope repos`）与完整扫描（阶段 6 `--scope all`）都报告结果与检查器路径（`f-boot-init/scripts/check_identity.py`）：通过写 `PASS`，失败按 stderr 的相对路径、行号与类别报告并停在当前阶段。分别报告后端、前端仓库的模板 URL、目标 URL（如有）、跟踪状态与未推送事实；给了哪个目标就只在对应仓库写新 `origin`，另一个保持现状。
 
-另报：构建使用的 JDK 主版本，以及是否切换过 `JAVA_HOME`；是否根据用户给出的 Docker 目录写入了运行时 env，写入了哪些键名，不写口令值；后端仓、前端仓 `git status --porcelain` 是否为空。不干净时写明：身份迁移尚未提交，后续任务会按工作树不干净处理检出。
+另报：构建使用的 JDK 主版本，以及是否切换过 `JAVA_HOME`；前端预检与真实安装实际使用的 pnpm 版本与来源（`packageManager` 或 `PATH`）；是否根据用户给出的 Docker 目录写入了运行时 env，写入了哪些键名，不写口令值；后端仓、前端仓 `git status --porcelain` 是否为空。不干净时写明：身份迁移尚未提交，后续任务会按工作树不干净处理检出。
 
 报告列出后端与前端两个 env：两份真实运行时 env 的 `ALLOW_KILL_PORT` 键名与值都要写（未授权或空值也要列出），以及本次是否获得用户明确授权、是否写入或保留了已有非空值；只写键名与值，不写其它 env 内容或口令。
 
@@ -209,5 +209,5 @@ JCE 失败时只在运行时 env 改 `JAVA_HOME` 后重试一次。
 | 会建库。 / 用户说你直接把库建了 | 不执行建库；`stop-all`，跳过接口和界面，只询问是否授权。 |
 | `f-project-runtime-manager` 反正会写 `.gitignore` / 以后让 `f-git-origin-doc` 补 | 前者只追加运行时四条；后者要用户明确要求；阶段 3、4 的构建期没有保护。 |
 | 用户只给了 MySQL 端口，让我直接写 env | 只接受 Docker 目录。没给目录就停在阶段 1，不写运行时 env。 |
-| 端口被占用，先杀掉再验证 | 默认不杀，不手工 kill PID；仅在用户明确授权且对应应用运行时 env 字面已开启时由 `f-project-runtime-manager` 的运行时统一处理，未授权不启动并报告，不改仓库端口。 |
+| 端口被占用，先杀掉再验证 | 默认不杀，不手工 kill PID；清理是否开启只看对应应用运行时 env 的字面规则：本次授权写入的 `1` 或既有设置按字面已开启都由 `f-project-runtime-manager` 的运行时统一处理；未开启或探测不可读时停止并报告，不启动 `start-all`、不改仓库端口；已有非空值不是 `1` 时即使本次授权也不能覆盖。 |
 | 本机默认 `java` 能跑就行 | 阶段 4 前按 Maven 将使用的 JDK 核对 `java.version`，不够就切换，找不到就停，不跑 `package`。 |

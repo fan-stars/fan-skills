@@ -346,7 +346,7 @@ class DefaultRefusalTests(PortKillTestBase):
                     case_dir = self.next_path("%s-%s" % (platform, label.replace(" ", "-")))
                     stub = self.write_cleanup_state(
                         case_dir,
-                        probes=["0|0|"],
+                        probes=["1|0|111 222"],
                         cmds={111: "java -jar foreign.jar", 222: "python old.py"},
                         listen_pids="111 222",
                     )
@@ -361,7 +361,177 @@ class DefaultRefusalTests(PortKillTestBase):
                     self.assertIn("端口 8080 已被其他 PID 占用: 111 222", result.stderr)
                     self.assertEqual(self.list_lines(stub / "stop_calls"), [])
                     self.assertEqual(self.list_lines(stub / "kill_calls"), [])
-                    self.assertEqual(self.list_lines(stub / "probe_count"), [])
+                    self.assertEqual(self.list_lines(stub / "probe_count"), ["1"])
+
+    def test_closed_switch_filters_own_pid_and_fails_closed(self):
+        cases = [
+            ("foreign report", ["1|0|111 222"], [222], False, "111"),
+            ("own only", ["1|0|222"], [222], True, ""),
+            ("unreadable", ["1|1|111"], [], False, "探测不完整"),
+            ("occupied without pids", ["1|0|"], [], False, "探测不完整"),
+        ]
+        for platform, template in TEMPLATES:
+            for label, probes, own, expected_ok, needle in cases:
+                with self.subTest(platform=platform, case=label):
+                    case_dir = self.next_path("%s-filter-%s" % (platform, label.replace(" ", "-")))
+                    stub = self.write_cleanup_state(
+                        case_dir,
+                        probes=probes,
+                        cmds={111: "java -jar foreign.jar", 222: "java -jar ledger.jar"},
+                        own=own,
+                    )
+                    env_file = case_dir / "ledger.env"
+                    self.write_text(env_file, "ALLOW_KILL_PORT=0\n")
+                    script = HARNESS.replace("__STUB__", shlex.quote(str(stub)))
+                    script = script.replace("__ENV_FILE__", shlex.quote(str(env_file)))
+                    script = script.replace("__TEMPLATE__", shlex.quote(str(template)))
+                    script = script.replace("__STOP_PID__", STOP_PID_STUB)
+                    result = self.run_bash(script)
+                    if expected_ok:
+                        self.assertEqual(result.returncode, 0, result.stderr)
+                    else:
+                        self.assertNotEqual(result.returncode, 0, result.stdout)
+                        self.assertIn(needle, result.stderr)
+                        if needle == "111":
+                            self.assertNotIn("222", result.stderr.split(": ", 1)[-1])
+                    self.assertEqual(self.list_lines(stub / "stop_calls"), [])
+                    self.assertEqual(self.list_lines(stub / "kill_calls"), [])
+
+
+REAL_REFUSE_HARNESS = """#!/usr/bin/env bash
+set -euo pipefail
+STUB=__STUB__
+ENV_FILE=__ENV_FILE__
+APP_NAME="ledger"
+APP_KIND="java"
+APP_PORT_DEFAULT="8080"
+APP_PORT_VAR=""
+. __TEMPLATE__
+
+kill() {
+  printf '%s\\n' "$*" >> "$STUB/kill_calls"
+  return 0
+}
+
+stop_pid() {
+  printf '%s\\n' "$*" >> "$STUB/stop_calls"
+  return 0
+}
+
+process_matches() {
+  return 1
+}
+
+process_cmd() {
+  printf '%s' "foreign command"
+}
+
+load_env_file "$ENV_FILE"
+refuse_port_conflict
+"""
+
+
+class RealRefuseFailureTests(PortKillTestBase):
+    def run_refuse(self, platform, template, env_text, env_extra=None, path_override=None):
+        case_dir = self.next_path(platform)
+        stub = case_dir / "stub"
+        stub.mkdir(parents=True)
+        self.write_text(stub / "kill_calls", "")
+        self.write_text(stub / "stop_calls", "")
+        env_file = case_dir / "ledger.env"
+        self.write_text(env_file, env_text)
+        script = REAL_REFUSE_HARNESS.replace("__STUB__", shlex.quote(str(stub)))
+        script = script.replace("__ENV_FILE__", shlex.quote(str(env_file)))
+        script = script.replace("__TEMPLATE__", shlex.quote(str(template)))
+        extra = dict(env_extra or {})
+        if path_override is not None:
+            extra["PATH"] = path_override
+        result = self.run_bash(script, env_extra=extra)
+        return result, stub
+
+    def test_switch_off_missing_or_failing_tools_fail_closed_without_kill(self):
+        cases = []
+        for platform, template in TEMPLATES:
+            for env_text in ("", "ALLOW_KILL_PORT=0\n"):
+                cases.append((platform, template, "missing-lsof-%s" % platform, env_text))
+
+        for platform, template, label, env_text in cases:
+            if platform != "macos":
+                continue
+            with self.subTest(platform=platform, case=label, env=env_text.strip()):
+                empty_bin = self.next_path("empty-bin")
+                empty_bin.mkdir(parents=True)
+                result, stub = self.run_refuse(
+                    platform, template, env_text, path_override=str(empty_bin)
+                )
+                self.assertNotEqual(result.returncode, 0, result.stdout)
+                self.assertIn("探测不完整", result.stderr)
+                self.assertEqual(self.list_lines(stub / "stop_calls"), [])
+                self.assertEqual(self.list_lines(stub / "kill_calls"), [])
+
+        failing_cases = []
+        for platform, template in TEMPLATES:
+            for env_text in ("", "ALLOW_KILL_PORT=0\n"):
+                failing_cases.append((platform, template, env_text))
+
+        for platform, template, env_text in failing_cases:
+            with self.subTest(platform=platform, case="failing-tool", env=env_text.strip()):
+                if platform == "macos":
+                    bin_dir = self.next_path("lsof-fail-bin")
+                    bin_dir.mkdir(parents=True)
+                    lsof = bin_dir / "lsof"
+                    self.write_text(
+                        lsof,
+                        "#!/bin/sh\nprintf 'lsof: warning\\n' >&2\nexit 2\n",
+                    )
+                    lsof.chmod(0o755)
+                    path = "%s%s%s" % (
+                        bin_dir,
+                        os.pathsep,
+                        os.environ.get("PATH", ""),
+                    )
+                    result, stub = self.run_refuse(
+                        platform, template, env_text, path_override=path
+                    )
+                else:
+                    proc_root = self.next_path("proc-without-net")
+                    proc_root.mkdir(parents=True)
+                    result, stub = self.run_refuse(
+                        platform,
+                        template,
+                        env_text,
+                        env_extra={"PROC_ROOT": str(proc_root)},
+                    )
+                self.assertNotEqual(result.returncode, 0, result.stdout)
+                self.assertIn("探测不完整", result.stderr)
+                self.assertEqual(self.list_lines(stub / "stop_calls"), [])
+                self.assertEqual(self.list_lines(stub / "kill_calls"), [])
+
+    def test_unreadable_mapping_with_switch_off_or_on_never_kills(self):
+        for platform, template in TEMPLATES:
+            if platform != "linux":
+                continue
+            for env_text in ("", "ALLOW_KILL_PORT=1\n"):
+                with self.subTest(platform=platform, env=env_text.strip()):
+                    proc_root = self.next_path("proc-no-fd")
+                    net = proc_root / "net"
+                    net.mkdir(parents=True)
+                    (net / "tcp").write_text(
+                        "   0: 0100007F:1F90 00000000:0000 0A 00000000:00000000 "
+                        "00:00000000 00000000 0000        0 12345 1\n",
+                        encoding="utf-8",
+                    )
+                    (net / "tcp6").write_text("", encoding="utf-8")
+                    result, stub = self.run_refuse(
+                        platform,
+                        template,
+                        env_text,
+                        env_extra={"PROC_ROOT": str(proc_root)},
+                    )
+                    self.assertNotEqual(result.returncode, 0, result.stdout)
+                    self.assertIn("探测不完整", result.stderr)
+                    self.assertEqual(self.list_lines(stub / "stop_calls"), [])
+                    self.assertEqual(self.list_lines(stub / "kill_calls"), [])
 
 
 class CleanupEnabledTests(PortKillTestBase):
@@ -376,6 +546,7 @@ class CleanupEnabledTests(PortKillTestBase):
         dead=(),
     ):
         case_dir = self.next_path(platform)
+        probes = [probes[0]] + list(probes)
         stub = self.write_cleanup_state(
             case_dir,
             probes=probes,
@@ -644,6 +815,7 @@ class CleanupEnabledTests(PortKillTestBase):
 
     def run_cleanup_real_stop(self, platform, template, probes, cmds):
         case_dir = self.next_path("%s-real-stop" % platform)
+        probes = [probes[0]] + list(probes)
         stub = self.write_cleanup_state(case_dir, probes=probes, cmds=cmds)
         env_file = case_dir / "ledger.env"
         self.write_text(env_file, "ALLOW_KILL_PORT=1\n")
@@ -907,106 +1079,294 @@ class PortProbeTests(PortKillTestBase):
         path = "%s%s%s" % (bin_dir, os.pathsep, base_path)
         return path, {"SS_OUT": str(out_file), "SS_STATUS": str(status_file)}
 
-    def run_linux_probe(self, ss_text, ss_status, inodes, port="8080"):
-        case_dir = self.next_path("linux-probe")
-        case_dir.mkdir(parents=True, exist_ok=True)
-        inodes_file = case_dir / "inodes"
-        inodes_file.write_text(inodes, encoding="utf-8")
-        path, env = self.make_ss(ss_text, ss_status)
-        extra = "port_listen_inodes() { cat %s; }\n" % shlex.quote(str(inodes_file))
-        return self.run_probe(
-            "linux", LINUX_TEMPLATE, path=path, extra=extra, env_extra=env, port=port
+    def make_proc_root(
+        self,
+        tcp_text="",
+        tcp6_text="",
+        process_fds=None,
+        unreadable_pids=(),
+        missing_files=(),
+    ):
+        proc_root = self.next_path("proc-root")
+        net = proc_root / "net"
+        net.mkdir(parents=True)
+        if "tcp" not in missing_files:
+            (net / "tcp").write_text(tcp_text, encoding="utf-8")
+        if "tcp6" not in missing_files:
+            (net / "tcp6").write_text(tcp6_text, encoding="utf-8")
+        for pid, fds in (process_fds or {}).items():
+            fd_dir = proc_root / str(pid) / "fd"
+            fd_dir.mkdir(parents=True)
+            for fd, target in fds.items():
+                os.symlink(target, str(fd_dir / str(fd)))
+        for pid in unreadable_pids:
+            fd_dir = proc_root / str(pid) / "fd"
+            fd_dir.mkdir(parents=True, exist_ok=True)
+            write = fd_dir / "0"
+            write.write_text("", encoding="utf-8")
+            os.chmod(fd_dir, 0)
+        return proc_root
+
+    @staticmethod
+    def tcp_line(port_hex="1F90", state="0A", inode="12345", addr="0100007F"):
+        return (
+            "   0: %s:%s 00000000:0000 %s 00000000:00000000 "
+            "00:00000000 00000000 0000        0 %s 1\n"
+            % (addr, port_hex, state, inode)
         )
 
-    def test_linux_combines_inodes_and_ss_pids(self):
-        line_one = 'LISTEN 0 511 *:8080 *:* users:(("java",pid=222,fd=6))\n'
-        line_two = 'LISTEN 0 511 *:8080 *:* users:(("java",pid=111,fd=7))\n'
-        no_pid = "LISTEN 0 511 *:8080 *:*\n"
-        cases = [
-            ("idle", "", 0, "", "0|0|"),
-            ("pids from ss", line_one + line_two, 0, "12345\n", "1|0|111 222"),
-            ("line without pid", line_one + no_pid, 0, "12345\n", "1|1|222"),
-            ("occupied inodes no output", "", 0, "12345\n", "1|1|"),
-            ("pid-less listener", no_pid, 0, "", "1|1|"),
-            ("ss failure", "", 1, "12345\n", "1|1|"),
-            ("ss error", "", 2, "", "0|1|"),
-            ("malformed pid", 'LISTEN 0 511 *:8080 *:* users:(("java",pid=,fd=6))\n', 0, "", "1|1|"),
-            ("suffixed pid", 'LISTEN 0 511 *:8080 *:* users:(("java",pid=12x,fd=6))\n', 0, "", "1|1|"),
-        ]
-        for label, out_text, status, inodes, expected in cases:
-            with self.subTest(case=label):
-                result = self.run_linux_probe(out_text, status, inodes)
-                self.assertEqual(result.returncode, 0, result.stderr)
-                self.assertEqual(result.stdout.strip(), expected)
+    def run_linux_probe(
+        self,
+        tcp_text="",
+        tcp6_text="",
+        process_fds=None,
+        unreadable_pids=(),
+        missing_files=(),
+        port="8080",
+        ss_text=None,
+        ss_status=0,
+    ):
+        proc_root = self.make_proc_root(
+            tcp_text=tcp_text,
+            tcp6_text=tcp6_text,
+            process_fds=process_fds,
+            unreadable_pids=unreadable_pids,
+            missing_files=missing_files,
+        )
+        env_extra = {"PROC_ROOT": str(proc_root)}
+        path = None
+        if ss_text is not None:
+            path, ss_env = self.make_ss(ss_text, ss_status)
+            env_extra.update(ss_env)
+        return self.run_probe(
+            "linux", LINUX_TEMPLATE, path=path, env_extra=env_extra, port=port
+        )
 
-    def test_linux_missing_ss_is_unreadable_even_with_listener(self):
-        empty_bin = self.next_path("empty-bin")
-        empty_bin.mkdir(parents=True)
-        extra = "port_listen_inodes() { printf '%s\\n' 12345; }\n"
-        result = self.run_probe("linux", LINUX_TEMPLATE, path=str(empty_bin), extra=extra)
+    def test_linux_maps_socket_inodes_to_proc_fds(self):
+        tcp_text = self.tcp_line(inode="12345")
+        fds = {
+            111: {6: "socket:[12345]"},
+            222: {7: "socket:[99999]", 8: "socket:[12345]"},
+        }
+        result = self.run_linux_probe(tcp_text=tcp_text, process_fds=fds)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout.strip(), "1|0|111 222")
+
+    def test_linux_spoofed_ss_process_name_cannot_add_victim_pid(self):
+        tcp_text = self.tcp_line(inode="12345")
+        fds = {222: {6: "socket:[12345]"}}
+        spoof = (
+            'LISTEN 0 511 *:8080 *:* '
+            'users:(("xpid=999,pid=999,",pid=222,fd=6))\n'
+        )
+        result = self.run_linux_probe(
+            tcp_text=tcp_text,
+            process_fds=fds,
+            ss_text=spoof,
+            ss_status=0,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout.strip(), "1|0|222")
+        self.assertNotIn("999", result.stdout)
+
+    def test_linux_ipv6_listener_and_states(self):
+        tcp_text = self.tcp_line(port_hex="1F91", inode="11111")
+        tcp6_text = self.tcp_line(
+            addr="00000000000000000000000000000000",
+            inode="22222",
+        )
+        fds = {333: {4: "socket:[22222]"}}
+        result = self.run_linux_probe(
+            tcp_text=tcp_text, tcp6_text=tcp6_text, process_fds=fds
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout.strip(), "1|0|333")
+
+        established = self.tcp_line(state="01", inode="12345")
+        result = self.run_linux_probe(tcp_text=established)
+        self.assertEqual(result.stdout.strip(), "0|0|")
+
+        other_port = self.tcp_line(port_hex="1F91", inode="12345")
+        result = self.run_linux_probe(tcp_text=other_port)
+        self.assertEqual(result.stdout.strip(), "0|0|")
+
+        empty_net = self.run_linux_probe()
+        self.assertEqual(empty_net.stdout.strip(), "0|0|")
+
+    def test_linux_unmapped_or_unreadable_mapping_fails_closed(self):
+        tcp_text = self.tcp_line(inode="12345")
+        cases = [
+            ("no process fds", tcp_text, None, ()),
+            ("fd points elsewhere", tcp_text, {222: {6: "socket:[54321]"}}, ()),
+        ]
+        for label, tcp, fds, unreadable in cases:
+            with self.subTest(case=label):
+                result = self.run_linux_probe(
+                    tcp_text=tcp,
+                    process_fds=fds,
+                    unreadable_pids=unreadable,
+                )
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(result.stdout.strip(), "1|1|")
+
+    def test_linux_unreadable_fd_directory_fails_closed(self):
+        if os.geteuid() == 0:
+            self.skipTest("root can still read a chmod 000 directory")
+        tcp_text = self.tcp_line(inode="12345")
+        fds = {222: {6: "socket:[12345]"}}
+        result = self.run_linux_probe(
+            tcp_text=tcp_text,
+            process_fds=fds,
+            unreadable_pids=(444,),
+        )
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(result.stdout.strip(), "1|1|")
 
-    def test_linux_missing_ss_is_unreadable_without_listener(self):
-        empty_bin = self.next_path("empty-bin")
-        empty_bin.mkdir(parents=True)
-        extra = "port_listen_inodes() { return 0; }\n"
-        result = self.run_probe("linux", LINUX_TEMPLATE, path=str(empty_bin), extra=extra)
+    def test_linux_missing_or_unreadable_proc_net_files_are_unreadable(self):
+        result = self.run_linux_probe(missing_files=("tcp", "tcp6"))
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(result.stdout.strip(), "0|1|")
+
+        result = self.run_linux_probe(
+            tcp_text="",
+            tcp6_text="",
+            missing_files=("tcp6",),
+        )
+        self.assertEqual(result.stdout.strip(), "0|0|")
+
+        if os.geteuid() != 0:
+            proc_root = self.make_proc_root(tcp_text="", tcp6_text="")
+            os.chmod(proc_root / "net" / "tcp6", 0)
+            result = self.run_probe(
+                "linux",
+                LINUX_TEMPLATE,
+                env_extra={"PROC_ROOT": str(proc_root)},
+            )
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(result.stdout.strip(), "0|1|")
 
     def test_linux_invalid_ports_are_unreadable(self):
         for port in ("abc", "0", "65536", "-1"):
             with self.subTest(port=port):
-                result = self.run_linux_probe("", 0, "12345\n", port=port)
+                result = self.run_linux_probe(port=port)
                 self.assertEqual(result.returncode, 0, result.stderr)
                 self.assertEqual(result.stdout.strip(), "0|1|")
 
-    def make_proc_dir(self, tcp_text=None, tcp6_text=None):
-        proc_dir = self.next_path("proc-net")
-        proc_dir.mkdir(parents=True)
-        if tcp_text is not None:
-            (proc_dir / "tcp").write_text(tcp_text, encoding="utf-8")
-        if tcp6_text is not None:
-            (proc_dir / "tcp6").write_text(tcp6_text, encoding="utf-8")
-        return proc_dir
-
-    def run_linux_real_inodes_probe(self, ss_text, ss_status, proc_dir):
-        path, env = self.make_ss(ss_text, ss_status)
-        env["PROC_NET_DIR"] = str(proc_dir)
-        return self.run_probe("linux", LINUX_TEMPLATE, path=path, env_extra=env)
-
-    def test_linux_missing_proc_net_tcp_files_are_unreadable(self):
-        proc_dir = self.make_proc_dir()
-        result = self.run_linux_real_inodes_probe("", 0, proc_dir)
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(result.stdout.strip(), "0|1|")
-
-    def test_linux_readable_empty_proc_is_idle(self):
-        proc_dir = self.make_proc_dir(tcp_text="", tcp6_text="")
-        result = self.run_linux_real_inodes_probe("", 0, proc_dir)
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(result.stdout.strip(), "0|0|")
-
-    def test_linux_unreadable_proc_file_is_unreadable(self):
-        if os.geteuid() == 0:
-            self.skipTest("root can still read a chmod 000 file")
-        proc_dir = self.make_proc_dir(tcp_text="", tcp6_text="")
-        os.chmod(proc_dir / "tcp6", 0)
-        result = self.run_linux_real_inodes_probe("", 0, proc_dir)
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(result.stdout.strip(), "0|1|")
-
-    def test_linux_readable_proc_listener_and_ss_pid_is_busy(self):
+    def test_linux_occupied_without_readable_fd_mapping_is_unreadable(self):
+        proc_root = self.next_path("proc-real-no-fd")
+        net = proc_root / "net"
+        net.mkdir(parents=True)
         proc_line = (
             "  sl  local_address rem_address   st tx_queue rx_queue tr tm->when retrnsmt   uid  timeout inode\n"
             "   0: 0100007F:1F90 00000000:0000 0A 00000000:00000000 00:00000000 00000000  1000        0 12345 1\n"
         )
-        proc_dir = self.make_proc_dir(tcp_text=proc_line, tcp6_text="")
-        ss_line = 'LISTEN 0 511 *:8080 *:* users:(("java",pid=111,fd=6))\n'
-        result = self.run_linux_real_inodes_probe(ss_line, 0, proc_dir)
+        (net / "tcp").write_text(proc_line, encoding="utf-8")
+        (net / "tcp6").write_text("", encoding="utf-8")
+        result = self.run_probe(
+            "linux", LINUX_TEMPLATE, env_extra={"PROC_ROOT": str(proc_root)}
+        )
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(result.stdout.strip(), "1|0|111")
+        self.assertEqual(result.stdout.strip(), "1|1|")
+
+
+class LinuxEnabledSpoofCleanupTests(PortKillTestBase):
+    REAL_HARNESS = """#!/usr/bin/env bash
+set -euo pipefail
+STUB=__STUB__
+ENV_FILE=__ENV_FILE__
+APP_NAME="ledger"
+APP_KIND="java"
+APP_PORT_DEFAULT="8080"
+APP_PORT_VAR=""
+export PATH="$STUB/bin:$PATH"
+. __TEMPLATE__
+
+kill() {
+  printf '%s\\n' "$*" >> "$STUB/kill_calls"
+  return 0
+}
+
+sleep() {
+  printf '%s\\n' "$*" >> "$STUB/sleep_calls"
+  return 0
+}
+
+pid_alive() {
+  local pid="$1" p dead=""
+  dead="$(cat "$STUB/dead" 2>/dev/null || true)"
+  for p in $dead; do
+    [[ "$p" == "$pid" ]] && return 1
+  done
+  return 0
+}
+
+process_matches() {
+  return 1
+}
+
+process_cmd() {
+  local pid="$1"
+  if [[ "$pid" == "222" ]]; then
+    cat "$STUB/cmd_222"
+  fi
+}
+
+stop_pid() {
+  local pid="$1" port="${2:-}" cmd="${3:-}"
+  printf '%s|%s|%s\\n' "$pid" "$port" "$cmd" >> "$STUB/stop_calls"
+  rm -f "$STUB/proc/$pid/fd/"* 2>/dev/null || true
+  : > "$STUB/proc/net/tcp"
+  return 0
+}
+
+load_env_file "$ENV_FILE"
+refuse_port_conflict
+"""
+
+    def test_enabled_cleanup_maps_owner_and_ignores_spoofed_name_victim(self):
+        case_dir = self.next_path("linux-spoof-cleanup")
+        stub = case_dir / "stub"
+        proc = stub / "proc"
+        (proc / "net").mkdir(parents=True)
+        (proc / "net" / "tcp").write_text(
+            "   0: 0100007F:1F90 00000000:0000 0A 00000000:00000000 "
+            "00:00000000 00000000 0000        0 12345 1\n",
+            encoding="utf-8",
+        )
+        (proc / "net" / "tcp6").write_text("", encoding="utf-8")
+        fd_dir = proc / "222" / "fd"
+        fd_dir.mkdir(parents=True)
+        os.symlink("socket:[12345]", str(fd_dir / "6"))
+        victim_fd = proc / "999" / "fd"
+        victim_fd.mkdir(parents=True)
+        os.symlink("socket:[77777]", str(victim_fd / "3"))
+        bin_dir = stub / "bin"
+        bin_dir.mkdir(parents=True)
+        ss = bin_dir / "ss"
+        self.write_text(
+            ss,
+            "#! /bin/sh\nprintf '%s\\n' "
+            "'LISTEN 0 511 *:8080 *:* users:(\"xpid=999,pid=999,\",pid=222,fd=6))'\n",
+        )
+        ss.chmod(0o755)
+        self.write_text(stub / "cmd_222", "foreign server command")
+        self.write_text(stub / "kill_calls", "")
+        self.write_text(stub / "stop_calls", "")
+        self.write_text(stub / "sleep_calls", "")
+        self.write_text(stub / "dead", "")
+        env_file = case_dir / "ledger.env"
+        self.write_text(env_file, "ALLOW_KILL_PORT=1\n")
+        script = self.REAL_HARNESS.replace("__STUB__", shlex.quote(str(stub)))
+        script = script.replace("__ENV_FILE__", shlex.quote(str(env_file)))
+        script = script.replace("__TEMPLATE__", shlex.quote(str(LINUX_TEMPLATE)))
+        result = self.run_bash(script, env_extra={"PROC_ROOT": str(proc)})
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(
+            self.list_lines(stub / "stop_calls"),
+            ["222|8080|foreign server command"],
+        )
+        self.assertEqual(self.list_lines(stub / "kill_calls"), [])
+        self.assertNotIn("999", result.stderr)
 
 
 class TemplateAndDocTests(PortKillTestBase):
