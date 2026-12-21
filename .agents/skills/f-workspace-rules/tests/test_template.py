@@ -1,6 +1,8 @@
 import unittest
 from pathlib import Path
 
+import yaml
+
 ROOT = Path(__file__).resolve().parents[1]
 TEMPLATE = ROOT / "references" / "AGENTS.md"
 PROMPT = ROOT / "references" / "merge-prompt.md"
@@ -40,3 +42,20 @@ class TemplateTest(unittest.TestCase):
         assert "<!-- project-context -->" in openspec
         assert "<!-- boot-context -->" not in openspec
         assert "设计与任务用规则编号引用 `AGENTS.md`，不粘贴红线全文。" in openspec
+
+    def test_openSpec_rule_scalars_are_strings(self):
+        data = yaml.safe_load(OPENSPEC.read_text(encoding="utf-8"))
+        proposal = data["rules"]["proposal"]
+        assert len(proposal) == 4
+        assert any("必须另写 ## 非目标。" in value for value in proposal)
+        assert any("skip_specs: true。" in value for value in proposal)
+        assert "### Requirement:" in data["rules"]["specs"][0]
+        assert "#### Scenario:" in data["rules"]["specs"][0]
+        entries = []
+        for group in ("proposal", "specs", "tasks"):
+            entries.extend(data["rules"][group])
+        for operation in data["operations"].values():
+            entries.extend(operation["guidance"])
+        assert all(isinstance(value, str) and value.strip() for value in entries)
+        assert "使用 ### Requirement: 与 #### Scenario:。场景用 - **WHEN** 与 - **THEN**。" in entries
+        assert "没有可观察行为变化时，在变更的 .openspec.yaml 写 skip_specs: true。" in entries

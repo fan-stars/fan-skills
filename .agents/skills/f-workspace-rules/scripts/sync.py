@@ -38,7 +38,10 @@ def list_item(line):
     if text.startswith("- "):
         text = text[2:].strip()
     if len(text) >= 2 and text[0] == text[-1] and text[0] in "'\"":
-        text = text[1:-1]
+        if text[0] == "'":
+            text = text[1:-1].replace("''", "'")
+        else:
+            text = text[1:-1]
     return text
 
 
@@ -290,10 +293,7 @@ def insert_context(text, blocks):
 
 
 def format_item(item, indent):
-    prefix = " " * indent + "- "
-    if ": " in item or "#" in item:
-        return prefix + "'" + item.replace("'", "''") + "'"
-    return prefix + item
+    return " " * indent + "- '" + item.replace("'", "''") + "'"
 
 
 def next_sibling(lines, key_at, indent):
