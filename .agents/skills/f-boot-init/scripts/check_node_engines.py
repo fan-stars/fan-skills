@@ -18,7 +18,6 @@ PNPM_INSTALL_ARGS = [
     "--ignore-workspace",
     "--config.engine-strict=true",
 ]
-PNPM_COMMAND = ["pnpm"] + PNPM_INSTALL_ARGS
 PNPM_TIMEOUT_SECONDS = 30
 PACKAGE_MANAGER_RE = re.compile(
     r"pnpm@([0-9]+\.[0-9]+\.[0-9]+(?:-[0-9A-Za-z.-]+)?)(?:\+[0-9A-Za-z._-]+)?"
