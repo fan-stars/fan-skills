@@ -1,10 +1,14 @@
+import contextlib
 import dataclasses
 import importlib.util
+import io
 import re
 import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 import yaml
 
@@ -88,6 +92,33 @@ def build_workspace(raw):
     (workspace / "AGENTS.md").write_text(sync.AGENTS_TEMPLATE, encoding="utf-8")
     (workspace / "openspec" / "config.yaml").write_text(sync.OPENSPEC_TEMPLATE, encoding="utf-8")
     return workspace
+
+
+def run_sync(args, cwd=None, stdin=None):
+    return subprocess.run(
+        ["python3", str(SYNC), *args],
+        cwd=str(cwd) if cwd is not None else None,
+        input=stdin,
+        text=True,
+        capture_output=True,
+    )
+
+
+def target_bytes(workspace):
+    agents_path = workspace / "AGENTS.md"
+    config_path = workspace / "openspec" / "config.yaml"
+    return (
+        agents_path.read_bytes() if agents_path.exists() else None,
+        config_path.read_bytes() if config_path.exists() else None,
+    )
+
+
+def run_main(sync, args):
+    output = io.StringIO()
+    with mock.patch.object(sys, "argv", ["sync.py", *args]):
+        with contextlib.redirect_stdout(output):
+            code = sync.main()
+    return code, output.getvalue()
 
 
 class ScaffoldTest(unittest.TestCase):
@@ -336,6 +367,330 @@ class ScaffoldTest(unittest.TestCase):
                 self.assertIn(f"| {name} | {command} |", block)
             self.assertIn(f"java.basePackage：{facts.base_package}", block)
             self.assertIn(f"java.groupId：{facts.group_id}", block)
+
+    def test_cli_scaffold_replaces_original_templates_with_boot_skeleton(self):
+        sync = load_sync()
+        with tempfile.TemporaryDirectory() as raw:
+            workspace = build_workspace(raw)
+            before_agents, before_config = target_bytes(workspace)
+            result = run_sync(
+                ["--scaffold", "--workspace", ".", "--database-name", "fan_idc"],
+                cwd=workspace,
+            )
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            self.assertTrue(result.stdout.strip())
+            self.assertNotIn("<<<REPORT>>>", result.stdout)
+            agents_path = workspace / "AGENTS.md"
+            config_path = workspace / "openspec" / "config.yaml"
+            agents = agents_path.read_text(encoding="utf-8")
+            config_text = config_path.read_text(encoding="utf-8")
+            self.assertNotEqual(agents_path.read_bytes(), before_agents)
+            self.assertNotEqual(config_path.read_bytes(), before_config)
+            self.assertEqual(re.findall(r"^## .*$", agents, re.M), AGENTS_TITLES)
+            self.assertNotIn("${os}", agents)
+            self.assertNotIn("${库名}", agents)
+            self.assertIn("scripts/runtime/macos/", agents)
+            self.assertIn("fan_idc", agents)
+            self.assertNotIn("${os}", config_text)
+            self.assertNotIn("${库名}", config_text)
+            data = yaml.safe_load(config_text)
+            self.assertIsInstance(data, dict)
+            errors, missing = sync.check_openspec_config(
+                config_text,
+                base_package="cn.fanstars.idc",
+                backend="fan-idc",
+                frontend="fan-idc-vue3",
+                modules=["fan-server", "fan-module-demo"],
+            )
+            self.assertEqual(errors, [])
+            self.assertEqual(missing, [])
+
+            first_agents = agents_path.read_bytes()
+            first_config = config_path.read_bytes()
+            second = run_sync(
+                ["--scaffold", "--workspace", ".", "--database-name", "fan_idc"],
+                cwd=workspace,
+            )
+            self.assertEqual(second.returncode, 3, second.stdout + second.stderr)
+            self.assertEqual(agents_path.read_bytes(), first_agents)
+            self.assertEqual(config_path.read_bytes(), first_config)
+
+    def test_scaffold_rejects_missing_or_invalid_boot_profile(self):
+        for mutation in ("missing", "dialect"):
+            with self.subTest(mutation=mutation):
+                with tempfile.TemporaryDirectory() as raw:
+                    workspace = build_workspace(raw)
+                    project_path = workspace / ".fan-skills" / "f-boot" / "project.yaml"
+                    if mutation == "missing":
+                        project_path.unlink()
+                    else:
+                        project_path.write_text(
+                            project_path.read_text(encoding="utf-8").replace(
+                                "dialect: fan", "dialect: yuo"
+                            ),
+                            encoding="utf-8",
+                        )
+                    before = target_bytes(workspace)
+                    result = run_sync(
+                        [
+                            "--scaffold",
+                            "--workspace",
+                            str(workspace),
+                            "--database-name",
+                            "fan_idc",
+                        ],
+                        cwd=workspace,
+                    )
+                    self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+                    self.assertEqual(target_bytes(workspace), before)
+                    self.assertNotIn(
+                        "## 包结构地图",
+                        (workspace / "AGENTS.md").read_text(encoding="utf-8"),
+                    )
+
+    def test_scaffold_rejects_modified_targets_without_writing(self):
+        for rel in ("AGENTS.md", "openspec/config.yaml"):
+            with self.subTest(target=rel):
+                with tempfile.TemporaryDirectory() as raw:
+                    workspace = build_workspace(raw)
+                    path = workspace / rel
+                    data = path.read_bytes()
+                    path.write_bytes(data[:-1] + (b" " if data[-1:] != b" " else b"\n"))
+                    before = target_bytes(workspace)
+                    result = run_sync(
+                        [
+                            "--scaffold",
+                            "--workspace",
+                            str(workspace),
+                            "--database-name",
+                            "fan_idc",
+                        ],
+                        cwd=workspace,
+                    )
+                    self.assertEqual(result.returncode, 3, result.stdout + result.stderr)
+                    self.assertEqual(target_bytes(workspace), before)
+
+    def test_scaffold_rejects_missing_or_symlink_targets(self):
+        for mutation in ("missing", "symlink"):
+            with self.subTest(mutation=mutation):
+                with tempfile.TemporaryDirectory() as raw:
+                    workspace = build_workspace(raw)
+                    agents_path = workspace / "AGENTS.md"
+                    if mutation == "missing":
+                        agents_path.unlink()
+                    else:
+                        raw_copy = workspace / "raw-agents.md"
+                        raw_copy.write_bytes(agents_path.read_bytes())
+                        agents_path.unlink()
+                        agents_path.symlink_to(raw_copy.name)
+                    before = target_bytes(workspace)
+                    result = run_sync(
+                        [
+                            "--scaffold",
+                            "--workspace",
+                            str(workspace),
+                            "--database-name",
+                            "fan_idc",
+                        ],
+                        cwd=workspace,
+                    )
+                    self.assertEqual(result.returncode, 3, result.stdout + result.stderr)
+                    self.assertEqual(target_bytes(workspace), before)
+
+    def test_scaffold_rejects_blank_required_profile_facts(self):
+        removals = {
+            "branch": "    feature: 'feature/${YYYYMM}/${DD}-${NNN}_${slug}'\n",
+            "test_branch": "    featureTest: 'feature/${YYYYMM}/${DD}-${NNN}_${slug}-test'\n",
+            "ancestor_scope": "  commit:\n    ancestorScope: fan-idc\n",
+        }
+        for fact, snippet in removals.items():
+            with self.subTest(fact=fact):
+                with tempfile.TemporaryDirectory() as raw:
+                    workspace = build_workspace(raw)
+                    project_path = workspace / ".fan-skills" / "f-boot" / "project.yaml"
+                    text = project_path.read_text(encoding="utf-8")
+                    self.assertIn(snippet, text)
+                    project_path.write_text(text.replace(snippet, ""), encoding="utf-8")
+                    before = target_bytes(workspace)
+                    result = run_sync(
+                        [
+                            "--scaffold",
+                            "--workspace",
+                            str(workspace),
+                            "--database-name",
+                            "fan_idc",
+                        ],
+                        cwd=workspace,
+                    )
+                    self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+                    self.assertEqual(target_bytes(workspace), before)
+
+    def test_scaffold_requires_nonempty_database_name(self):
+        for extra in ([], ["--database-name", "   "]):
+            with self.subTest(extra=extra):
+                with tempfile.TemporaryDirectory() as raw:
+                    workspace = build_workspace(raw)
+                    before = target_bytes(workspace)
+                    result = run_sync(
+                        ["--scaffold", "--workspace", str(workspace), *extra],
+                        cwd=workspace,
+                    )
+                    self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+                    self.assertEqual(target_bytes(workspace), before)
+
+    def test_scaffold_is_mutually_exclusive_with_prepare_and_apply(self):
+        for mode in ("--prepare", "--apply"):
+            with self.subTest(mode=mode):
+                with tempfile.TemporaryDirectory() as raw:
+                    workspace = build_workspace(raw)
+                    before = target_bytes(workspace)
+                    result = run_sync(
+                        [
+                            mode,
+                            "--scaffold",
+                            "--workspace",
+                            str(workspace),
+                            "--database-name",
+                            "fan_idc",
+                        ],
+                        cwd=workspace,
+                        stdin="",
+                    )
+                    self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
+                    self.assertEqual(target_bytes(workspace), before)
+
+    def test_scaffold_zero_writes_on_render_or_validation_failure(self):
+        sync = load_sync()
+        with tempfile.TemporaryDirectory() as raw:
+            workspace = build_workspace(raw)
+            facts = sync.collect_scaffold_facts(workspace, "fan_idc")
+            good_agents = sync.render_scaffold_agents(facts)
+            good_config = sync.render_scaffold_config(facts)
+            cases = (
+                (
+                    "agents_os_slot",
+                    "render_scaffold_agents",
+                    good_agents.replace(
+                        "## 模板、数据库与运行边界",
+                        "${os}\n\n## 模板、数据库与运行边界",
+                        1,
+                    ),
+                ),
+                (
+                    "config_os_slot",
+                    "render_scaffold_config",
+                    good_config + "\n# ${os}\n",
+                ),
+                (
+                    "config_invalid_structure",
+                    "render_scaffold_config",
+                    "schema: []\ncontext: ''\n",
+                ),
+                (
+                    "agents_render_raises",
+                    "render_scaffold_agents",
+                    RuntimeError("agents render failed"),
+                ),
+                (
+                    "config_render_raises",
+                    "render_scaffold_config",
+                    RuntimeError("config render failed"),
+                ),
+            )
+            before = target_bytes(workspace)
+            for case, function_name, outcome in cases:
+                with self.subTest(case=case):
+                    if isinstance(outcome, Exception):
+                        patcher = mock.patch.object(
+                            sync, function_name, side_effect=outcome
+                        )
+                    else:
+                        patcher = mock.patch.object(
+                            sync, function_name, return_value=outcome
+                        )
+                    with patcher:
+                        code, output = run_main(
+                            sync,
+                            [
+                                "--scaffold",
+                                "--workspace",
+                                str(workspace),
+                                "--database-name",
+                                "fan_idc",
+                            ],
+                        )
+                    self.assertEqual(code, 1, output)
+                    self.assertEqual(target_bytes(workspace), before)
+
+    def test_scaffold_rejects_bad_template_copies_without_writing(self):
+        sync = load_sync()
+        with tempfile.TemporaryDirectory() as raw:
+            workspace = build_workspace(raw)
+            before = target_bytes(workspace)
+            anchor = "- 规范版本：${规范版本}"
+            self.assertIn(anchor, sync.AGENTS_TEMPLATE)
+            cases = (
+                (
+                    "agents_template_os_slot",
+                    "AGENTS_TEMPLATE",
+                    sync.AGENTS_TEMPLATE.replace(
+                        anchor, anchor + "\n- 运行系统：${os}", 1
+                    ),
+                ),
+                (
+                    "config_template_invalid_structure",
+                    "OPENSPEC_TEMPLATE",
+                    sync.OPENSPEC_TEMPLATE.replace(
+                        "schema: spec-driven", "schema: []", 1
+                    ),
+                ),
+            )
+            for case, attribute, bad_value in cases:
+                with self.subTest(case=case):
+                    with mock.patch.object(sync, attribute, bad_value):
+                        code, output = run_main(
+                            sync,
+                            [
+                                "--scaffold",
+                                "--workspace",
+                                str(workspace),
+                                "--database-name",
+                                "fan_idc",
+                            ],
+                        )
+                    self.assertEqual(code, 1, output)
+                    self.assertEqual(target_bytes(workspace), before)
+
+    def test_scaffold_restores_first_file_when_second_replace_fails(self):
+        sync = load_sync()
+        with tempfile.TemporaryDirectory() as raw:
+            workspace = build_workspace(raw)
+            before = target_bytes(workspace)
+            real_replace = sync.os.replace
+            destinations = []
+
+            def replace(src, dst):
+                destinations.append(Path(dst).name)
+                if len(destinations) == 2:
+                    raise OSError("simulated second replace failure")
+                return real_replace(src, dst)
+
+            with mock.patch.object(sync.os, "replace", side_effect=replace):
+                code, output = run_main(
+                    sync,
+                    [
+                        "--scaffold",
+                        "--workspace",
+                        str(workspace),
+                        "--database-name",
+                        "fan_idc",
+                    ],
+                )
+            self.assertEqual(code, 1, output)
+            self.assertEqual(destinations, ["AGENTS.md", "config.yaml"])
+            self.assertEqual(target_bytes(workspace), before)
+            self.assertEqual(list(workspace.glob(".AGENTS.md.*")), [])
+            self.assertEqual(list((workspace / "openspec").glob(".config.yaml.*")), [])
 
 
 if __name__ == "__main__":

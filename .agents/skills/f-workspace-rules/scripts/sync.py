@@ -1912,11 +1912,174 @@ def apply(workspace, model_text, database_name=None):
     return 0
 
 
+def _missing_scaffold_facts(facts):
+    missing = []
+    for name in (
+        "project_name",
+        "dialect",
+        "base_package",
+        "group_id",
+        "backend_dir",
+        "frontend_dir",
+        "branch",
+        "test_branch",
+        "ancestor_scope",
+        "database_name",
+        "runtime_os",
+        "executable_module",
+    ):
+        value = getattr(facts, name)
+        text = "" if value is None else str(value).strip()
+        if not text or text == "无":
+            missing.append(name)
+    if not facts.module_list:
+        missing.append("module_list")
+    return missing
+
+
+def _scaffold_slot_error(text):
+    for name in ("os", "库名"):
+        if brace(name) in text or f"<{name}>" in text:
+            return f"校验失败：{name} 仍是槽"
+    return None
+
+
+def _write_scaffold_files(workspace, agents_text, config_text):
+    agents_path = Path(workspace) / "AGENTS.md"
+    config_path = Path(workspace) / "openspec" / "config.yaml"
+    entries = ((agents_path, agents_text), (config_path, config_text))
+    originals = {path: path.read_bytes() for path, _ in entries}
+    prepared = []
+    replaced = []
+    try:
+        for path, text in entries:
+            payload = text if text.endswith("\n") else text + "\n"
+            fd, name = tempfile.mkstemp(prefix="." + path.name + ".", dir=str(path.parent))
+            try:
+                with os.fdopen(fd, "w", encoding="utf-8") as handle:
+                    handle.write(payload)
+            except Exception:
+                try:
+                    os.unlink(name)
+                except OSError:
+                    pass
+                raise
+            prepared.append((path, name))
+        for path, name in prepared:
+            os.replace(name, path)
+            replaced.append(path)
+    except Exception:
+        for _, name in prepared:
+            try:
+                os.unlink(name)
+            except OSError:
+                pass
+        for path in reversed(replaced):
+            try:
+                path.write_bytes(originals[path])
+            except OSError:
+                pass
+        raise
+
+
+def scaffold(workspace, database_name):
+    workspace = Path(workspace)
+    if not workspace.is_dir():
+        print(f"校验失败：工作区不存在：{workspace}")
+        return 1
+    database_name = blank_database(database_name)
+    if not database_name:
+        print("缺少项目事实：database_name 必须非空")
+        return 1
+    try:
+        project = load_project(workspace)
+    except Exception as exc:
+        print(f"校验失败：project.yaml 无法解析：{exc}")
+        return 1
+    if not boot_enabled(project):
+        print("校验失败：不是 Boot 工作区：project.yaml 缺失、dialect 无效或缺少规则边界")
+        return 1
+    try:
+        templates = (
+            (workspace / "AGENTS.md", (ROOT / "references" / "AGENTS.md").read_bytes()),
+            (
+                workspace / "openspec" / "config.yaml",
+                (ROOT / "references" / "openspec.yaml").read_bytes(),
+            ),
+        )
+    except OSError as exc:
+        print(f"校验失败：原始模板不可读：{exc}")
+        return 1
+    existing_agents = ""
+    for path, expected in templates:
+        if path.is_symlink() or not path.is_file():
+            print(
+                "目标不是原始模板：缺失或为符号链接；"
+                "先由 f-workspace-git 写出原始模板，不覆盖"
+            )
+            return 3
+        try:
+            actual = path.read_bytes()
+        except OSError:
+            actual = None
+        if actual != expected:
+            print("目标不是原始模板；先由 f-workspace-git 写出原始模板，不覆盖")
+            return 3
+        if path.name == "AGENTS.md":
+            existing_agents = actual.decode("utf-8")
+    try:
+        facts = collect_scaffold_facts(workspace, database_name)
+        missing = _missing_scaffold_facts(facts)
+        if missing:
+            raise PrepareRejected("缺少项目事实：" + ",".join(missing))
+        agents_text = render_scaffold_agents(facts)
+        config_text = render_scaffold_config(facts)
+        error = validate_agents(
+            agents_text, config_text, workspace, existing_agents, True, database_name
+        )
+        if error:
+            raise PrepareRejected(error)
+        slot_problem = _scaffold_slot_error(agents_text) or _scaffold_slot_error(config_text)
+        if slot_problem:
+            raise PrepareRejected(slot_problem)
+        errors, missing_keys = check_openspec_config(
+            config_text,
+            base_package=facts.base_package,
+            backend=facts.backend_dir,
+            frontend=facts.frontend_dir,
+            modules=list(facts.module_list),
+        )
+        if errors or missing_keys:
+            details = []
+            if errors:
+                details.append("结构错误：" + ",".join(errors))
+            if missing_keys:
+                details.append("缺键：" + ",".join(missing_keys))
+            raise PrepareRejected("config 校验失败：" + "；".join(details))
+    except PrepareRejected as exc:
+        print(exc.message)
+        return 1
+    except Exception as exc:
+        print(f"校验失败：骨架渲染失败：{exc}")
+        return 1
+    try:
+        _write_scaffold_files(workspace, agents_text, config_text)
+    except Exception as exc:
+        print(f"校验失败：骨架写入失败：{exc}")
+        return 1
+    print(
+        f"骨架已生成：{facts.project_name}（{facts.dialect}），"
+        "AGENTS.md、openspec/config.yaml 已写入"
+    )
+    return 0
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--workspace", required=True)
     parser.add_argument("--prepare", action="store_true")
     parser.add_argument("--apply", action="store_true")
+    parser.add_argument("--scaffold", action="store_true")
     parser.add_argument("--database-name", default=None)
     args = parser.parse_args()
     given = Path(args.workspace)
@@ -1927,6 +2090,11 @@ def main():
     if args.prepare and args.apply:
         print("校验失败：--prepare 与 --apply 不能同时使用")
         return 2
+    if args.scaffold and (args.prepare or args.apply):
+        print("校验失败：--scaffold 不能与 --prepare 或 --apply 同时使用")
+        return 2
+    if args.scaffold:
+        return scaffold(workspace, args.database_name)
     if args.prepare:
         try:
             text = prepare(workspace, database_name=args.database_name)

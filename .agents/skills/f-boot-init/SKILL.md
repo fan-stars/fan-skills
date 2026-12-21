@@ -42,7 +42,7 @@ requires:
 - [ ] 3. 身份迁移（见 reference.md）。没有 `<parent>` 的 pom 只改自身 `groupId` 与根 artifact，不要求 parent 块
 - [ ] 4. JDK 门禁后后端 mvn clean 与 package；前端 pnpm install --frozen-lockfile 与 pnpm build:prod
 - [ ] 5. 调用 f-project-runtime-manager；返回后写空的 `JAVA_HOME` 与 `PORT_WAIT_SECONDS`，有 Docker 目录则写运行时 env
-- [ ] 6. 写 profile；项目事实交给 f-boot-core，骨架交给 f-workspace-rules，Boot 规则交给 f-boot-rules
+- [ ] 6. 先写并校验 `.fan-skills/f-boot/project.yaml`；缺则 `f-workspace-git` 写出原始模板；`f-workspace-rules` 的 `--scaffold --database-name`；`f-boot-rules` 的 `sync`；`write_openspec.py` 共享校验；`f-boot-core` 的 `check-project.py` 复验
 - [ ] 7. start-all，接口三步，有浏览器则三点界面；端口等待 360 秒
 - [ ] 8. 完成报告
 ```
@@ -96,20 +96,20 @@ compose 文件不存在、端口映射读不到：停止并报告缺哪一项，
 
 ## 骨架
 
-本技能不创建 `AGENTS.md` 和 `openspec/config.yaml`。阶段 6 的项目事实交给 `f-boot-core`。缺文件由 `f-workspace-git` 整份写出模板。已有文件按固定顺序合并：`f-workspace-rules` 的 `scripts/sync.py --prepare --workspace ${工作区根} --database-name ${库名}`，然后合并子智能体，然后只读审计，审计通过后 `sync.py --apply --workspace ${工作区根} --database-name ${库名}`，然后 `f-boot-rules` 的 sync 追加缺失的 boot `RED-*`。库名必须传 `--database-name`，值是项目名，短横线换成下划线，不得省略。审计失败或 `--apply` 失败后最多再调整 3 轮。第 10 节来自 `f-boot-rules` 的 `references/boundaries.md`，本技能不复制后三节正文。禁止用 16 节顺序合成并覆盖骨架。阶段 6 开始前，`reference/` 可以存在；其他阶段 1 之后新出现的不明目录停下来问。`docs/` 不存在不停。写 `project.yaml` 时，若 `reference/` 已存在，写入 `repositories.reference.path: reference` 与 `readOnly: true`。
+阶段 6 顺序固定：写并校验 `.fan-skills/f-boot/project.yaml` → 缺文件时由 `f-workspace-git` 写出原始模板 → `f-workspace-rules` 的 `sync.py --scaffold --database-name` → `f-boot-rules` 的 `sync` → config 共享校验 → `f-boot-core` 的 `check-project.py` 复验。任一非零都停，不覆盖文件，不进入阶段 7。
 
-1. 缺 `AGENTS.md` 或 `openspec/config.yaml` 时，由 `f-workspace-git` 整份写出模板，写到判定出的工作区根，不写到祖先仓根。
-2. 调用 `f-workspace-rules` 的 `scripts/sync.py --prepare --workspace ${工作区根} --database-name ${库名}`。带 Boot 材料时第 10 节是 `boundaries.md`。
-3. 子智能体按 `f-workspace-rules` 的「合并执行」产出三段文本。父模型不改写三段。只读审计对照 `references/audit-prompt.md`。审计通过才进入下一步。
-4. 三段文本从标准输入交给 `f-workspace-rules` 的 `scripts/sync.py --apply --workspace ${工作区根} --database-name ${库名}`。不得省略。完成前检查填值槽不得残留，命令表里的前端构建 script 必须存在；`pnpm install`、`npm install`、`yarn install` 不要求出现在 `scripts` 里。
-5. 已有 `RED-CO-01` 后，才调用 `f-boot-rules` 的 `sync`，只追加缺失的 boot `RED-*`。没有 `RED-CO-01` 就停，不调用 `sync`，也不自己写入这五条。
-6. `--apply` 之后，`openspec/config.yaml` 已存在时运行下面的 `write_openspec.py`。文件已存在时只报告缺键，不改文件。本技能不创建该文件。标准输出只有一行：`没有缺键`，或 `缺键：` 接上缺失的名字。名字可以是 `schema`、`context`、`rules`、`operations`、`BASE_PACKAGE`，也可以是残留 token：`PROJECT_NAME`、`BACKEND_DIR`、`FRONTEND_DIR`、`MAVEN_GROUP_ID`、`MODULE_LIST`、`${名}`、`${scope}`、`{server}`、`{dependencies}`、`{common}`、`{frameworkGlob}`、`{mqModule}`。`BACKEND_DIR`、`FRONTEND_DIR`、`MODULE_LIST` 也会在正文未出现带 `后端`/`前端` 标签的目录名，或 `当前启用` 列表（含换行续行）未出现某个模块名时报告。
+1. 先写并校验 `.fan-skills/f-boot/project.yaml`。项目事实交给 `f-boot-core`，`check-project.py` 退出 0 才继续。`project.yaml` 已存在时整份不动，缺键就停并列出键名。写 `project.yaml` 时，若 `reference/` 已存在，写入 `repositories.reference.path: reference` 与 `readOnly: true`。阶段 6 开始前，`reference/` 可以存在；其他阶段 1 之后新出现的不明目录停下来问。`docs/` 不存在不停。
+2. 缺 `AGENTS.md` 或 `openspec/config.yaml` 时，由 `f-workspace-git` 整份写出 `references/` 原始模板，写到判定出的工作区根，不写到祖先仓根。已有文件不覆盖。本技能不创建这两个文件。
+3. 调用 `f-workspace-rules` 的 `scripts/sync.py --scaffold --workspace ${工作区根} --database-name ${库名}`。库名必须传 `--database-name`，值是项目名，短横线换成下划线，不得省略。返回 0 才继续；返回 1（profile、渲染、结构校验或写入失败）或 3（目标缺失、符号链接或不是原始模板）都停，不覆盖文件；返回 2 是用量错误。该模式只接受原始模板，未改过的原始模板会被替换为确定性 Boot 骨架；已有自定义内容就停，不降级成 9 节通用模板。禁止用 16 节顺序合成并覆盖骨架。
+4. 返回 0 后，`AGENTS.md` 已含 `RED-CO-01`，才调用 `f-boot-rules` 的 `sync`，只追加缺失的 boot `RED-*`。没有 `RED-CO-01` 就停，不调用 `sync`，也不自己写入这五条。第 10 节来自 `f-boot-rules` 的 `references/boundaries.md`，本技能不复制后三节正文。
+5. `openspec/config.yaml` 已存在时运行下面的 `write_openspec.py`。共享校验无结构错误、CLI 退出 0 且标准输出唯一一行是 `没有缺键` 才继续；否则停在阶段 6，不进入阶段 7。文件已存在时只读校验结构、缺键与残留，不改文件。本技能不创建该文件。标准输出只有一行：`结构错误：` 接结构错误路径（退出 1）；或 `缺键：` 接缺失的名字（退出 0，仅在没有结构错误时）；或 `没有缺键`（退出 0）。顶层键缺失属于缺键；结构错误优先于缺键报告。缺键名字可以是 `schema`、`context`、`rules`、`operations`、`BASE_PACKAGE`，也可以是残留 token：`PROJECT_NAME`、`BACKEND_DIR`、`FRONTEND_DIR`、`MAVEN_GROUP_ID`、`MODULE_LIST`、`${名}`、`${scope}`、`{server}`、`{dependencies}`、`{common}`、`{frameworkGlob}`、`{mqModule}`。`BACKEND_DIR`、`FRONTEND_DIR`、`MODULE_LIST` 也会在正文未出现带 `后端`/`前端` 标签的目录名，或 `当前启用` 列表（含换行续行）未出现某个模块名时报告。
+6. 骨架与 config 校验通过后，用 `f-boot-core` 的 `check-project.py` 复验 `project.yaml`，退出 0 才继续；非零就停在阶段 6，不进入阶段 7。
 
 | 文件 | 缺失 | 已存在 |
 |---|---|---|
-| `AGENTS.md` | 不由本技能创建。`f-workspace-git` 整份写出模板 | 不覆盖。禁止 16 节顺序。按 `--prepare`、子智能体、只读审计、`--apply` 合并。已有 `RED-CO-01` 后才 `sync` 追加缺失的 boot `RED-*`。不复制 `boundaries.md` |
-| `.fan-skills/f-boot/project.yaml` | 按 v2 契约写 | 整份不动。缺键就停并列出键名 |
-| `openspec/config.yaml` | 不由本技能创建。`f-workspace-git` 写出模板 | 文件已存在时只报告缺键，不追加 |
+| `AGENTS.md` | 不由本技能创建。`f-workspace-git` 整份写出原始模板 | 不覆盖。只有仍是原始模板时才由 `--scaffold` 替换为 11 节 Boot 骨架；不是原始模板就停。禁止用 16 节顺序覆盖。已有 `RED-CO-01` 后才 `sync` 追加缺失的 boot `RED-*`。不复制 `boundaries.md` |
+| `.fan-skills/f-boot/project.yaml` | 先写并校验，按 v2 契约写 | 整份不动。缺键就停并列出键名 |
+| `openspec/config.yaml` | 不由本技能创建。`f-workspace-git` 写出原始模板 | 不覆盖。只有仍是原始模板时才由 `--scaffold` 替换；否则停。已存在时只读校验结构、缺键与残留，不追加 |
 | `constraints.md` | 不创建 | 不动 |
 
 同目录缺了才写 `README.md`（这个目录只放本工作区事实）和 `known-issues.md`。`known-issues.md` 只记录当前未解决、且尚无规范覆盖的实施缺口，不重复通用规则，不记录已修复历史。不把 `redlines.md` 放进 `.fan-skills/f-boot/`。项目事实用 `f-boot-core` 的 `check-project.py` 检查 `project.yaml`。
@@ -126,7 +126,7 @@ python3 scripts/sync_agents.py --agents ${工作区}/AGENTS.md --dialect fan --c
 python3 scripts/write_openspec.py --out openspec/config.yaml --dialect ${fan|yudao} --project ${name} --backend ${dir} --frontend ${dir} --group ${groupId} --modules ${list} --base-package ${pkg}
 ```
 
-`--modules` 用英文逗号连接根 pom 当前启用的模块名，中间不留空格。文件已存在时只报告缺键，不改文件。标准输出只有一行：`没有缺键`，或 `缺键：` 接上缺失的名字。`BACKEND_DIR`、`FRONTEND_DIR`、`MODULE_LIST` 也会在正文未出现带标签的目录名或启用模块名时报告，不只表示残留占位符。
+`--modules` 用英文逗号连接根 pom 当前启用的模块名，中间不留空格。文件已存在时只读校验结构、缺键与残留，不改文件。标准输出只有一行：`没有缺键`、`缺键：` 接上缺失的名字，或 `结构错误：` 接上结构错误路径。结构错误退出 1，缺键与 `没有缺键` 退出 0；结构错误优先于缺键报告。`BACKEND_DIR`、`FRONTEND_DIR`、`MODULE_LIST` 也会在正文未出现带标签的目录名或启用模块名时报告，不只表示残留占位符。只有退出 0 且唯一标准输出行是 `没有缺键` 才继续。
 
 ## 验证
 

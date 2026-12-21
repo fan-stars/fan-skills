@@ -13,6 +13,12 @@ requires:
 
 通用骨架模板在 `references/AGENTS.md` 与 `references/openspec.yaml`。补齐用 `scripts/sync.py`。检出判断在 `f-workspace-git`。
 
+## 确定性骨架
+
+全新 Boot 初始化的原始模板用 `scripts/sync.py --scaffold --workspace <工作区根> --database-name <库名>`。`--scaffold` 与 `--prepare`、`--apply` 互斥，组合返回 2。它要求 `project.yaml` 存在、可解析且为有效 Boot profile，`--database-name` 非空，`AGENTS.md` 与 `openspec/config.yaml` 都存在、非符号链接且逐字节等于 `references/` 的原始模板。成功返回 0；profile、渲染、结构校验或写入失败返回 1；目标缺失、为符号链接或不是原始模板返回 3。任何非零都停，不覆盖文件。骨架模式不调用合并或只读审计子智能体。
+
+骨架模式只处理原始模板。已有自定义内容的 `AGENTS.md` 或 `openspec/config.yaml` 不走骨架模式，按下面的合并执行处理。
+
 ## 合并执行
 
 顺序是 `sync.py --prepare`，然后合并子智能体，然后只读审计子智能体，审计通过后才 `sync.py --apply`。`--prepare` 与 `--apply` 都带 `--workspace` 和 `--database-name`。
