@@ -218,7 +218,7 @@
 
 #### 核心能力
 
-先探测工作区候选运行根与唯一主入口，再在 scripts/runtime/<os>/ 生成 start/stop/restart/status（多入口另有 *-all）；外置 config/*.env.example（含空 PORT_WAIT_SECONDS 与 ALLOW_KILL_PORT）；按 PID、命令行与工作目录核对后停本应用进程。macOS/Linux 使用 bash 3.2 进程库，Windows 使用 PowerShell 5.1；端口探测统一区分明确监听 PID、已占用与不可读。macOS 用 lsof 退出状态与输出；Linux 只从 /proc/net/tcp 与 /proc/net/tcp6 的监听 inode 映射 /proc/<pid>/fd 的 socket:[inode]，不解析 ss 自由文本里的进程名或 pid=，映射不完整即失败关闭。默认或开关关闭时也先统一探测，探测不可读、占用无 PID 或开关关闭只报告并失败；ALLOW_KILL_PORT 只从当前应用真实 env 的未注释单行精确值 1 开启，开启后逐个记录并复核命令行与监听关系，仅终止占用该应用端口的外来 PID。
+先探测工作区候选运行根与唯一主入口，再在 scripts/runtime/<os>/ 生成 start/stop/restart/status（多入口另有 *-all）；外置 config/*.env.example（含空 PORT_WAIT_SECONDS 与 ALLOW_KILL_PORT）；按 PID、命令行与工作目录核对后停本应用进程。macOS/Linux 使用 bash 3.2 进程库，Windows 使用 PowerShell 5.1；端口探测统一区分明确监听 PID、已占用与不可读。macOS 用 lsof 退出状态与输出；Linux 只从 /proc/net/tcp 与 /proc/net/tcp6 的监听 inode 映射 /proc/<pid>/fd 的 socket:[inode]，不解析 ss 自由文本里的进程名或 pid=，映射不完整即失败关闭并保留已映射的已知 PID。默认或开关关闭时也先统一探测，探测不可读、占用无 PID 或开关关闭只报告并失败；ALLOW_KILL_PORT 只从当前应用真实 env 的未注释单行精确值 1 开启，开启后逐个记录并复核命令行与监听关系，仅终止占用该应用端口的外来 PID。确认本应用监听时优先识别已映射的自身 PID，未命中且端口占用或不可读则立即失败。
 
 #### 适用场景
 
@@ -226,11 +226,11 @@
 
 #### 主要覆盖内容
 
-覆盖候选根判定、Java 与 Node 主入口及脚本基名、run 与 jar 命令、PID 停止算法、gitignore 规则、再次生成差异确认、env example 键收集，以及 macOS、Linux、Windows 三平台 ALLOW_KILL_PORT 字面读取、端口探测三态、共享探测失败关闭、Linux /proc socket inode 到 /proc/<pid>/fd 的归属映射、命令行审计、发信号前复核、宽限期后仅对同一 PID 强制停止与停止后复测。细节见 reference.md、examples.md 与 templates 下三份进程库。
+覆盖候选根判定、Java 与 Node 主入口及脚本基名、run 与 jar 命令、PID 停止算法、gitignore 规则、再次生成差异确认、env example 键收集，以及 macOS、Linux、Windows 三平台 ALLOW_KILL_PORT 字面读取、端口探测三态、共享探测失败关闭、Linux /proc socket inode 到 /proc/<pid>/fd 的归属映射与已知 PID 保留、confirm_port 自身确认与快速失败、命令行审计、发信号前复核、宽限期后仅对同一 PID 强制停止与停止后复测。细节见 reference.md、examples.md 与 templates 下三份进程库。
 
 #### 注意事项
 
-不改项目既有配置与源文件；主入口不明确时只列候选并等待。禁止 killall、pkill、taskkill /IM java 和按进程名模糊匹配。ALLOW_KILL_PORT 默认关闭，不得从 shell 环境继承；缺失、空值、0、change-me、多行或其它值都不开启，后端与前端 env 各自只管自己的端口。无论开关开启还是关闭，端口探测不可读、占用却取不到完整 PID、Linux inode 无法映射到可读 /proc/<pid>/fd 或 fd 不可读都按失败关闭，不当作空闲也不清理；开启后 PID 消失或变化、出现新的监听 PID 也要停止，不扩大到父进程或其它端口。已有脚本不一致先展示 diff，真实 env 永不覆盖。三份进程库必须原样复制。Windows 运行时仅静态检查，未实机执行；Fan 本地自建 skill。
+不改项目既有配置与源文件；主入口不明确时只列候选并等待。禁止 killall、pkill、taskkill /IM java 和按进程名模糊匹配。ALLOW_KILL_PORT 默认关闭，不得从 shell 环境继承；缺失、空值、0、change-me、多行或其它值都不开启，后端与前端 env 各自只管自己的端口。无论开关开启还是关闭，端口探测不可读、占用却取不到完整 PID、Linux inode 无法映射到可读 /proc/<pid>/fd 或 fd 不可读都按失败关闭，不当作空闲也不清理；映射不完整时保留已知 PID，confirm_port 先识别本应用 PID，命中即成功，未命中且占用或不可读立即失败不等待超时；开启后 PID 消失或变化、出现新的监听 PID 也要停止，不扩大到父进程或其它端口。已有脚本不一致先展示 diff，真实 env 永不覆盖。三份进程库必须原样复制。Windows 运行时仅静态检查，未实机执行；Fan 本地自建 skill。
 
 ### `f-workspace-git`
 

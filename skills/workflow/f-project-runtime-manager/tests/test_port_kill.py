@@ -136,6 +136,43 @@ port_probe __PORT__
 printf '%s|%s|%s\\n' "$PORT_OCCUPIED" "$PORT_UNREADABLE" "$PORT_PIDS"
 """
 
+CONFIRM_HARNESS = """#!/usr/bin/env bash
+set -euo pipefail
+STUB=__STUB__
+APP_NAME="ledger"
+APP_KIND="java"
+APP_PORT_DEFAULT="8080"
+APP_PORT_VAR=""
+. __TEMPLATE__
+
+kill() {
+  printf '%s\\n' "$*" >> "$STUB/kill_calls"
+  return 0
+}
+
+stop_pid() {
+  printf '%s\\n' "$*" >> "$STUB/stop_calls"
+  return 0
+}
+
+sleep() {
+  printf '%s\\n' "$*" >> "$STUB/sleep_calls"
+  return 0
+}
+
+pid_alive() {
+  return 0
+}
+
+confirm_port __PID__
+"""
+
+PIDS_HARNESS = """#!/usr/bin/env bash
+set -euo pipefail
+. __TEMPLATE__
+port_pids __PORT__
+"""
+
 
 class PortKillTestBase(unittest.TestCase):
     def setUp(self):
@@ -502,6 +539,38 @@ class RealRefuseFailureTests(PortKillTestBase):
                         env_text,
                         env_extra={"PROC_ROOT": str(proc_root)},
                     )
+                self.assertNotEqual(result.returncode, 0, result.stdout)
+                self.assertIn("探测不完整", result.stderr)
+                self.assertEqual(self.list_lines(stub / "stop_calls"), [])
+                self.assertEqual(self.list_lines(stub / "kill_calls"), [])
+
+    def test_unreadable_mapping_with_known_pid_still_fails_closed(self):
+        if os.geteuid() == 0:
+            self.skipTest("root can still read a chmod 000 directory")
+        for env_text in ("", "ALLOW_KILL_PORT=1\n"):
+            with self.subTest(env=env_text.strip()):
+                proc_root = self.next_path("proc-known-unreadable")
+                net = proc_root / "net"
+                net.mkdir(parents=True)
+                (net / "tcp").write_text(
+                    "   0: 0100007F:1F90 00000000:0000 0A 00000000:00000000 "
+                    "00:00000000 00000000 0000        0 12345 1\n",
+                    encoding="utf-8",
+                )
+                (net / "tcp6").write_text("", encoding="utf-8")
+                own_fd = proc_root / "222" / "fd"
+                own_fd.mkdir(parents=True)
+                os.symlink("socket:[12345]", str(own_fd / "6"))
+                other_fd = proc_root / "444" / "fd"
+                other_fd.mkdir(parents=True)
+                (other_fd / "0").write_text("", encoding="utf-8")
+                os.chmod(other_fd, 0)
+                result, stub = self.run_refuse(
+                    "linux",
+                    LINUX_TEMPLATE,
+                    env_text,
+                    env_extra={"PROC_ROOT": str(proc_root)},
+                )
                 self.assertNotEqual(result.returncode, 0, result.stdout)
                 self.assertIn("探测不完整", result.stderr)
                 self.assertEqual(self.list_lines(stub / "stop_calls"), [])
@@ -1209,7 +1278,7 @@ class PortProbeTests(PortKillTestBase):
                 self.assertEqual(result.returncode, 0, result.stderr)
                 self.assertEqual(result.stdout.strip(), "1|1|")
 
-    def test_linux_unreadable_fd_directory_fails_closed(self):
+    def test_linux_unreadable_fd_keeps_known_pid_and_flags_unreadable(self):
         if os.geteuid() == 0:
             self.skipTest("root can still read a chmod 000 directory")
         tcp_text = self.tcp_line(inode="12345")
@@ -1220,7 +1289,86 @@ class PortProbeTests(PortKillTestBase):
             unreadable_pids=(444,),
         )
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(result.stdout.strip(), "1|1|")
+        self.assertEqual(result.stdout.strip(), "1|1|222")
+
+    def test_linux_port_pids_returns_known_pid_when_unreadable(self):
+        if os.geteuid() == 0:
+            self.skipTest("root can still read a chmod 000 directory")
+        proc_root = self.make_proc_root(
+            tcp_text=self.tcp_line(inode="12345"),
+            tcp6_text="",
+            process_fds={222: {6: "socket:[12345]"}},
+            unreadable_pids=(444,),
+        )
+        script = PIDS_HARNESS.replace("__TEMPLATE__", shlex.quote(str(LINUX_TEMPLATE)))
+        script = script.replace("__PORT__", shlex.quote("8080"))
+        script = script.replace("__EXTRA__", "")
+        result = self.run_bash(script, env_extra={"PROC_ROOT": str(proc_root)})
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout.strip(), "222")
+
+    def run_linux_confirm(self, proc_root, pid="222"):
+        case_dir = self.next_path("linux-confirm")
+        stub = case_dir / "stub"
+        stub.mkdir(parents=True)
+        self.write_text(stub / "kill_calls", "")
+        self.write_text(stub / "stop_calls", "")
+        self.write_text(stub / "sleep_calls", "")
+        script = CONFIRM_HARNESS.replace("__STUB__", shlex.quote(str(stub)))
+        script = script.replace("__TEMPLATE__", shlex.quote(str(LINUX_TEMPLATE)))
+        script = script.replace("__PID__", shlex.quote(str(pid)))
+        result = self.run_bash(script, env_extra={"PROC_ROOT": str(proc_root)})
+        return result, stub
+
+    def test_linux_confirm_port_accepts_mapped_own_pid_with_unrelated_unreadable_fd(self):
+        if os.geteuid() == 0:
+            self.skipTest("root can still read a chmod 000 directory")
+        proc_root = self.make_proc_root(
+            tcp_text=self.tcp_line(inode="12345"),
+            tcp6_text="",
+            process_fds={222: {6: "socket:[12345]"}},
+            unreadable_pids=(444,),
+        )
+        result, stub = self.run_linux_confirm(proc_root, pid="222")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("port 8080 is listening (pid 222)", result.stdout)
+        self.assertEqual(self.list_lines(stub / "sleep_calls"), [])
+        self.assertEqual(self.list_lines(stub / "stop_calls"), [])
+        self.assertEqual(self.list_lines(stub / "kill_calls"), [])
+
+    def test_linux_confirm_port_fails_immediately_for_foreign_or_unreadable_listener(self):
+        cases = [
+            (
+                "foreign known listener",
+                {333: {6: "socket:[12345]"}},
+                (),
+                "由其他 PID 监听",
+                "333",
+            ),
+            (
+                "occupied unknown listener",
+                None,
+                (),
+                "探测不完整",
+                "",
+            ),
+        ]
+        for label, fds, unreadable, needle, extra in cases:
+            with self.subTest(case=label):
+                proc_root = self.make_proc_root(
+                    tcp_text=self.tcp_line(inode="12345"),
+                    tcp6_text="",
+                    process_fds=fds,
+                    unreadable_pids=unreadable,
+                )
+                result, stub = self.run_linux_confirm(proc_root, pid="222")
+                self.assertNotEqual(result.returncode, 0, result.stdout)
+                self.assertIn(needle, result.stderr)
+                if extra:
+                    self.assertIn(extra, result.stderr)
+                self.assertEqual(self.list_lines(stub / "sleep_calls"), [])
+                self.assertEqual(self.list_lines(stub / "stop_calls"), [])
+                self.assertEqual(self.list_lines(stub / "kill_calls"), [])
 
     def test_linux_missing_or_unreadable_proc_net_files_are_unreadable(self):
         result = self.run_linux_probe(missing_files=("tcp", "tcp6"))

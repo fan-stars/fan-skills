@@ -437,23 +437,20 @@ port_probe() {
     esac
     inodes="$inodes $line"
   done <<< "$raw_inodes"
-  if [[ -n "$inodes" ]]; then
-    PORT_OCCUPIED=1
-  fi
-  if [[ "$proc_unreadable" -eq 1 ]]; then
-    PORT_UNREADABLE=1
+  if [[ -z "$inodes" ]]; then
+    if [[ "$proc_unreadable" -eq 1 ]]; then
+      PORT_UNREADABLE=1
+    fi
     return 0
   fi
-  [[ -n "$inodes" ]] || return 0
+  PORT_OCCUPIED=1
   port_pids_from_inodes "${inodes# }"
-  if [[ "${PORT_MAPPING_INCOMPLETE:-1}" -ne 0 || -z "${PORT_MAPPING_PIDS:-}" ]]; then
-    PORT_UNREADABLE=1
-    return 0
+  if [[ -n "${PORT_MAPPING_PIDS:-}" ]]; then
+    # shellcheck disable=SC2086
+    sorted="$(printf '%s\n' $PORT_MAPPING_PIDS | sort -n -u | tr '\n' ' ')"
+    PORT_PIDS="${sorted% }"
   fi
-  # shellcheck disable=SC2086
-  sorted="$(printf '%s\n' $PORT_MAPPING_PIDS | sort -n -u | tr '\n' ' ')"
-  PORT_PIDS="${sorted% }"
-  if [[ -z "$PORT_PIDS" ]]; then
+  if [[ "$proc_unreadable" -eq 1 || "${PORT_MAPPING_INCOMPLETE:-1}" -ne 0 || -z "$PORT_PIDS" ]]; then
     PORT_UNREADABLE=1
   fi
   return 0
@@ -504,7 +501,7 @@ port_pids() {
       ;;
   esac
   port_probe "$port"
-  if [[ "$PORT_UNREADABLE" -eq 1 || "$PORT_OCCUPIED" -ne 1 ]]; then
+  if [[ "$PORT_OCCUPIED" -ne 1 ]]; then
     return 0
   fi
   for pid in $PORT_PIDS; do
@@ -797,7 +794,7 @@ port_wait_limit() {
 }
 
 confirm_port() {
-  local pid="$1" port="" elapsed=0 holders="" limit=""
+  local pid="$1" port="" elapsed=0 limit=""
   port="$(app_port)"
   [[ -n "$port" ]] || return 0
   limit="$(port_wait_limit)"
@@ -807,13 +804,16 @@ confirm_port() {
       tail_log
       die "$APP_NAME 在监听端口 $port 前退出"
     fi
-    holders="$(port_pids "$port")"
-    if pid_list_contains "$pid" "$holders"; then
+    port_probe "$port"
+    if pid_list_contains "$pid" "$PORT_PIDS"; then
       echo "port $port is listening (pid $pid)"
       return 0
     fi
-    if [[ -n "$holders" ]]; then
-      die "端口 $port 由其他 PID 监听: $holders"
+    if [[ -n "$PORT_PIDS" ]]; then
+      die "端口 $port 由其他 PID 监听: $PORT_PIDS"
+    fi
+    if [[ "$PORT_UNREADABLE" -eq 1 || "$PORT_OCCUPIED" -eq 1 ]]; then
+      die "端口 $port 探测不完整，尚未确认 PID $pid 在监听"
     fi
     sleep 1
     elapsed=$((elapsed + 1))

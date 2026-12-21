@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "generatedAt": "2026-12-21T18:09:47Z",
+  "generatedAt": "2026-12-21T18:19:50Z",
   "skills": {
     "agent-browser": {
       "contentHash": "ecc7641aea05f85ca3b11e7759d32aaf52fe05946ab4b63739c7bf78a41237a2",
@@ -75,7 +75,7 @@
       "copyCount": 2
     },
     "f-boot-init": {
-      "contentHash": "9e7aa54647c5a5dddc226882c83164b299789b9a4971549a1132b2c14bc83881",
+      "contentHash": "e5c9896723d653ddc7894cd3ddbfb0ba7ea6f745fb2b0908b96698125db1d577",
       "copyCount": 2
     },
     "f-boot-java": {
@@ -111,7 +111,7 @@
       "copyCount": 2
     },
     "f-project-runtime-manager": {
-      "contentHash": "02a511b2df8866e895bf5ce27f759ad815f84d936b5428b3eb1c9e5b195f5d51",
+      "contentHash": "e6ac89b05af06fba05a683698899263ef6adbe232abada60955e8f2917c58c71",
       "copyCount": 2
     },
     "f-site-rewrite-implement": {
