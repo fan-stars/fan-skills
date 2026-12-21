@@ -26,6 +26,23 @@ INFRA_PATTERNS = (
         re.compile(r"unknown\s+database|未知数据库", re.IGNORECASE),
     ),
     (
+        "Redis failure",
+        re.compile(
+            r"redisconnectionfailureexception"
+            r"|redisconnectionexception"
+            r"|redissystemexception"
+            r"|redistimeoutexception"
+            r"|jedisconnectionexception"
+            r"|unable\s+to\s+connect\s+to\s+redis"
+            r"|could\s+not\s+connect\s+to\s+redis"
+            r"|failed\s+to\s+connect\s+to\s+redis"
+            r"|redis\s*(?:连接)?(?:失败|异常)"
+            r"|redis[^\r\n]{0,120}\b(?:connection\s+(?:failed|failure|refused|lost|timed\s+out)"
+            r"|unavailable|unreachable|timed\s+out|timeout|down)\b",
+            re.IGNORECASE,
+        ),
+    ),
+    (
         "database connection failure",
         re.compile(
             r"communications\s+link\s+failure"
@@ -44,42 +61,31 @@ INFRA_PATTERNS = (
             r"(?:jdbc\s+connection|(?:database|mysql|jdbc)\s+connection)"
             r"|(?:could\s+not|unable\s+to)\s+connect\s+to\s+(?:database|mysql|jdbc)"
             r"|access\s+denied\s+for\s+user"
-            r"|connection\s+refused"
-            r"|connectexception"
-            r"|no\s+route\s+to\s+host"
-            r"|数据库连接失败|连接失败",
+            r"|数据库连接失败",
             re.IGNORECASE,
         ),
     ),
     (
-        "Redis failure",
+        "connection failure",
         re.compile(
-            r"redisconnectionfailureexception"
-            r"|redisconnectionexception"
-            r"|redissystemexception"
-            r"|redistimeoutexception"
-            r"|jedisconnectionexception"
-            r"|unable\s+to\s+connect\s+to\s+redis"
-            r"|could\s+not\s+connect\s+to\s+redis"
-            r"|failed\s+to\s+connect\s+to\s+redis"
-            r"|redis\s*(?:连接)?(?:失败|异常)"
-            r"|redis[^\r\n]{0,120}\b(?:connection\s+(?:failed|failure|refused|lost|timed\s+out)"
-            r"|unavailable|unreachable|timed\s+out|timeout|down)\b",
+            r"connection\s+refused"
+            r"|connectexception"
+            r"|no\s+route\s+to\s+host"
+            r"|连接失败",
             re.IGNORECASE,
         ),
     ),
 )
 
 _PREPARING_RE = re.compile(r"==>\s*Preparing:", re.IGNORECASE)
-_TOTAL_RE = re.compile(
-    r"(?<![A-Za-z])(?:<==\s*)?Total:\s*(\d+)\b", re.IGNORECASE
-)
+_TOTAL_RE = re.compile(r"<==\s*Total:\s*(\d+)\b", re.IGNORECASE)
 _SELECT_LIST_RE = re.compile(r"\bAdminUserMapper\.selectList\b")
 _MAPPER_METHOD_RE = re.compile(
     r"\b([A-Za-z0-9_$]+Mapper\.[A-Za-z0-9_$]+)\b"
 )
 _BRACKET_RE = re.compile(r"\[([^\[\]]+)\]")
 _DATE_LIKE_RE = re.compile(r"^\d{4}[-/]\d")
+_ANSI_CSI_RE = re.compile(r"\x1b\[[0-?]*[ -/]*[@-~]")
 
 
 @dataclass(frozen=True)
@@ -95,7 +101,11 @@ class LoginClassification:
 
 
 def read_log_since(path: Path, offset: int) -> str | None:
-    """只读读取 offset 字节之后的新增日志；不可读、截断或轮转返回 None。"""
+    """只读读取 offset 字节之后的新增日志。
+
+    不可读、非普通文件、offset 无效或 size < offset（截断/轮转后变小）返回 None。
+    仅凭 offset 无法识别大小未缩小的轮转或替换。
+    """
     if isinstance(offset, bool) or not isinstance(offset, int) or offset < 0:
         return None
     try:
@@ -123,6 +133,10 @@ def _match_infra(text):
         if match:
             return "{}: {}".format(label, match.group(0))
     return None
+
+
+def _strip_ansi(text):
+    return _ANSI_CSI_RE.sub("", text)
 
 
 def _normalized_code(code):
@@ -162,14 +176,20 @@ def _has_user_row_evidence(text):
     active = set()
     for line in text.splitlines():
         mentions_select_list = bool(_SELECT_LIST_RE.search(line))
+        preparing = bool(_PREPARING_RE.search(line))
         total_match = _TOTAL_RE.search(line)
-        if mentions_select_list and _PREPARING_RE.search(line):
+        if total_match is not None and "==>" in line:
+            total_match = None
+        if preparing:
             key = _thread_key(line)
-            active.add(key)
-            if total_match:
+            if mentions_select_list:
+                active.add(key)
+                if total_match:
+                    active.discard(key)
+                    if int(total_match.group(1)) == 1:
+                        return True
+            else:
                 active.discard(key)
-                if int(total_match.group(1)) == 1:
-                    return True
             continue
         if total_match is None:
             continue
@@ -178,19 +198,11 @@ def _has_user_row_evidence(text):
         if mappers and SELECT_LIST not in mappers:
             continue
         key = _thread_key(line)
-        if mappers and SELECT_LIST in mappers:
-            active.discard(key)
-            if count == 1:
-                return True
+        if key not in active:
             continue
-        if key in active:
-            active.discard(key)
-            if count == 1:
-                return True
-        elif len(active) == 1:
-            active.clear()
-            if count == 1:
-                return True
+        active.discard(key)
+        if count == 1:
+            return True
     return False
 
 
@@ -201,7 +213,9 @@ def classify_login_failure(
     new_log_text: str | None,
 ) -> LoginClassification:
     """按响应与本次新增日志分类，先判定基础设施失败。"""
-    log_text = new_log_text if isinstance(new_log_text, str) else None
+    log_text = (
+        _strip_ansi(new_log_text) if isinstance(new_log_text, str) else None
+    )
     if log_text:
         infra = _match_infra(log_text)
         if infra is not None:
@@ -218,7 +232,8 @@ def classify_login_failure(
     if log_text is None:
         return LoginClassification(
             "unclassified",
-            "{}；未分类（新增日志不可读、缺失或已轮转，证据不足）".format(facts),
+            "{}；未分类（新增日志不可读、缺失或已截断缩小，"
+            "offset 超出当前大小，证据不足）".format(facts),
         )
     if not log_text.strip():
         return LoginClassification(

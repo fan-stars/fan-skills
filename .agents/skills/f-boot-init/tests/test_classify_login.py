@@ -290,6 +290,50 @@ class ClassifierTest(unittest.TestCase):
         for forbidden in ("用户存在", "用户不存在", "已有用户", "没有用户"):
             self.assertNotIn(forbidden, result.evidence)
 
+    def test_redis_connection_failure_is_not_labeled_database(self):
+        text = (
+            "org.redisson.client.RedisConnectionException: "
+            "java.net.ConnectException: Connection refused\n"
+        )
+        result = self.classify(200, 1002000000, AUTH_MSG, text)
+        self.assertEqual(result.category, "infra_failure")
+        self.assertIn("Redis", result.evidence)
+        self.assertNotIn("database", result.evidence.lower())
+
+        result = self.classify(
+            200,
+            1002000000,
+            AUTH_MSG,
+            "java.net.ConnectException: Connection refused\n",
+        )
+        self.assertEqual(result.category, "infra_failure")
+        self.assertNotIn("database", result.evidence.lower())
+
+    def test_ansi_codes_are_stripped_before_matching_and_evidence(self):
+        colored_block = (
+            "2026-12-21 21:31:07.567 \x1b[36m[http-nio-48080-exec-8]\x1b[0m DEBUG "
+            "\x1b[32m{}:135\x1b[0m - \x1b[32m==>\x1b[0m  Preparing: "
+            "SELECT id FROM system_users\n"
+            "2026-12-21 21:31:07.568 \x1b[36m[http-nio-48080-exec-8]\x1b[0m DEBUG "
+            "\x1b[32m{}:135\x1b[0m - \x1b[32m==>\x1b[0m Parameters: admin(String)\n"
+            "2026-12-21 21:31:07.575 \x1b[36m[http-nio-48080-exec-8]\x1b[0m DEBUG "
+            "\x1b[32m{}:135\x1b[0m - \x1b[32m<==\x1b[0m      Total: "
+            "\x1b[1;31m1\x1b[0m\n"
+        ).format(SELECT_LIST, SELECT_LIST, SELECT_LIST)
+        result = self.classify(200, 1002000000, AUTH_MSG, colored_block)
+        self.assertEqual(result.category, "authentication_rejected_with_user_row")
+        self.assertNotIn("\x1b", result.evidence)
+
+        colored_redis = (
+            "\x1b[31morg.redisson.client.RedisConnectionException\x1b[0m: "
+            "\x1b[31mConnection refused\x1b[0m\n"
+        )
+        result = self.classify(200, 1002000000, AUTH_MSG, colored_redis)
+        self.assertEqual(result.category, "infra_failure")
+        self.assertIn("Redis", result.evidence)
+        self.assertNotIn("\x1b", result.evidence)
+        self.assertNotIn("[31m", result.evidence)
+
     def test_with_user_row_requires_matching_select_list_block(self):
         interleaved = (
             "2026-12-21 21:31:07.567 [http-nio-48080-exec-8] DEBUG "
@@ -325,6 +369,36 @@ class ClassifierTest(unittest.TestCase):
         )
         self.assertEqual(result.category, "authentication_rejected")
 
+    def test_select_list_total_requires_preparing_in_same_slice_thread(self):
+        total_only = (
+            "2026-12-21 21:31:07.575 [http-nio-48080-exec-8] DEBUG "
+            "{}:135 - <==      Total: 1\n".format(SELECT_LIST)
+        )
+        result = self.classify(200, 1002000000, AUTH_MSG, total_only)
+        self.assertEqual(result.category, "authentication_rejected")
+
+        parameters_total_text = (
+            "2026-12-21 21:31:07.567 [http-nio-48080-exec-8] DEBUG "
+            "{}:135 - ==>  Preparing: SELECT id FROM system_users\n".format(SELECT_LIST)
+            + "2026-12-21 21:31:07.568 [http-nio-48080-exec-8] DEBUG "
+            "{}:135 - ==> Parameters: Total: 1(String)\n".format(SELECT_LIST)
+            + "2026-12-21 21:31:07.569 [http-nio-48080-exec-8] DEBUG "
+            "{}:135 - ==> Parameters: <==      Total: 1(String)\n".format(SELECT_LIST)
+        )
+        result = self.classify(200, 1002000000, AUTH_MSG, parameters_total_text)
+        self.assertEqual(result.category, "authentication_rejected")
+
+        different_thread_total = (
+            "2026-12-21 21:31:07.567 [http-nio-48080-exec-8] DEBUG "
+            "{}:135 - ==>  Preparing: SELECT id FROM system_users\n".format(SELECT_LIST)
+            + "2026-12-21 21:31:07.569 [http-nio-48080-exec-9] DEBUG "
+            "{}:135 - <==      Total: 1\n".format(SELECT_LIST)
+        )
+        result = self.classify(
+            200, 1002000000, AUTH_MSG, different_thread_total
+        )
+        self.assertEqual(result.category, "authentication_rejected")
+
     def test_read_log_since_slices_bytes_and_old_total_does_not_count(self):
         old = sql_block(1)
         new = (
@@ -342,6 +416,28 @@ class ClassifierTest(unittest.TestCase):
             result = self.classify(200, 1002000000, AUTH_MSG, sliced)
             self.assertEqual(result.category, "authentication_rejected")
             self.assertEqual(path.read_bytes(), before)
+
+    def test_total_only_slice_after_offset_does_not_count_as_user_row(self):
+        preparing = (
+            "2026-12-21 21:31:07.567 [http-nio-48080-exec-8] DEBUG "
+            "{}:135 - ==>  Preparing: SELECT id FROM system_users\n".format(SELECT_LIST)
+            + "2026-12-21 21:31:07.568 [http-nio-48080-exec-8] DEBUG "
+            "{}:135 - ==> Parameters: admin(String)\n".format(SELECT_LIST)
+        )
+        trailing_total = (
+            "2026-12-21 21:31:07.575 [http-nio-48080-exec-8] DEBUG "
+            "{}:135 - <==      Total: 1\n".format(SELECT_LIST)
+            + "2026-12-21 21:31:07.700 [http-nio-48080-exec-8] DEBUG "
+            "AuthServiceImpl:123 - BadCredentialsException\n"
+        )
+        with tempfile.TemporaryDirectory() as raw:
+            path = Path(raw) / "fan-server.log"
+            path.write_text(preparing + trailing_total, encoding="utf-8")
+            offset = len(preparing.encode("utf-8"))
+            sliced = self.module.read_log_since(path, offset)
+            self.assertEqual(sliced, trailing_total)
+            result = self.classify(200, 1002000000, AUTH_MSG, sliced)
+            self.assertEqual(result.category, "authentication_rejected")
 
     def test_read_log_since_excludes_old_infra_marker(self):
         old = "java.sql.SQLSyntaxErrorException: Unknown database 'fan_idc'\n"
@@ -376,6 +472,11 @@ class ClassifierTest(unittest.TestCase):
             self.assertIsNone(self.module.read_log_since(path, offset + 1))
             path.write_text("rotated\n", encoding="utf-8")
             self.assertIsNone(self.module.read_log_since(path, offset))
+
+    def test_read_log_since_documents_size_rotation_limitation(self):
+        doc = self.module.read_log_since.__doc__ or ""
+        self.assertIn("size < offset", doc)
+        self.assertIn("无法识别", doc)
 
     def test_read_log_since_respects_utf8_byte_offsets(self):
         with tempfile.TemporaryDirectory() as raw:
@@ -561,6 +662,12 @@ class SkillStage7DocsTest(unittest.TestCase):
             "不混淆应用登录审计日志",
             "未分类只报 HTTP/code/msg，不断言用户存在或不存在",
             "日志被截断/轮转、文件不可读或没有新切片",
+            "可读且非空（仅空白不算）",
+            "空或仅空白",
+            "size < offset",
+            "仅凭 offset 无法识别大小未缩小的轮转或替换",
+            "命令行只打印类别",
+            "证据摘要取自分类器返回的 `evidence`",
         ):
             self.assertIn(text, skill, text)
 
@@ -570,6 +677,7 @@ class SkillStage7DocsTest(unittest.TestCase):
         self.assertIn("infra_failure` 与 `unclassified` 不附", skill)
         self.assertIn("--http-status", skill)
         self.assertIn("--offset", skill)
+        self.assertNotIn("输出的类别与证据摘要", skill)
         self.assertNotIn("/Users/stars/", skill)
 
 
