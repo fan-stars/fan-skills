@@ -59,6 +59,29 @@ load_env_file() {
   done < "$file"
 }
 
+allow_kill_port_from_env_file() {
+  local file="${1:-}" line key value count=0 matched=0
+  [[ -n "$file" && -f "$file" && -r "$file" ]] || return 1
+  while IFS= read -r line || [[ -n "$line" ]]; do
+    line="${line#"${line%%[![:space:]]*}"}"
+    [[ -z "$line" || "${line:0:1}" == "#" ]] && continue
+    [[ "$line" == *=* ]] || continue
+    key="${line%%=*}"
+    value="${line#*=}"
+    key="${key%"${key##*[![:space:]]}"}"
+    value="${value#"${value%%[![:space:]]*}"}"
+    value="${value%"${value##*[![:space:]]}"}"
+    [[ "$key" == "ALLOW_KILL_PORT" ]] || continue
+    count=$((count + 1))
+    if [[ "$value" == "1" ]]; then
+      matched=1
+    else
+      matched=0
+    fi
+  done < "$file"
+  [[ "$count" -eq 1 && "$matched" -eq 1 ]]
+}
+
 app_port() {
   local value=""
   if [[ -n "${APP_PORT_VAR:-}" ]]; then
@@ -227,9 +250,25 @@ word_count() {
   echo $#
 }
 
+port_pid_matches() {
+  local pid="$1" port="$2" expected="$3" current=""
+  [[ -n "$pid" && -n "$port" && -n "$expected" ]] || return 1
+  pid_alive "$pid" || return 1
+  port_probe "$port"
+  if [[ "$PORT_UNREADABLE" -eq 1 || "$PORT_OCCUPIED" -ne 1 || -z "$PORT_PIDS" ]]; then
+    return 1
+  fi
+  pid_list_contains "$pid" "$PORT_PIDS" || return 1
+  current="$(process_cmd "$pid" 2>/dev/null || true)"
+  [[ -n "$current" && "$current" == "$expected" ]]
+}
+
 stop_pid() {
-  local pid="$1" waited=0
+  local pid="$1" port="${2:-}" expected_cmd="${3:-}" waited=0
   pid_alive "$pid" || return 0
+  if [[ -n "$port" || -n "$expected_cmd" ]]; then
+    port_pid_matches "$pid" "$port" "$expected_cmd" || return 1
+  fi
   echo "stopping pid $pid" >&2
   kill -TERM "$pid" 2>/dev/null || true
   while [[ "$waited" -lt 25 ]]; do
@@ -237,6 +276,9 @@ stop_pid() {
     sleep 1
     waited=$((waited + 1))
   done
+  if [[ -n "$port" || -n "$expected_cmd" ]]; then
+    port_pid_matches "$pid" "$port" "$expected_cmd" || return 1
+  fi
   kill -KILL "$pid" 2>/dev/null || true
   sleep 1
   if pid_alive "$pid"; then
@@ -294,6 +336,72 @@ runtime_stop() {
   echo "$APP_NAME: stopped"
 }
 
+port_probe() {
+  local port="${1:-}" output="" status=0 line="" pid="" pids="" list="" invalid=0
+  PORT_PIDS=""
+  PORT_OCCUPIED=0
+  PORT_UNREADABLE=0
+  [[ -n "$port" ]] || port="$(app_port)"
+  [[ -n "$port" ]] || return 0
+  case "$port" in
+    ''|*[!0-9]*)
+      PORT_UNREADABLE=1
+      return 0
+      ;;
+  esac
+  if (( 10#$port < 1 || 10#$port > 65535 )); then
+    PORT_UNREADABLE=1
+    return 0
+  fi
+  if ! command -v lsof >/dev/null 2>&1; then
+    PORT_UNREADABLE=1
+    return 0
+  fi
+  # 合并 stderr：exit 1 且输出为空才是真正无监听，带警告/错误输出按不可读处理。
+  output="$(lsof -nP -iTCP:"$port" -sTCP:LISTEN -t 2>&1)" || status=$?
+  case "$status" in
+    0)
+      PORT_OCCUPIED=1
+      while IFS= read -r line; do
+        line="${line#"${line%%[![:space:]]*}"}"
+        line="${line%"${line##*[![:space:]]}"}"
+        [[ -n "$line" ]] || continue
+        case "$line" in
+          *[!0-9]*)
+            invalid=1
+            continue
+            ;;
+        esac
+        pid="$line"
+        case " $pids " in
+          *" $pid "*) ;;
+          *) pids="$pids $pid" ;;
+        esac
+      done <<< "$output"
+      if [[ -n "$pids" ]]; then
+        # shellcheck disable=SC2086
+        list="$(printf '%s\n' $pids | sort -n -u | tr '\n' ' ')"
+        PORT_PIDS="${list% }"
+      fi
+      if [[ "$invalid" -eq 1 || -z "$PORT_PIDS" ]]; then
+        PORT_UNREADABLE=1
+      fi
+      ;;
+    1)
+      if [[ -n "$output" ]]; then
+        PORT_UNREADABLE=1
+      fi
+      ;;
+    *)
+      PORT_UNREADABLE=1
+      ;;
+  esac
+  if [[ "$PORT_OCCUPIED" -eq 1 && -z "$PORT_PIDS" ]]; then
+    PORT_UNREADABLE=1
+  fi
+  return 0
+}
+
 port_pids() {
   local port="$1"
   [[ -n "$port" ]] || return 0
@@ -320,10 +428,147 @@ pid_list_contains() {
   return 1
 }
 
+cleanup_port_conflicts() {
+  local port="${1:-}" pid="" cmd="" trimmed="" other="" now_cmd="" own_pids=""
+  local i=0 count=0 j=0 known=0
+  local -a clean_pids
+  local -a clean_cmds
+  [[ -n "$port" ]] || port="$(app_port)"
+  [[ -n "$port" ]] || return 0
+  port_probe "$port"
+  if [[ "$PORT_UNREADABLE" -eq 1 || ( "$PORT_OCCUPIED" -eq 1 && -z "$PORT_PIDS" ) ]]; then
+    die "端口 $port 探测不完整，未清理占用进程"
+  fi
+  if [[ "$PORT_OCCUPIED" -ne 1 ]]; then
+    return 0
+  fi
+  for pid in $PORT_PIDS; do
+    case "$pid" in
+      ''|*[!0-9]*)
+        die "端口 $port 探测到无效 PID: $pid"
+        ;;
+    esac
+    if process_matches "$pid"; then
+      own_pids="$own_pids $pid"
+      continue
+    fi
+    cmd="$(process_cmd "$pid" 2>/dev/null || true)"
+    trimmed="$cmd"
+    trimmed="${trimmed#"${trimmed%%[![:space:]]*}"}"
+    trimmed="${trimmed%"${trimmed##*[![:space:]]}"}"
+    if [[ -z "$trimmed" ]]; then
+      die "端口 $port 的监听 PID $pid 读不到命令行，未清理"
+    fi
+    clean_pids[$count]="$pid"
+    clean_cmds[$count]="$cmd"
+    echo "端口 $port 被外来 pid $pid 占用，命令: $cmd" >&2
+    count=$((count + 1))
+  done
+  if [[ "$count" -eq 0 ]]; then
+    return 0
+  fi
+  i=0
+  while [[ "$i" -lt "$count" ]]; do
+    pid="${clean_pids[$i]}"
+    cmd="${clean_cmds[$i]}"
+    # 读取命令行与发信号之间仍存在操作系统级 PID 复用窗口；
+    # 在紧邻发信号前复核 PID 存活、仍在监听及命令行未变，且只终止这个 PID。
+    port_probe "$port"
+    if [[ "$PORT_UNREADABLE" -eq 1 || ( "$PORT_OCCUPIED" -eq 1 && -z "$PORT_PIDS" ) ]]; then
+      die "发送终止信号前探测端口 $port 不完整，未终止 pid $pid"
+    fi
+    if ! pid_alive "$pid" || ! pid_list_contains "$pid" "$PORT_PIDS"; then
+      die "pid $pid 已退出或不再监听端口 ${port}，未终止该进程"
+    fi
+    now_cmd="$(process_cmd "$pid" 2>/dev/null || true)"
+    if [[ -z "$now_cmd" || "$now_cmd" != "$cmd" ]]; then
+      die "pid $pid 的命令行已变化，未终止该进程: $cmd"
+    fi
+    if process_matches "$pid"; then
+      die "pid $pid 现在属于本应用，未终止该进程"
+    fi
+    for other in $PORT_PIDS; do
+      known=0
+      j=0
+      while [[ "$j" -lt "$count" ]]; do
+        if [[ "${clean_pids[$j]}" == "$other" ]]; then
+          known=1
+          break
+        fi
+        j=$((j + 1))
+      done
+      if [[ "$known" -eq 0 ]]; then
+        case " $own_pids " in
+          *" $other "*) ;;
+          *)
+            die "端口 $port 在清理前出现新的监听 PID ${other}，未终止 pid $pid"
+            ;;
+        esac
+      else
+        j=0
+        while [[ "$j" -lt "$i" ]]; do
+          if [[ "${clean_pids[$j]}" == "$other" ]]; then
+            die "已停止的 pid $other 仍在监听端口 ${port}，未终止 pid $pid"
+          fi
+          j=$((j + 1))
+        done
+      fi
+    done
+    if ! stop_pid "$pid" "$port" "$cmd"; then
+      die "端口 $port 的占用进程 pid $pid 终止失败: $cmd"
+    fi
+    echo "端口 $port 的占用进程 pid $pid 终止成功: $cmd" >&2
+    port_probe "$port"
+    if [[ "$PORT_UNREADABLE" -eq 1 || ( "$PORT_OCCUPIED" -eq 1 && -z "$PORT_PIDS" ) ]]; then
+      die "停止 pid $pid 后探测端口 $port 不完整"
+    fi
+    for other in $PORT_PIDS; do
+      if [[ "$other" == "$pid" ]]; then
+        die "停止 pid $pid 后端口 $port 仍被该进程监听"
+      fi
+      known=0
+      j=0
+      while [[ "$j" -lt "$count" ]]; do
+        if [[ "${clean_pids[$j]}" == "$other" ]]; then
+          known=1
+          break
+        fi
+        j=$((j + 1))
+      done
+      if [[ "$known" -eq 0 ]]; then
+        case " $own_pids " in
+          *" $other "*) ;;
+          *)
+            die "停止 pid $pid 后端口 $port 出现新的监听 PID $other"
+            ;;
+        esac
+      elif [[ "$j" -le "$i" ]]; then
+        die "停止 pid $pid 后已停止的 pid $other 又出现在端口 $port"
+      fi
+    done
+    i=$((i + 1))
+  done
+  port_probe "$port"
+  if [[ "$PORT_UNREADABLE" -eq 1 || ( "$PORT_OCCUPIED" -eq 1 && -z "$PORT_PIDS" ) ]]; then
+    die "端口 $port 清理后探测不完整"
+  fi
+  for other in $PORT_PIDS; do
+    case " $own_pids " in
+      *" $other "*) ;;
+      *) die "端口 $port 清理后仍有监听 PID $other" ;;
+    esac
+  done
+  return 0
+}
+
 refuse_port_conflict() {
   local port conflicts
   port="$(app_port)"
   [[ -n "$port" ]] || return 0
+  if allow_kill_port_from_env_file "${ENV_FILE:-}"; then
+    cleanup_port_conflicts "$port"
+    return $?
+  fi
   conflicts="$(port_conflict_pids "$port")"
   if [[ -n "$conflicts" ]]; then
     die "端口 $port 已被其他 PID 占用: $conflicts"

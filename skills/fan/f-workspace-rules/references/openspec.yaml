@@ -18,23 +18,23 @@ context: |
   <!-- project-context -->
 rules:
   proposal:
-    - 正文中文，英文标题不改写。必须另写 ## 非目标。
-    - 没有可观察行为变化时，在变更的 .openspec.yaml 写 skip_specs: true。
-    - 每个变更写明可写目录。未列出的目录视为非目标。
-    - 设计与任务用规则编号引用 `AGENTS.md`，不粘贴红线全文。
+    - '正文中文，英文标题不改写。必须另写 ## 非目标。'
+    - '没有可观察行为变化时，在变更的 .openspec.yaml 写 skip_specs: true。'
+    - '每个变更写明可写目录。未列出的目录视为非目标。'
+    - '设计与任务用规则编号引用 `AGENTS.md`，不粘贴红线全文。'
   specs:
-    - 使用 ### Requirement: 与 #### Scenario:。场景用 - **WHEN** 与 - **THEN**。
-    - 需求正文必须含有英文 MUST 或 SHALL。中文「必须」不能代替。
-    - 需求正文不超过 500 字。规格不写逐步实现。
+    - '使用 ### Requirement: 与 #### Scenario:。场景用 - **WHEN** 与 - **THEN**。'
+    - '需求正文必须含有英文 MUST 或 SHALL。中文「必须」不能代替。'
+    - '需求正文不超过 500 字。规格不写逐步实现。'
   tasks:
-    - 跟踪项是 `- [ ] X.Y 中文描述`。每组 1 到 4 条。每条写验证方式。
+    - '跟踪项是 `- [ ] X.Y 中文描述`。每组 1 到 4 条。每条写验证方式。'
 operations:
   apply:
     guidance:
-      - 代码进点名的子仓。OpenSpec 产物只写工作区 openspec/。
-      - 未点名不 push。提交说明冒号后用中文。
-      - 产物和提交中不加入口令与密钥。
+      - '代码进点名的子仓。OpenSpec 产物只写工作区 openspec/。'
+      - '未点名不 push。提交说明冒号后用中文。'
+      - '产物和提交中不加入口令与密钥。'
   archive:
     guidance:
-      - 归档目录保持 openspec/changes/archive/`YYYY-MM-DD-${change-name}`。
-      - 用中文写完成摘要。不要粘贴 context 原文。
+      - '归档目录保持 openspec/changes/archive/`YYYY-MM-DD-${change-name}`。'
+      - '用中文写完成摘要。不要粘贴 context 原文。'

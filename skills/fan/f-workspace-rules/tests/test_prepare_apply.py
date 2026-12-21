@@ -4,6 +4,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
+import yaml
+
 ROOT = Path(__file__).resolve().parents[1]
 SYNC = ROOT / "scripts" / "sync.py"
 
@@ -144,6 +146,19 @@ def wrap(agents, config="无", report="保留未决：骨架"):
 
 
 class PrepareApplyTest(unittest.TestCase):
+    def test_rule_item_quote_roundtrip(self):
+        sync = load_sync()
+        text = "必须写 'x': ## 标题"
+        line = sync.format_item(text, 4)
+        self.assertEqual(sync.list_item(line), text)
+        self.assertEqual(
+            yaml.safe_load("rules:\n  proposal:\n" + line)["rules"]["proposal"][0],
+            text,
+        )
+        self.assertEqual(sync.format_item("纯文本", 4), "    - '纯文本'")
+        self.assertEqual(sync.list_item("    - '纯文本'"), "纯文本")
+        self.assertEqual(sync.list_item('    - "纯文本"'), "纯文本")
+
     def test_empty_git_directory_does_not_use_ancestor(self):
         with tempfile.TemporaryDirectory() as raw:
             ancestor = Path(raw) / "ancestor-root"

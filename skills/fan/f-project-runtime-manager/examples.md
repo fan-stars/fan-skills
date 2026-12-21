@@ -140,6 +140,7 @@ ledger 与 shop-console 的字段和上面的 macOS 示例相同，只是目录�
 
 ```bash
 PORT_WAIT_SECONDS=
+ALLOW_KILL_PORT=
 # 配置缺省 5432
 LEDGER_DB_PORT=
 # 配置有缺省，不写入缺省口令
@@ -148,7 +149,7 @@ LEDGER_DB_PASSWORD=change-me
 JAVA_HOME=
 ```
 
-`JAVA_HOME` 只在 `JAVA_REQUIRED` 非空时出现。`SERVER_PORT` 不写入赋值。这些名字必须换成本次探测结果。加载时跳过空值和 `change-me`。
+`ALLOW_KILL_PORT` 始终为空，默认关闭；只有用户明确授权端口清理时才在真实 env 写 `ALLOW_KILL_PORT=1`，example 不写 `1`。`JAVA_HOME` 只在 `JAVA_REQUIRED` 非空时出现。`SERVER_PORT` 不写入赋值。这些名字必须换成本次探测结果。加载时跳过空值和 `change-me`。
 
 ## H. Windows 拼装
 
