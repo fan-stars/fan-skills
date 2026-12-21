@@ -158,7 +158,7 @@
 
 #### 核心能力
 
-克隆并改名后端与 Vue3 前端模板，完成身份迁移与构建，调用运行时脚本技能。缺骨架由 f-workspace-git 整份写出；已有文件按 prepare、子智能体合并、apply 合并，再由 f-boot-rules 追加缺失的 boot 红线，并写入 f-boot project.yaml。工作区根 .gitignore 忽略两个子仓，然后做启停与接口界面验证。
+克隆并改名后端与 Vue3 前端模板，完成身份迁移。阶段 4 前按 Maven 将使用的 JDK 核对 java.version，不够则切换 JAVA_HOME。构建后调用运行时脚本技能，把空的 JAVA_HOME 与 PORT_WAIT_SECONDS 写入运行时 env。用户给出 Docker 目录时解析 compose 与口令写入后端运行时 env。缺骨架由 f-workspace-git 整份写出；已有文件按 prepare、子智能体合并、apply 合并，再由 f-boot-rules 追加缺失的 boot 红线。然后做启停与接口界面验证，端口等待 360 秒。
 
 #### 适用场景
 
@@ -166,11 +166,11 @@
 
 #### 主要覆盖内容
 
-空目录确认、模板拉取与 origin 改名、工作区根 .gitignore 与四层忽略验证、Maven/包与库名迁移、后端 package 与前端 build:prod、运行时脚本、检出骨架与固定顺序合并、f-boot project.yaml、start-all 与三步接口及可选界面验证、十项完成报告。
+空目录确认与 Docker 目录收取、模板拉取与 origin 改名、工作区根 .gitignore、身份迁移、JDK 门禁、后端 package 与前端 build:prod、运行时脚本与 env 回写、检出骨架与固定顺序合并、start-all 与三步接口及可选界面验证、完成报告含 JDK 与 Docker 键名。
 
 #### 注意事项
 
-目标非空即停。阶段 2 全部改名完成后写根 .gitignore；符号链接、非普通文件、只读、硬链接数 > 1 停机。不改旧初始化技能，不调 create-agentsmd，不克隆 vben。未授权不建库、不推送。本技能不创建 AGENTS.md 与 openspec/config.yaml。库名必须传入，短横线换成下划线，不得省略。端口只写运行时 env。
+目标非空即停。Docker 输入只接受目录；没给目录则不询问、不改 Docker 相关 env；只给端口或口令则停。容器未运行且未授权启动则停在阶段 5 之后。JDK 以 Maven 将使用的 java 为准。验证等待 360 秒。端口占用默认不杀，用户明确授权才杀并记录 PID。不改旧初始化技能，不调 create-agentsmd，不克隆 vben，不改 f-project-runtime-manager。未授权不建库、不推送。端口只写运行时 env。
 
 ### `f-boot-rules`
 
@@ -178,7 +178,7 @@
 
 #### 核心能力
 
-持有通用红线、通用章节和 OpenSpec 的 boot 事实片段。正文在 references，第 10 节只在 boundaries.md。按 dialect、categories 和 mode 选择 init、sync 或 openspec。init 不写 AGENTS.md，只给出供缺失插入的片段。sync 在骨架合并之后只追加缺失的 boot 红线。
+持有通用红线、通用章节和 OpenSpec 的 boot 事实片段。正文在 references，第 10 节只在 boundaries.md。按 dialect、categories 和 mode 选择 init、sync 或 openspec。init 不写 AGENTS.md，只给出供缺失插入的片段。sync 在骨架合并之后只追加缺失的 boot 红线。openspec 在配置已存在时只报告缺键，并按独立路径片段检查后端目录、前端目录和模块名是否出现在正文。
 
 #### 适用场景
 
@@ -186,11 +186,11 @@
 
 #### 主要覆盖内容
 
-覆盖 dialect、categories、mode，以及 references 里的章节、方言、红线和 boundaries.md。RED-CO-01 至 RED-CO-05 不由本技能写入。categories 为空即停。
+覆盖 dialect、categories、mode，以及 references 里的章节、方言、红线和 boundaries.md。RED-CO-01 至 RED-CO-05 不由本技能写入。categories 为空即停。write_openspec 可报告 schema、context、rules、operations、BASE_PACKAGE，以及因正文未出现目录名或模块名而报告的 BACKEND_DIR、FRONTEND_DIR、MODULE_LIST。
 
 #### 注意事项
 
-目标 AGENTS.md 没有 RED-CO-01 就停，不调用脚本。不认识的 dialect 或分类停。openspec 配置不存在时退出码 2，不创建文件；已存在时只报告缺键，不改文件。已有编号正文不同则保留本地。
+目标 AGENTS.md 没有 RED-CO-01 就停，不调用脚本。不认识的 dialect 或分类停。openspec 配置不存在时退出码 2，不创建文件；已存在时只报告缺键，不改文件。目录名和模块名按独立路径片段匹配，demo 不得因正文只有 demo-vue3 算作出现。已有编号正文不同则保留本地。
 
 ### `f-enterprise-source-reverse-engineering`
 
@@ -258,7 +258,7 @@
 
 #### 核心能力
 
-运行前读取各入口 frontmatter 的 requires，依赖名必须是 catalog 技能名。scripts/resolve_requires.py 计算传递闭包，输出 resolved_skills 与 excluded_skills。缺少依赖、未知技能、循环或版本不兼容时，不可拆分的写动作停止。通用骨架在 references 的 AGENTS.md 与 openspec.yaml。sync.py 的 --prepare 只读拼出模板、已有文件和项目事实；有 project.yaml 时附上已替换的 Boot 配置上下文。合并执行把 prepare 全文和 merge-prompt.md 交给新的子智能体，返回值匹配 MODEL_RE；标准输出含分段边界时不 --apply。--apply 从标准输入读三段文本，校验通过才原子写入。
+运行前读取各入口 frontmatter 的 requires，依赖名必须是 catalog 技能名。scripts/resolve_requires.py 计算传递闭包，输出 resolved_skills 与 excluded_skills。缺少依赖、未知技能、循环或版本不兼容时，不可拆分的写动作停止。通用骨架在 references 的 AGENTS.md 与 openspec.yaml。sync.py 的 --prepare 只读拼出模板、已有文件和项目事实；项目一句话跳过单独的无，回退到 README、project.yaml 的 project.name 或工作区目录名。合并执行把 prepare 全文和 merge-prompt.md 交给新的子智能体，返回值匹配 MODEL_RE。--apply 从标准输入读三段文本，概述第一句为无时拒绝落盘。
 
 #### 适用场景
 
@@ -266,11 +266,11 @@
 
 #### 主要覆盖内容
 
-覆盖依赖闭包、通用骨架模板和规范文件组合。不解释 Java、Vue 或项目字段，也不实现规则文件事务。检出判断交给 f-workspace-git。
+覆盖依赖闭包、通用骨架模板、项目一句话生成和规范文件组合。不解释 Java、Vue 或项目字段，也不实现规则文件事务。检出判断交给 f-workspace-git。审计要求项目一句话位置是事实中的句子，不能是无。
 
 #### 注意事项
 
-只读诊断在依赖有问题时可以继续。不回退旧规则正文。模板文件不写具体项目事实。--prepare 在工作区已有 project.yaml 时读取方言和目录，用来替换 Boot 配置片段。检出判断在 f-workspace-git。
+只读诊断在依赖有问题时可以继续。不回退旧规则正文。模板文件不写具体项目事实。单独一行的无不是可用句子。--apply 在项目概览第一句非空正文为无时返回校验失败。--prepare 在工作区已有 project.yaml 时读取方言和目录，用来替换 Boot 配置片段。检出判断在 f-workspace-git。
 
 ### `find-skills`
 

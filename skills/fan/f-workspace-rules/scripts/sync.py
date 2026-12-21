@@ -662,12 +662,27 @@ def lines_under(text, titles):
     return collected
 
 
+def usable_sentence(text):
+    stripped = text.strip()
+    if not stripped or stripped == "无":
+        return None
+    if "。" in stripped:
+        first = stripped.split("。", 1)[0] + "。"
+        if first == "无。":
+            rest = stripped.split("。", 1)[1].strip()
+            return usable_sentence(rest) if rest else None
+        return first
+    return stripped
+
+
 def project_sentence(existing, workspace):
     for line in lines_under(existing, OVERVIEW_TITLES):
         stripped = line.strip()
         if not stripped or stripped.startswith(("#", "|", "-", "<", "${")):
             continue
         if stripped in FIXED_OVERVIEW:
+            continue
+        if stripped == "无":
             continue
         return stripped
     readme = Path(workspace) / "README.md"
@@ -676,10 +691,13 @@ def project_sentence(existing, workspace):
             stripped = line.strip()
             if not stripped or stripped.startswith("#"):
                 continue
-            if "。" in stripped:
-                return stripped.split("。", 1)[0] + "。"
-            return stripped
-    return "无"
+            sentence = usable_sentence(stripped)
+            if sentence:
+                return sentence
+    project = load_project(workspace)
+    name = dig(project, "project", "name") if project else None
+    label = str(name).strip() if name and str(name).strip() else Path(workspace).name
+    return f"本工作区是 {label} 的 Boot 后端与 Vue3 管理端。"
 
 
 def existing_fact(existing, prefixes):
@@ -1296,6 +1314,14 @@ def validate_agents(agents, config, workspace, existing, boot, database_name):
     leftover = fill_slot_error(agents) or fill_slot_error(config)
     if leftover:
         return leftover
+    overview = section_body(agents, "## 项目概览与目录")
+    for line in overview.splitlines():
+        stripped = line.strip()
+        if not stripped:
+            continue
+        if stripped == "无":
+            return "校验失败：项目一句话不能为无"
+        break
     if planning_root_is_not_openspec(workspace) and config.strip() != "无":
         return "校验失败：不写 config 时 CONFIG 只能是无"
     count = len(child_repos(workspace))

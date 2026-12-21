@@ -10,6 +10,9 @@ SCRIPT = [sys.executable, str(ROOT / "scripts/write_openspec.py")]
 FULL = """schema: spec-driven
 context: |
   基础包 cn.fanstars
+  后端 demo/
+  前端 demo-vue3/
+  模块 demo-server
 rules:
   proposal:
     - 保留
@@ -88,3 +91,26 @@ class WriteOpenspecReadonlyTest(unittest.TestCase):
             self.assertEqual(proc.returncode, 0, proc.stderr)
             self.assertEqual(path.read_bytes(), before)
             self.assertIn("缺键：BACKEND_DIR", proc.stdout)
+
+    def test_missing_backend_dir_reports_backend_dir(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "config.yaml"
+            text = FULL.replace("  后端 demo/\n", "")
+            path.write_text(text, encoding="utf-8")
+            before = path.read_bytes()
+            proc = run(path)
+            self.assertEqual(proc.returncode, 0, proc.stderr)
+            self.assertEqual(path.read_bytes(), before)
+            self.assertIn("缺键：", proc.stdout)
+            self.assertIn("BACKEND_DIR", proc.stdout)
+
+    def test_missing_module_reports_module_list(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "config.yaml"
+            text = FULL.replace("  模块 demo-server\n", "")
+            path.write_text(text, encoding="utf-8")
+            before = path.read_bytes()
+            proc = run(path)
+            self.assertEqual(proc.returncode, 0, proc.stderr)
+            self.assertEqual(path.read_bytes(), before)
+            self.assertIn("MODULE_LIST", proc.stdout)

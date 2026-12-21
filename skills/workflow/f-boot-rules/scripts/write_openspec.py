@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-import argparse, sys
+import argparse, re, sys
 from pathlib import Path
 import yaml
 ROOT = Path(__file__).resolve().parents[1]
@@ -29,7 +29,11 @@ RESIDUALS = (
     "{mqModule}",
 )
 
-def missing_keys(text, base_package):
+def token_present(text, token):
+    pattern = r"(^|[^A-Za-z0-9_-])" + re.escape(token) + r"([^A-Za-z0-9_-]|$)"
+    return re.search(pattern, text) is not None
+
+def missing_keys(text, base_package, backend, frontend, modules):
     try:
         data = yaml.safe_load(text)
     except yaml.YAMLError:
@@ -47,6 +51,13 @@ def missing_keys(text, base_package):
     for token in RESIDUALS:
         if token in text and token not in missing:
             missing.append(token)
+    if not token_present(text, backend) and "BACKEND_DIR" not in missing:
+        missing.append("BACKEND_DIR")
+    if not token_present(text, frontend) and "FRONTEND_DIR" not in missing:
+        missing.append("FRONTEND_DIR")
+    for module in modules.split(","):
+        if not token_present(text, module) and "MODULE_LIST" not in missing:
+            missing.append("MODULE_LIST")
     return missing
 
 def main():
@@ -77,7 +88,7 @@ def main():
     if blank:
         print("missing fact " + ",".join(blank), file=sys.stderr); raise SystemExit(2)
     text = out.read_text()
-    missing = missing_keys(text, facts["BASE_PACKAGE"])
+    missing = missing_keys(text, facts["BASE_PACKAGE"], facts["BACKEND_DIR"], facts["FRONTEND_DIR"], facts["MODULE_LIST"])
     if missing:
         print("缺键：" + ",".join(missing))
     else:

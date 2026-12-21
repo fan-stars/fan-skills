@@ -114,7 +114,7 @@ def settle_agents(text):
         "| docs | 规划与证据 | 可写 |"
     )
     return (
-        text.replace("${项目一句话}", "无")
+        text.replace("${项目一句话}", "本工作区是 demo 的 Boot 后端与 Vue3 管理端。")
         .replace("${线名}", "demo")
         .replace("${子仓目录}", "无")
         .replace("${只读目录}", "无")
@@ -452,8 +452,39 @@ class PrepareApplyTest(unittest.TestCase):
             result = run_sync(["--prepare", "--workspace", str(workspace)])
             self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
             facts = facts_of(result.stdout)
-            self.assertIn("${项目一句话}：无", facts)
+            self.assertIn("${项目一句话}：本工作区是 slot-sentence 的 Boot 后端与 Vue3 管理端。", facts)
+            self.assertNotIn("${项目一句话}：无", facts)
             self.assertNotIn("${项目一句话}：${项目一句话}", facts)
+
+    def test_existing_overview_wu_is_not_a_fact(self):
+        with tempfile.TemporaryDirectory() as raw:
+            workspace = Path(raw) / "wu-sentence"
+            workspace.mkdir()
+            nest = workspace / ".fan-skills" / "f-boot"
+            nest.mkdir(parents=True)
+            (nest / "project.yaml").write_text(
+                "project:\n  name: demo\n  dialect: fan\n",
+                encoding="utf-8",
+            )
+            agents = nine_agents().replace("${项目一句话}", "无")
+            (workspace / "AGENTS.md").write_text(agents, encoding="utf-8")
+            result = run_sync(["--prepare", "--workspace", str(workspace)])
+            self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+            facts = facts_of(result.stdout)
+            self.assertIn("${项目一句话}：本工作区是 demo 的 Boot 后端与 Vue3 管理端。", facts)
+            self.assertNotIn("${项目一句话}：无", facts)
+
+    def test_apply_rejects_overview_wu(self):
+        with tempfile.TemporaryDirectory() as raw:
+            workspace = Path(raw) / "wu-apply"
+            workspace.mkdir()
+            agents = settle_agents(nine_agents()).replace(
+                "本工作区是 demo 的 Boot 后端与 Vue3 管理端。",
+                "无",
+            )
+            result = run_sync(["--apply", "--workspace", str(workspace)], stdin=wrap(agents))
+            self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
+            self.assertIn("项目一句话不能为无", result.stdout)
 
     def test_reference_install_is_not_a_project_command(self):
         with tempfile.TemporaryDirectory() as raw:

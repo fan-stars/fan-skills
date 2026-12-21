@@ -105,7 +105,7 @@ LC_ALL=C git -C "$ws" add -A --dry-run -- "$BACKEND_DIR" "$FRONTEND_DIR"
 schemaVersion: 2
 project:
   name: ${PROJECT_NAME}
-  dialect: yudao
+  dialect: fan
 repositories:
   backend:
     path: ${BACKEND_DIR}
