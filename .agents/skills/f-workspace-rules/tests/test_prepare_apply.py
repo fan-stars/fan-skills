@@ -1,3 +1,4 @@
+import importlib.util
 import subprocess
 import tempfile
 import unittest
@@ -17,6 +18,13 @@ NINE = [
     "## 完成标准",
     "## 修订记录",
 ]
+
+
+def load_sync():
+    spec = importlib.util.spec_from_file_location("workspace_rules_sync", SYNC)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
 
 
 def run_sync(args, stdin=None):
@@ -424,3 +432,51 @@ class PrepareApplyTest(unittest.TestCase):
             facts = facts_of(result.stdout)
             self.assertIn("${项目一句话}：无", facts)
             self.assertNotIn("${项目一句话}：${项目一句话}", facts)
+
+    def test_reference_install_is_not_a_project_command(self):
+        with tempfile.TemporaryDirectory() as raw:
+            workspace = Path(raw) / "ref-ws"
+            nest = workspace / ".fan-skills" / "f-boot"
+            nest.mkdir(parents=True)
+            (nest / "project.yaml").write_text(
+                "project:\n  name: demo\n  dialect: fan\n"
+                "repositories:\n  backend:\n    path: backend\n"
+                "  frontend:\n    path: fan-vue3\n",
+                encoding="utf-8",
+            )
+            script = workspace / "reference" / "caiwu" / "old_backend" / "scripts"
+            script.mkdir(parents=True)
+            (script / "install_db.py").write_text("print('no')\n", encoding="utf-8")
+            result = run_sync(["--prepare", "--workspace", str(workspace)])
+            self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+            facts = facts_of(result.stdout)
+            self.assertIn("| 安装后端 | 无 |", facts)
+            self.assertNotIn("reference/caiwu", facts)
+            self.assertIn("| reference | 目录 | 只读 |", facts)
+            self.assertIn("${只读目录}：reference", facts)
+
+    def test_restart_is_not_a_start_script(self):
+        with tempfile.TemporaryDirectory() as raw:
+            workspace = Path(raw) / "start-ws"
+            runtime = workspace / "scripts" / "runtime" / "linux"
+            runtime.mkdir(parents=True)
+            (runtime / "start-all.sh").write_text("#!/bin/sh\n", encoding="utf-8")
+            (runtime / "fan-server-restart.sh").write_text("#!/bin/sh\n", encoding="utf-8")
+            found = load_sync().start_scripts(workspace)
+            self.assertTrue(any(item.endswith("start-all.sh") for item in found))
+            self.assertFalse(any("restart" in item for item in found))
+
+    def test_frontend_build_uses_build_prod(self):
+        with tempfile.TemporaryDirectory() as raw:
+            workspace = Path(raw) / "build-ws"
+            front = workspace / "fan-vue3"
+            front.mkdir(parents=True)
+            (front / "pnpm-lock.yaml").write_text("lockfileVersion: 9\n", encoding="utf-8")
+            (front / "package.json").write_text(
+                '{"name":"fan-vue3","scripts":{"build:prod":"vite build"}}\n',
+                encoding="utf-8",
+            )
+            self.assertEqual(
+                load_sync().frontend_command(workspace, "fan-vue3", "build"),
+                "在 fan-vue3 执行 pnpm build:prod",
+            )

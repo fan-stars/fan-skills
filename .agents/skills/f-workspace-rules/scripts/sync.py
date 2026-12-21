@@ -3,6 +3,7 @@
 
 import argparse
 import datetime
+import json
 import os
 import re
 import subprocess
@@ -485,7 +486,7 @@ FIXED_OVERVIEW = {
     "模块链以仓库里的模块目录为准。",
 }
 SERVER_NAMES = {"fan": "fan-server", "yudao": "yudao-server"}
-SKIP_WALK = {".git", "node_modules", ".worktrees", "target", "dist"}
+SKIP_WALK = {".git", "node_modules", ".worktrees", "target", "dist", "reference"}
 PREPARE_BYTE_LIMIT = 100_000
 RENDER = ROOT.parent / "f-boot-rules" / "scripts" / "render.py"
 BOUNDARIES = ROOT.parent / "f-boot-rules" / "references" / "boundaries.md"
@@ -745,21 +746,34 @@ def extra_route_rows(existing):
     return found
 
 
-def walked_files(workspace, predicate):
+def walked_files(workspace, predicate, roots=None):
     workspace = Path(workspace)
     found = []
-    for path in workspace.rglob("*"):
-        if not path.is_file():
+    starts = [workspace] if roots is None else [Path(root) for root in roots]
+    for start in starts:
+        if not start.is_dir():
             continue
-        parts = path.relative_to(workspace).parts
-        if any(part in SKIP_WALK for part in parts):
-            continue
-        if predicate(path):
-            found.append(path.relative_to(workspace).as_posix())
-    return sorted(found, key=lambda item: (len(item), item))
+        for current, dirnames, filenames in os.walk(start):
+            dirnames[:] = [name for name in dirnames if name not in SKIP_WALK]
+            for filename in filenames:
+                path = Path(current) / filename
+                if predicate(path):
+                    found.append(path.relative_to(workspace).as_posix())
+    return sorted(set(found), key=lambda item: (len(item), item))
 
 
-def install_scripts(workspace):
+def install_scripts(workspace, project=None):
+    workspace = Path(workspace)
+    roots = []
+    for rel in (
+        backend_rel(workspace, project),
+        frontend_rel(workspace, project),
+        "scripts",
+    ):
+        if not rel:
+            continue
+        roots.append(workspace if rel in {".", ""} else workspace / rel)
+
     def predicate(path):
         if "install" not in path.name.lower():
             return False
@@ -767,7 +781,12 @@ def install_scripts(workspace):
             return True
         return "scripts" in path.relative_to(workspace).parts
 
-    return walked_files(workspace, predicate)
+    return walked_files(workspace, predicate, roots)
+
+
+def is_start_script(path):
+    pieces = [piece for piece in re.split(r"[^a-z0-9]+", path.stem.lower()) if piece]
+    return "start" in pieces and "restart" not in pieces
 
 
 def start_scripts(workspace):
@@ -776,7 +795,7 @@ def start_scripts(workspace):
         return []
     found = []
     for path in root.rglob("*"):
-        if not path.is_file() or "start" not in path.name.lower():
+        if not path.is_file() or not is_start_script(path):
             continue
         if path.suffix.lower() not in {".sh", ".ps1", ".bat", ".cmd"}:
             continue
@@ -828,6 +847,21 @@ def package_tool(directory):
     return None
 
 
+def frontend_build_script(package_json):
+    path = Path(package_json)
+    if not path.is_file():
+        return None
+    data = json.loads(path.read_text(encoding="utf-8"))
+    scripts = data.get("scripts") if isinstance(data, dict) else None
+    if not isinstance(scripts, dict):
+        return None
+    if "build:prod" in scripts:
+        return "build:prod"
+    if "build" in scripts:
+        return "build"
+    return None
+
+
 def frontend_command(workspace, rel, kind):
     if not rel:
         return "无"
@@ -835,10 +869,17 @@ def frontend_command(workspace, rel, kind):
     tool = package_tool(directory)
     if tool is None:
         return "无"
-    command = {
-        "install": {"pnpm": "pnpm install", "npm": "npm install", "yarn": "yarn install"},
-        "build": {"pnpm": "pnpm build", "npm": "npm run build", "yarn": "yarn build"},
-    }[kind][tool]
+    if kind == "build":
+        script = frontend_build_script(directory / "package.json")
+        if script is None:
+            return "无"
+        command = f"npm run {script}" if tool == "npm" else f"{tool} {script}"
+    else:
+        command = {
+            "pnpm": "pnpm install",
+            "npm": "npm install",
+            "yarn": "yarn install",
+        }[tool]
     where = "工作区根" if rel in {".", ""} else rel
     return f"在 {where} 执行 {command}"
 
@@ -865,7 +906,7 @@ def command_rows(workspace, project, boot):
     server = SERVER_NAMES.get(dialect_of(project) or "")
     front = frontend_rel(workspace, project)
     back = backend_rel(workspace, project)
-    scripts = install_scripts(workspace)
+    scripts = install_scripts(workspace, project)
     starts = start_scripts(workspace)
     extra = "、".join(scripts[1:]) if len(scripts) > 1 else ""
     install_back = scripts[0] if scripts else "无"
@@ -925,7 +966,8 @@ def directory_table(workspace, children):
             purpose = "独立 Git 仓"
         else:
             purpose = DIRECTORY_PURPOSE.get(child.name, "目录")
-        lines.append(f"| {child.name} | {purpose} | 可写 |")
+        access = "只读" if child.name == "reference" else "可写"
+        lines.append(f"| {child.name} | {purpose} | {access} |")
     return "\n".join(lines) if found else "无"
 
 
@@ -1037,7 +1079,12 @@ def fact_block(workspace, project, existing, children, database_name):
     line_name = str(name).strip() if name else Path(workspace).name
     readonly_flag = dig(project, "repositories", "reference", "readOnly") if project else None
     readonly_path = dig(project, "repositories", "reference", "path") if project else None
-    readonly = str(readonly_path).strip() if readonly_flag is True and readonly_path else "无"
+    if readonly_flag is True and readonly_path:
+        readonly = str(readonly_path).strip()
+    elif (Path(workspace) / "reference").is_dir():
+        readonly = "reference"
+    else:
+        readonly = "无"
     branch = dig(project, "git", "branches", "feature") if project else None
     test_branch = dig(project, "git", "branches", "featureTest") if project else None
     scope = dig(project, "git", "commit", "ancestorScope") if project else None
