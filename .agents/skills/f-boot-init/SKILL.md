@@ -45,7 +45,7 @@ requires:
 - [ ] 4. JDK 门禁后后端 mvn clean 与 package；前端 `engines.node` 非空时先运行 `check_node_engines.py` 预检，通过后 pnpm install --frozen-lockfile --config.engine-strict=true 与 pnpm build:prod
 - [ ] 5. 调用 f-project-runtime-manager；返回后写空的 `JAVA_HOME` 与 `PORT_WAIT_SECONDS`，有 Docker 目录则写运行时 env
 - [ ] 6. 先写并校验 `.fan-skills/f-boot/project.yaml`；缺则 `f-workspace-git` 写出原始模板；`f-workspace-rules` 的 `--scaffold --database-name`；`f-boot-rules` 的 `sync`；`write_openspec.py` 共享校验；`f-boot-core` 的 `check-project.py` 复验；缺则写 `.fan-skills/f-boot/README.md`、`known-issues.md`；`check_identity.py --scope all`
-- [ ] 7. start-all，接口三步，有浏览器则三点界面；端口等待 360 秒
+- [ ] 7. start-all，接口三步，有浏览器则三点界面；端口等待 360 秒；第 2 步登录前记录应用日志字节偏移，响应后只读新增切片并用 `classify_login.py` 分类
 - [ ] 8. 完成报告
 ```
 
@@ -161,7 +161,26 @@ python3 scripts/write_openspec.py --out openspec/config.yaml --dialect ${fan|yud
 
 第 2 步通过且有浏览器时：打开前端地址；确认有用户名和密码框；填 `admin` / `admin123` 并登录，直到出现侧栏；点击第一个可见菜单，主区域出现该页内容。只截图不算通过。页面登录失败时记下前端 `VITE_APP_API_ENCRYPT_ENABLE` 与后端 `fan.api-encrypt.enable`，不改这两个文件。没有浏览器时界面标未执行。
 
-日志出现 `Unknown database`、连接失败或 Redis 失败：`stop-all`，跳过接口和界面，询问是否授权建库。验证结束后 `stop-all`，除非用户事先要求保持运行。
+### 登录失败分类
+
+第 2 步接口或浏览器登录失败时，只根据响应与本次请求之后新增的后端应用日志分类；不新增数据库直连、不写库、不修改日志文件。发出登录请求前记录该应用日志当前的字节长度（offset）；响应后只读该 offset 之后的新增切片并运行：
+
+```bash
+python3 <skills-root>/f-boot-init/scripts/classify_login.py --http-status <HTTP> --code <code> --msg <msg> --log-file <应用日志> --offset <offset>
+```
+
+脚本只读日志并输出以下四个类别之一：
+
+- `infra_failure`：新增切片含 `Unknown database`、数据库连接失败或 Redis 失败。即使业务码是 `1002000000` 也先归此类；沿用 `stop-all`、跳过接口和界面并询问是否授权建库的规则。
+- `authentication_rejected_with_user_row`：HTTP 200、`code=1002000000`、无上述基础设施失败标记，且新增切片中 `AdminUserMapper.selectList` 查询块在自身结束处显示 `Total: 1`。只报告“查询返回 1 个同名用户行且认证被拒绝”，不推断口令被谁修改。
+- `authentication_rejected`：HTTP 200、`code=1002000000`、无基础设施失败标记，但新增切片缺少上述 SQL 证据；`AdminUserMapper` 的 SQL 日志依赖 `fan-local` 日志级别，`fan-dev` 可能没有 SQL 日志，不能据此断言用户存在或不存在。
+- `unclassified`：其它 HTTP 状态、业务码（如验证码错误、账号禁用、系统异常等），或日志被截断/轮转、文件不可读或没有新切片导致证据不足。未分类只报 HTTP/code/msg，不断言用户存在或不存在，也不据此要求建库。
+
+对上述两个认证拒绝类别（`authentication_rejected_with_user_row`、`authentication_rejected`），报告给出模板事实：`SetupServiceImpl.prepareOnStartup()` 仅在用户表为空时按 `fan.setup` 的 `admin`/`admin123` 创建管理员；已有用户时不会自动把口令改成 `admin123`。下一步只提供“授权处理管理员账号/口令”与“改用全新数据库重验”两个选项，由用户决定；技能不自动重置口令、不自动改库。只有上述两个认证拒绝类别在报告中附这段管理员初始化说明与两个后续选项；`infra_failure` 与 `unclassified` 不附。
+
+两个认证拒绝类别报告同时写明：技能未建库、未改表结构、未重置口令；失败的登录仍可能由应用写入登录审计日志，必须区分应用登录审计日志，不混淆应用登录审计日志，不能笼统声称绝对没有数据库写入。
+
+验证结束后 `stop-all`，除非用户事先要求保持运行。
 
 JCE 失败时只在运行时 env 改 `JAVA_HOME` 后重试一次。
 
@@ -172,6 +191,8 @@ JCE 失败时只在运行时 env 改 `JAVA_HOME` 后重试一次。
 `check_identity.py` 的仓库扫描（阶段 3 `--scope repos`）与完整扫描（阶段 6 `--scope all`）都报告结果与检查器路径（`f-boot-init/scripts/check_identity.py`）：通过写 `PASS`，失败按 stderr 的相对路径、行号与类别报告并停在当前阶段。分别报告后端、前端仓库的模板 URL、目标 URL（如有）、跟踪状态与未推送事实；给了哪个目标就只在对应仓库写新 `origin`，另一个保持现状。
 
 另报：构建使用的 JDK 主版本，以及是否切换过 `JAVA_HOME`；是否根据用户给出的 Docker 目录写入了运行时 env，写入了哪些键名，不写口令值；后端仓、前端仓 `git status --porcelain` 是否为空。不干净时写明：身份迁移尚未提交，后续任务会按工作树不干净处理检出。
+
+阶段 7 登录验证报告写：应用日志路径、登录请求前字节偏移、响应后只读新增切片是否可读，以及 `classify_login.py` 输出的类别与证据摘要；按类别附 HTTP 状态、`code`、`msg`。`infra_failure` 写命中标记（如 `Unknown database`）、已 `stop-all`、未建库并询问是否授权建库。只有 `authentication_rejected_with_user_row` 与 `authentication_rejected` 写上述管理员初始化说明与“授权处理管理员账号/口令”“改用全新数据库重验”两个选项，并按 `未建库、未改表结构、未重置口令` 与 `区分应用登录审计日志`、`不自动重置口令`、`不混淆应用登录审计日志` 的用词说明；前者只写查询返回 1 个同名用户行且认证被拒绝，后者不断言用户存在或不存在。`unclassified` 只写 HTTP/code/msg 与未分类/证据不足，不附管理员选项、不断言用户存在或不存在，也不据此要求建库。
 
 ## 合理化
 
