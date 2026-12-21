@@ -2,7 +2,7 @@
 
 - `RED-MOD-01` 新 module 只依赖 starter 与 common，不依赖另一个业务 module。
 - `RED-MOD-02` 新模块在根 pom 增加 module 行，在 `{server}` 增加不带 version 的依赖，在 `{dependencies}` 的 `dependencyManagement` 登记 `${revision}`。模块 pom 写父级、`jar`、要用的 starter，starter 不写 version，不依赖另一个业务模块。锁、Excel 等按需加 BOM 里已有的坐标，不写 version。不整份复制 infra。
-- `RED-MOD-03` 新模块在本模块增加 `*WebConfiguration`，调用 `buildGroupedOpenApi`。第三方坐标登记到 `{dependencies}`。模块构件的登记见 RED-MOD-02。新模块不改 `application.yaml`、`application-dev.yaml`、`application-local.yaml`。
+- `RED-MOD-03` 新模块在本模块增加 `*WebConfiguration`，调用 `buildGroupedOpenApi`。第三方坐标登记到 `{dependencies}`。模块构件按上一条登记。新模块不改 `application.yaml`、`{devProfile}`、`{localProfile}`。
 - `RED-DEP-01` framework 子图无环；`{common}` 不依赖内部模块；starter 不依赖聚合 pom。
 - `RED-DEP-02` `system → infra` 只作为存量例外，新代码不得模仿这条依赖。
 - `RED-FW-01` 未经用户明确同意，不改 `{frameworkGlob}`。默认例外是新增 `*CommonApi` 及其 DTO、web-rest 的 `RestParamUtils`，以及在 `ServiceErrorCodeRange` 只追加下一模块的第二段登记注释。

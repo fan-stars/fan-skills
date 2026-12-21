@@ -79,6 +79,24 @@ class RenderOrderTest(unittest.TestCase):
             self.assertNotIn("RED-MOD-01", text)
             self.assertNotIn("退回子串匹配", proc.stdout)
 
+    def test_fan_profile_names(self):
+        out = run_render("fan")
+        self.assertIn("application-fan-local.yaml", out)
+        self.assertIn("${business}", out)
+        self.assertNotIn("${业务}", out)
+        self.assertNotIn("application-local.yaml", out)
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "AGENTS.md"
+            path.write_text(
+                "- 规范版本：v1.0.0\n\n## 红线\n\n## 完成标准\n",
+                encoding="utf-8",
+            )
+            proc = run_sync(path, "workspace,backend,admin-vue3")
+            self.assertEqual(proc.returncode, 0, proc.stderr + proc.stdout)
+            text = path.read_text(encoding="utf-8")
+            self.assertIn("application-fan-local.yaml", text)
+            self.assertNotIn("application-local.yaml", text)
+
     def test_sync_falls_back_to_substring(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "AGENTS.md"
