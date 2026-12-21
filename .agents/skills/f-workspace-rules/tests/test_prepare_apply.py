@@ -107,6 +107,28 @@ ${目录表}
     return text
 
 
+def settle_agents(text):
+    table = (
+        "| 目录 | 用途 | 可写或只读 |\n"
+        "|---|---|---|\n"
+        "| docs | 规划与证据 | 可写 |"
+    )
+    return (
+        text.replace("${项目一句话}", "无")
+        .replace("${线名}", "demo")
+        .replace("${子仓目录}", "无")
+        .replace("${只读目录}", "无")
+        .replace("${目录表}", table)
+        .replace("${分支公式}", "feature/${YYYYMM}/${DD}-${NNN}_${slug}")
+        .replace("${测试所在分支}", "feature/${YYYYMM}/${DD}-${NNN}_${slug}-test")
+        .replace("${祖先仓scope}", "demo")
+        .replace("${规范版本}", "v1.0.0")
+        .replace("${修订日期}", "2026-12-21")
+        .replace("${项目红线}", "保持本地边界。")
+        .replace("| ${额外阅读行} | |", "| 额外 | 无 |")
+    )
+
+
 def wrap(agents, config="无", report="保留未决：骨架"):
     return (
         "<<<AGENTS>>>\n"
@@ -179,7 +201,7 @@ class PrepareApplyTest(unittest.TestCase):
             self.assertNotIn("## 模板、数据库与运行边界", prepared.stdout)
             applied = run_sync(
                 ["--apply", "--workspace", str(workspace)],
-                stdin=wrap(nine_agents()),
+                stdin=wrap(settle_agents(nine_agents())),
             )
             self.assertEqual(applied.returncode, 0, applied.stderr + applied.stdout)
             self.assertIn("行数差", applied.stdout)
@@ -360,11 +382,11 @@ class PrepareApplyTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as raw:
             workspace = Path(raw) / "maven-prop"
             workspace.mkdir()
-            agents = nine_agents().replace(
+            agents = settle_agents(nine_agents().replace(
                 "- ${项目红线}\n",
                 "- ${项目红线}\n- 在 dependencyManagement 登记 `${revision}`。\n",
                 1,
-            )
+            ))
             result = run_sync(
                 ["--apply", "--workspace", str(workspace)],
                 stdin=wrap(agents),
@@ -398,7 +420,7 @@ class PrepareApplyTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as raw:
             workspace = Path(raw) / "init-out"
             workspace.mkdir()
-            agents = nine_agents().replace(
+            agents = settle_agents(nine_agents().replace(
                 "分支公式：${分支公式}。",
                 "分支公式：feature/<YYYYMM>/<DD>-<NNN>_<slug>。",
             ).replace(
@@ -408,7 +430,7 @@ class PrepareApplyTest(unittest.TestCase):
                 "| ${规范版本} | ${修订日期} | 按模板合并 |",
                 "| v1.0.0 | 2026-01-01 | 由 f-workspace-rules 写出骨架 |\n"
                 "| v1.0.0 | 2026-01-01 | 按模板合并 |",
-            )
+            ))
             result = run_sync(
                 ["--apply", "--workspace", str(workspace), "--database-name", "fan_idc"],
                 stdin=wrap(agents),
@@ -480,3 +502,60 @@ class PrepareApplyTest(unittest.TestCase):
                 load_sync().frontend_command(workspace, "fan-vue3", "build"),
                 "在 fan-vue3 执行 pnpm build:prod",
             )
+
+    def test_apply_rejects_leftover_fill_slot(self):
+        with tempfile.TemporaryDirectory() as raw:
+            workspace = Path(raw) / "slot-apply"
+            workspace.mkdir()
+            result = run_sync(
+                ["--apply", "--workspace", str(workspace), "--database-name", "fan_idc"],
+                stdin=wrap(nine_agents()),
+            )
+            self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
+            self.assertIn("校验失败", result.stdout)
+            self.assertIn("项目一句话", result.stdout)
+
+    def test_apply_allows_red_citation(self):
+        with tempfile.TemporaryDirectory() as raw:
+            workspace = Path(raw) / "cite-apply"
+            workspace.mkdir()
+            agents = settle_agents(nine_agents()).replace(
+                "- 保持本地边界。\n",
+                "- `RED-MOD-02` 三处登记。\n"
+                "- `RED-MOD-03` 模块构件的登记见 RED-MOD-02。\n",
+            )
+            result = run_sync(["--apply", "--workspace", str(workspace)], stdin=wrap(agents))
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+    def test_apply_rejects_missing_build_script(self):
+        with tempfile.TemporaryDirectory() as raw:
+            workspace = Path(raw) / "build-apply"
+            app = workspace / "app"
+            app.mkdir(parents=True)
+            (app / "package.json").write_text(
+                '{"scripts":{"build:prod":"vite build"}}\n',
+                encoding="utf-8",
+            )
+            agents = settle_agents(nine_agents()).replace(
+                "| 构建 | 无 |",
+                "| 构建 | 在 app 执行 pnpm build |",
+            )
+            result = run_sync(["--apply", "--workspace", str(workspace)], stdin=wrap(agents))
+            self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
+            self.assertIn("校验失败", result.stdout)
+
+    def test_apply_accepts_package_manager_install(self):
+        with tempfile.TemporaryDirectory() as raw:
+            workspace = Path(raw) / "install-apply"
+            app = workspace / "app"
+            app.mkdir(parents=True)
+            (app / "package.json").write_text(
+                '{"scripts":{"build:prod":"vite build"}}\n',
+                encoding="utf-8",
+            )
+            agents = settle_agents(nine_agents()).replace(
+                "| 安装 | 无 |",
+                "| 安装 | 在 app 执行 pnpm install |",
+            )
+            result = run_sync(["--apply", "--workspace", str(workspace)], stdin=wrap(agents))
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)

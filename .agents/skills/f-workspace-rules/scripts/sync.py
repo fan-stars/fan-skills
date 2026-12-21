@@ -1277,7 +1277,11 @@ def validate_agents(agents, config, workspace, existing, boot, database_name):
     if got != want:
         return "校验失败：二级标题与节清单不一致。期望 " + "、".join(want) + "。实际 " + ("、".join(got) if got else "（无）")
     counts = {}
-    for rid in re.findall(r"RED-[A-Z]+-\d+", agents):
+    for line in agents.splitlines():
+        stripped = line.strip()
+        if not stripped.startswith("- `RED-"):
+            continue
+        rid = stripped.split("`", 2)[1]
         counts[rid] = counts.get(rid, 0) + 1
     dupes = [rid for rid, count in counts.items() if count > 1]
     if dupes:
@@ -1290,6 +1294,9 @@ def validate_agents(agents, config, workspace, existing, boot, database_name):
         return f"校验失败：规范版本必须与已有文件相同（已有 {old_version}，输出 {new_version}）"
     if not old_version and new_version != "v1.0.0":
         return f"校验失败：没有已有版本时规范版本必须是 v1.0.0（输出 {new_version}）"
+    leftover = fill_slot_error(agents) or fill_slot_error(config)
+    if leftover:
+        return leftover
     if planning_root_is_not_openspec(workspace) and config.strip() != "无":
         return "校验失败：不写 config 时 CONFIG 只能是无"
     count = len(child_repos(workspace))
@@ -1327,7 +1334,85 @@ def validate_agents(agents, config, workspace, existing, boot, database_name):
         ]
         if data_rows != [f"| {version_of(agents)} | {datetime.date.today().isoformat()} | 由 f-boot-init 生成 |"]:
             return "校验失败：传入库名时修订记录只能有一行，说明为由 f-boot-init 生成"
-    return command_table_error(agents)
+    table_error = command_table_error(agents)
+    if table_error:
+        return table_error
+    return command_script_error(agents, workspace)
+
+
+FILL_SLOTS = (
+    "项目一句话",
+    "线名",
+    "子仓目录",
+    "只读目录",
+    "目录表",
+    "分支公式",
+    "测试所在分支",
+    "祖先仓scope",
+    "规范版本",
+    "修订日期",
+    "项目红线",
+    "额外阅读行",
+)
+
+
+def fill_slot_error(text):
+    for name in FILL_SLOTS:
+        if brace(name) in text or f"<{name}>" in text:
+            return f"校验失败：{name} 仍是槽"
+    return None
+
+
+def command_rows_of(agents):
+    lines = agents.splitlines()
+    start = next((index for index, line in enumerate(lines) if line.strip() == "## 命令与分支"), None)
+    if start is None:
+        return []
+    rows = []
+    for line in lines[start + 1 :]:
+        if line.startswith("## "):
+            break
+        stripped = line.strip()
+        if not stripped.startswith("|"):
+            continue
+        cells = [cell.strip() for cell in stripped.strip("|").split("|")]
+        if cells and all(cell and set(cell) <= set("-:") for cell in cells):
+            continue
+        rows.append(cells)
+    return rows[1:]
+
+
+def command_script_error(agents, workspace):
+    workspace = Path(workspace)
+    for cells in command_rows_of(agents):
+        command = cells[-1]
+        if command == "无":
+            continue
+        for token in command.replace("`", "").split():
+            if token.split("/", 1)[0] == "reference":
+                return "校验失败：安装路径不得位于 reference"
+        match = re.search(r"在 (\S+) 执行 (pnpm|npm|yarn) (.+)$", command)
+        if not match:
+            continue
+        where, tool, rest = match.group(1), match.group(2), match.group(3).strip()
+        if rest == "install" or rest.startswith("install "):
+            continue
+        parts = rest.split()
+        if tool == "npm" and parts and parts[0] == "run":
+            parts = parts[1:]
+        if not parts:
+            return "校验失败：构建脚本无法识别"
+        script = parts[0]
+        directory = workspace if where == "工作区根" else workspace / where
+        package = directory / "package.json"
+        scripts = {}
+        if package.is_file():
+            data = json.loads(package.read_text(encoding="utf-8"))
+            if isinstance(data, dict) and isinstance(data.get("scripts"), dict):
+                scripts = data["scripts"]
+        if script not in scripts:
+            return f"校验失败：构建脚本 {script} 不存在"
+    return None
 
 
 def deleted_lines(old, new):
