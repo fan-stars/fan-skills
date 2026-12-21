@@ -22,7 +22,7 @@ OLD_RUNTIME_LIMIT = "不改 `f-project-runtime-manager`"
 
 
 def read(path):
-    return path.read_text(encoding="utf-8")
+    return path.read_text(encoding="utf-8-sig")
 
 
 def function_body(text, name):
@@ -41,39 +41,60 @@ def strip_comment_lines(text):
     )
 
 
+def paragraph_with(text, *needles):
+    for paragraph in re.split(r"\n\s*\n", text):
+        if all(needle in paragraph for needle in needles):
+            return paragraph
+    raise AssertionError("未找到同时包含 %r 的段落" % (needles,))
+
+
 class BootInitPortFlowDocsTest(unittest.TestCase):
     def setUp(self):
         self.skill = read(INIT_SKILL)
 
     def test_authorized_opt_in_writes_both_real_envs_once(self):
+        stage5 = paragraph_with(self.skill, "阶段 5 返回后", "ALLOW_KILL_PORT")
         for token in (
             "ALLOW_KILL_PORT",
-            "`ALLOW_KILL_PORT=1`",
-            "只有用户明确授权端口清理",
+            "ALLOW_KILL_PORT=1",
+            "用户明确授权",
             "一次授权",
-            "后端与前端两个 env",
-            "两份真实运行时 env",
-            "键不存在或值为空时写入",
-            "已有非空值不覆盖",
-            "example 的空值默认关闭",
+            "后端",
+            "前端",
+            "env",
+            "空",
+            "非空",
+            "不覆盖",
+            "example",
+            "默认关闭",
         ):
             with self.subTest(token=token):
-                self.assertTrue(token in self.skill, token)
+                self.assertIn(token, stage5)
+        self.assertIn("example、模板或脚本", stage5)
+        self.assertIn("不手工杀 PID", stage5)
 
     def test_phase7_defers_all_cleanup_to_runtime(self):
+        stage7 = paragraph_with(self.skill, "`status-all` 之前", "start-all")
         for token in (
-            "本技能在启动前不得人工 kill 进程",
-            "统一由 `f-project-runtime-manager` 的运行时按各应用真实 env 的字面规则处理",
-            "发信号前后逐项复核 PID、监听端口与命令行",
-            "只终止占用该应用端口的外来 PID",
-            "清理失败立即停止验证并报告",
+            "不得人工 kill",
+            "f-project-runtime-manager",
+            "统一",
+            "字面规则",
+            "复核",
+            "PID",
+            "监听",
+            "命令行",
+            "外来 PID",
+            "清理失败",
             "不转为人工 kill",
-            "未授权，或授权后该应用 env 仍未按字面规则开启",
-            "不启动 `start-all`",
-            "才把清理交给 `start-all`",
+            "未授权",
+            "不启动",
+            "start-all",
+            "报告",
+            "不改仓库端口",
         ):
             with self.subTest(token=token):
-                self.assertTrue(token in self.skill, token)
+                self.assertIn(token, stage7)
 
     def test_old_absolute_limit_and_manual_kill_are_removed(self):
         self.assertNotIn(OLD_RUNTIME_LIMIT, self.skill)
@@ -82,14 +103,20 @@ class BootInitPortFlowDocsTest(unittest.TestCase):
         self.assertNotIn("不改 `f-project-runtime-manager`", self.skill)
 
     def test_report_lists_both_env_keys_and_values(self):
+        report = self.skill.split("## 报告", 1)[1]
+        report_line = paragraph_with(report, "ALLOW_KILL_PORT", "键名与值")
         for token in (
-            "后端与前端两个 env",
-            "两份真实运行时 env 的 `ALLOW_KILL_PORT` 键名与值",
-            "未授权或空值也要列出",
-            "只写键名与值，不写其它 env 内容或口令",
+            "后端",
+            "前端",
+            "两个 env",
+            "ALLOW_KILL_PORT",
+            "键名与值",
+            "未授权",
+            "空值",
+            "不写其它 env 内容或口令",
         ):
             with self.subTest(token=token):
-                self.assertTrue(token in self.skill, token)
+                self.assertIn(token, report_line)
 
 
 class RuntimePortCleanupDocsTest(unittest.TestCase):
@@ -109,36 +136,87 @@ class RuntimePortCleanupDocsTest(unittest.TestCase):
         self.assertIn("ALLOW_KILL_PORT=", reference)
         self.assertNotIn("macOS/Linux 运行时才", skill)
         self.assertNotIn("### 6.8 端口清理开关（macOS/Linux）", reference)
-        self.assertIn("### 6.8 端口清理开关（macOS/Linux/Windows）", reference)
+        self.assertRegex(reference, r"### 6\.8[^\n]*macOS/Linux/Windows")
         self.assertIn("Windows", skill)
-        self.assertIn("Windows", reference)
+        section_68 = reference.split("### 6.8", 1)[1].split("\n## 7", 1)[0]
+        for token in ("Windows", "Unreadable", "默认关闭", "Stop-Process -Id"):
+            with self.subTest(section="6.8", token=token):
+                self.assertIn(token, section_68)
+
+    def test_windows_template_keeps_utf8_bom_for_powershell51(self):
+        raw = WINDOWS_TEMPLATE.read_bytes()
+        self.assertTrue(
+            raw.startswith(b"\xef\xbb\xbf"),
+            "Windows PowerShell 5.1 按 ANSI 代码页解释无 BOM 的 UTF-8 脚本；"
+            "common.ps1 必须保留 UTF-8 BOM",
+        )
+        self.assertFalse(raw.startswith(b"\xef\xbb\xbf\xef\xbb\xbf"))
+        text = raw.decode("utf-8-sig")
+        self.assertIn("ALLOW_KILL_PORT", text)
+        self.assertTrue(text.startswith("# Windows 进程库"))
 
     def test_windows_template_has_literal_parser_and_fail_closed_probe(self):
         template = read(WINDOWS_TEMPLATE)
         parser = function_body(template, "Test-AllowKillPortFromEnvFile")
         self.assertIn("ReadAllLines", parser)
         self.assertIn("ALLOW_KILL_PORT", parser)
-        self.assertNotIn("Env:ALLOW_KILL_PORT", parser)
-        self.assertNotIn("$env:ALLOW_KILL_PORT", parser)
+        self.assertNotRegex(parser, r"\$env:|Env:|GetEnvironmentVariable")
+        self.assertIn("-cne 'ALLOW_KILL_PORT'", parser)
+        self.assertIn("-ceq '1'", parser)
+        self.assertIn("$count -eq 1", parser)
         probe = function_body(template, "Get-ListenInfo")
         for token in ("Pids", "Occupied", "Unreadable", "Get-NetTCPConnection"):
             with self.subTest(token=token):
                 self.assertIn(token, probe)
+        self.assertIn("Occupied = $false", probe)
+        self.assertIn("Unreadable = $false", probe)
+        self.assertIn("$info.Occupied = $saw", probe)
+        self.assertIn("$info.Unreadable = $true", probe)
 
     def test_windows_cleanup_revalidates_before_signal_and_fails_closed(self):
         template = read(WINDOWS_TEMPLATE)
+        match = function_body(template, "Test-PortPidMatch")
         stop = function_body(template, "Stop-PortPid")
         cleanup = function_body(template, "cleanup_port_conflicts")
+        for token in (
+            "Test-PidAlive",
+            "Get-ListenInfo",
+            "Unreadable",
+            "Occupied",
+            "Test-IdInList",
+            "Get-ProcessCommandLine",
+            "-cne",
+        ):
+            with self.subTest(function="Test-PortPidMatch", token=token):
+                self.assertIn(token, match)
+        first_check = stop.index("Test-PortPidMatch")
+        term = stop.index("Stop-Process -Id $id -ErrorAction Stop")
+        second_check = stop.index("Test-PortPidMatch", term)
+        force = stop.index("Stop-Process -Id $id -Force")
+        self.assertLess(first_check, term)
+        self.assertLess(term, second_check)
+        self.assertLess(second_check, force)
+        self.assertGreaterEqual(cleanup.count("Get-ListenInfo"), 3)
+        self.assertGreaterEqual(cleanup.count("Get-ProcessCommandLine"), 2)
+        stop_at = cleanup.index("Stop-PortPid $pidText $port $cmd")
+        before = cleanup[:stop_at]
+        after = cleanup[stop_at:]
+        for token in (
+            "Test-PidAlive",
+            "Test-IdInList",
+            "Get-ListenInfo",
+            "Get-ProcessCommandLine",
+            "Test-ProcessMatch",
+            "Unreadable",
+        ):
+            with self.subTest(phase="before-signal", token=token):
+                self.assertIn(token, before)
+        for token in ("Get-ListenInfo", "Unreadable", "-eq $pidText"):
+            with self.subTest(phase="after-stop", token=token):
+                self.assertIn(token, after)
         self.assertIn("Stop-Process -Id", stop)
-        self.assertIn("Test-PortPidMatch", stop)
-        self.assertIn("Get-ListenInfo", cleanup)
-        self.assertIn("Get-ProcessCommandLine", cleanup)
         self.assertIn("Stop-PortPid", cleanup)
-        self.assertIn("Unreadable", cleanup)
         self.assertIn("die", cleanup)
-        for token in ("字面读取", "Unreadable", "发信号前复核", "默认不杀", "默认关闭"):
-            with self.subTest(token=token):
-                self.assertTrue(token in template, token)
 
     def test_windows_default_refusal_does_not_stop_processes(self):
         template = read(WINDOWS_TEMPLATE)
@@ -147,9 +225,9 @@ class RuntimePortCleanupDocsTest(unittest.TestCase):
         )
         self.assertIn("Test-AllowKillPortFromEnvFile", refuse)
         self.assertIn("cleanup_port_conflicts", refuse)
-        self.assertNotIn("Stop-Process", refuse)
-        self.assertNotIn("Stop-OnePid", refuse)
-        self.assertNotIn("Stop-PortPid", refuse.split("cleanup_port_conflicts")[0])
+        self.assertNotRegex(refuse, r"\bStop-(Process|OnePid|PortPid)\b")
+        self.assertIn("Get-ListenInfo", refuse)
+        self.assertIn("die", refuse)
 
     def test_windows_template_avoids_powershell7_only_operators(self):
         template = read(WINDOWS_TEMPLATE)

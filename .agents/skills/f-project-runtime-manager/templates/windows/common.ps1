@@ -1,4 +1,4 @@
-# Windows 进程库。生成时原样复制为 scripts/runtime/windows/lib/common.ps1。
+﻿# Windows 进程库。生成时原样复制为 scripts/runtime/windows/lib/common.ps1。
 # 适用于 Windows PowerShell 5.1。这里没有项目名；身份和命令数组由 lib/app-<app>.ps1 提供。
 # 不要改写。不要使用 PowerShell 7 才有的语句连接符、三元运算符或空值合并运算符。
 
