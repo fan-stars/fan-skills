@@ -22,7 +22,28 @@ TEMPLATE_PACKAGE_URL_RE = re.compile(
     r"^(?:(?:git\+)?https?://gitee\.com/fan-stars/fan-base-vue3(?:\.git)?(?:/[^\s]*)?"
     r"|git@gitee\.com:fan-stars/fan-base-vue3(?:\.git)?)$"
 )
-EXCLUDED_DIRS = {".git", "target", "node_modules", "dist", ".cache"}
+EXCLUDED_DIRS = {
+    ".git",
+    "target",
+    "node_modules",
+    "dist",
+    ".cache",
+    "logs",
+    "log",
+    "cache",
+    "caches",
+    ".npm",
+    ".pnpm-store",
+    ".yarn",
+    ".turbo",
+    ".parcel-cache",
+    ".vite",
+    ".next",
+    ".nuxt",
+    ".output",
+    ".nyc_output",
+    "coverage",
+}
 EXCLUDED_FILES = {
     ".git",
     ".cache",
@@ -44,6 +65,10 @@ EXCLUDED_FILES = {
 EXCLUDED_SUFFIXES = (".log", ".lock", ".lockb")
 
 
+class ScanError(Exception):
+    pass
+
+
 def _excluded_dir(name):
     return name in EXCLUDED_DIRS or name.startswith("dist-")
 
@@ -52,22 +77,40 @@ def _excluded_file(name):
     return name in EXCLUDED_FILES or name.endswith(EXCLUDED_SUFFIXES)
 
 
+def _raise_walk_error(error):
+    raise error
+
+
 def _walk_files(root):
     root = Path(root)
-    if not root.is_dir() or root.is_symlink():
-        return
-    for dirpath, dirnames, filenames in os.walk(str(root), topdown=True, followlinks=False):
+    if root.is_symlink():
+        raise ScanError("scan root is a symlink: {}".format(root))
+    if not root.exists():
+        raise ScanError("scan root does not exist: {}".format(root))
+    if not root.is_dir():
+        raise ScanError("scan root is not a directory: {}".format(root))
+    for dirpath, dirnames, filenames in os.walk(
+        str(root),
+        topdown=True,
+        followlinks=False,
+        onerror=_raise_walk_error,
+    ):
         kept = []
         for name in sorted(dirnames):
-            if _excluded_dir(name) or os.path.islink(os.path.join(dirpath, name)):
+            if _excluded_dir(name):
                 continue
+            child = os.path.join(dirpath, name)
+            if os.path.islink(child):
+                raise ScanError("symlinked directory in scan tree: {}".format(child))
             kept.append(name)
         dirnames[:] = kept
         for name in sorted(filenames):
             if _excluded_file(name):
                 continue
             path = Path(dirpath) / name
-            if path.is_symlink() or not path.is_file():
+            if path.is_symlink():
+                raise ScanError("symlinked file in scan tree: {}".format(path))
+            if not path.is_file():
                 continue
             yield path
 
@@ -199,6 +242,8 @@ def _format(items):
 def scan_repo_tokens(workspace, backend, frontend, frontend_target_url=None):
     """扫描前后端子仓源码中的模板身份残留。"""
     workspace = Path(workspace)
+    if not workspace.is_dir():
+        raise ScanError("workspace not found: {}".format(workspace))
     has_frontend_target = bool(str(frontend_target_url or "").strip())
     found = []
     repos = (
@@ -207,6 +252,12 @@ def scan_repo_tokens(workspace, backend, frontend, frontend_target_url=None):
     )
     for role, directory in repos:
         root = workspace / directory
+        if root.is_symlink():
+            raise ScanError("{} directory is a symlink: {}".format(role, root))
+        if not root.exists():
+            raise ScanError("{} directory does not exist: {}".format(role, root))
+        if not root.is_dir():
+            raise ScanError("{} path is not a directory: {}".format(role, root))
         for path in _walk_files(root):
             text = _read_text(path)
             if text is None:
@@ -229,13 +280,25 @@ def scan_repo_tokens(workspace, backend, frontend, frontend_target_url=None):
 def scan_doc_paths(workspace):
     """扫描 AGENTS、openspec 与 .fan-skills 文档中的家目录绝对路径。"""
     workspace = Path(workspace)
+    if not workspace.is_dir():
+        raise ScanError("workspace not found: {}".format(workspace))
     candidates = []
-    for name in ("AGENTS.md", "README.md"):
-        path = workspace / name
-        if path.is_file() and not path.is_symlink():
-            candidates.append(path)
+    agents = workspace / "AGENTS.md"
+    if agents.is_symlink():
+        raise ScanError("AGENTS.md is a symlink: {}".format(agents))
+    if agents.exists():
+        if not agents.is_file():
+            raise ScanError("AGENTS.md is not a file: {}".format(agents))
+        candidates.append(agents)
     for root_name in ("openspec", ".fan-skills"):
-        candidates.extend(_walk_files(workspace / root_name))
+        root = workspace / root_name
+        if root.is_symlink():
+            raise ScanError("{} is a symlink: {}".format(root_name, root))
+        if not root.exists():
+            continue
+        if not root.is_dir():
+            raise ScanError("{} is not a directory: {}".format(root_name, root))
+        candidates.extend(_walk_files(root))
     seen = set()
     found = []
     for path in candidates:
@@ -278,7 +341,7 @@ def main(argv=None):
             )
         if args.scope in ("docs", "all"):
             found.extend(scan_doc_paths(workspace))
-    except OSError as error:
+    except (OSError, ScanError) as error:
         print("check_identity: {}".format(error), file=sys.stderr)
         return 1
     if found:

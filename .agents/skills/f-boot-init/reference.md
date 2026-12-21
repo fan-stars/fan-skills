@@ -32,7 +32,7 @@ SQL 注释、初始化脚本和当前文档里作为本项目库名出现的 `fa
 - 没给目标的仓库保持现状，不新建 `origin`。
 - 可只读查询目标是否为空（如 `git ls-remote --heads <目标地址>`），并把结果写进报告。
 - 报告分别写后端、前端仓库的模板 URL、目标 URL（如有）、跟踪状态与未推送事实。
-- 地址需能识别为 Gitee/GitHub/GitLab 常见 SSH 或 HTTPS 仓库地址。其他地址形式或无法解析的地址：在身份检查前停止并报告，不静默保留模板链接。
+- 地址需能解析为 SSH 或 HTTPS 仓库地址（Gitee/GitHub/GitLab 及未知主机都支持；未知主机按 package.json 规则只写 repository/homepage、删除模板 bugs）。本地路径、`file://`、缺少 owner/repo 或其他无法解析的地址形式：在身份检查前停止并报告，不静默保留模板链接。
 
 ## nginx.conf.example
 
@@ -66,7 +66,7 @@ python3 <skills-root>/f-boot-init/scripts/check_identity.py --workspace <工作�
 - 阶段 3 身份迁移后跑 `--scope repos`；阶段 6 在 README、known-issues 写完后、阶段 7 前跑 `--scope all`。给了前端目标远程时带 `--frontend-target-url`。
 - `scan_repo_tokens(workspace, backend, frontend, frontend_target_url=None)` 只遍历后端、前端仓库的文本文件，查 `fan-base`、`fan_base`、`cn.fanstars.base`、`fan-base-vue3`。排除 `.git`、`target`、`node_modules`、`dist`、`dist-*`、`.flattened-pom.xml`、`pom.xml.flattened`、`*.log`、`.cache` 与锁文件。
 - 允许项只有：后端 `pom.xml`（非 flattened）里 `<url>` 的 `https://gitee.com/fan-stars/fan-base(?:/.*)?`（含嵌套路径，但 `fan-base-vue3` 不算），以及未提供前端目标时前端 `package.json` 的 `repository.url`、`bugs.url`、`homepage` 模板 URL。远程名在 `.git` 内，不作为源码扫描；`AGENTS.md`、`.fan-skills/**` 中的合法 `fan-base` 文本不属于仓库 token 扫描。
-- `scan_doc_paths(workspace)` 只扫描工作区 `AGENTS.md`、`README.md`、`openspec/**`、`.fan-skills/**`，只查家目录绝对路径形如 `/Users/<name>/`、`/home/<name>/`、`C:\Users\<name>\`；不扫描 `scripts/runtime/**` 的 env/log/run，也不把合法 `fan-base` 文本判错。
+- `scan_doc_paths(workspace)` 只扫描工作区 `AGENTS.md`、`openspec/**`、`.fan-skills/**`（含生成的 `.fan-skills/f-boot/README.md`、`known-issues.md`），只查家目录绝对路径形如 `/Users/<name>/`、`/home/<name>/`、`C:\Users\<name>\`；不扫描工作区根 `README.md` 或 `scripts/runtime/**` 的 env/log/run，也不把合法 `fan-base` 文本判错。
 - 每项输出 `relative/path:line:<category>`：仓库 token 为 `repo-token`，文档绝对路径为 `absolute-path`。命中项写到 stderr，退出 1；全部通过标准输出唯一一行 `PASS`，退出 0。
 
 ## README 模板
