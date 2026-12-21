@@ -5,14 +5,7 @@ from pathlib import Path
 
 import yaml
 
-FIXTURE = (
-    Path(__file__).resolve().parents[6]
-    / "_demo-dir"
-    / "fan-boot-mini-demo-dir"
-    / ".fan-skills"
-    / "f-boot"
-    / "project.yaml"
-)
+FIXTURE = Path(__file__).resolve().parent / "fixtures" / "project.yaml"
 SCRIPT = Path(__file__).resolve().parents[1] / "scripts" / "check-project.py"
 
 
@@ -25,13 +18,21 @@ def load_checker():
 
 class ReferenceDirectoryTest(unittest.TestCase):
     def test_existing_reference_directory_must_be_declared_readonly(self):
-        data = yaml.safe_load(FIXTURE.read_text(encoding="utf-8"))
-        data.get("repositories", {}).pop("reference", None)
-        text = yaml.safe_dump(data, allow_unicode=True, sort_keys=False)
+        original = FIXTURE.read_bytes()
         checker = load_checker()
         with tempfile.TemporaryDirectory() as raw:
-            workspace = Path(raw)
-            (workspace / "reference").mkdir()
-            result = checker.check_text(text, workspace)
+            root = Path(raw)
+            project_file = root / "project.yaml"
+            project_file.write_bytes(original)
+            data = yaml.safe_load(project_file.read_text(encoding="utf-8"))
+            data.get("repositories", {}).pop("reference", None)
+            project_file.write_text(
+                yaml.safe_dump(data, allow_unicode=True, sort_keys=False),
+                encoding="utf-8",
+            )
+            workspace = root / "workspace"
+            (workspace / "reference").mkdir(parents=True)
+            result = checker.check_text(project_file.read_text(encoding="utf-8"), str(workspace))
+        self.assertEqual(FIXTURE.read_bytes(), original)
         self.assertFalse(result["ok"])
         self.assertTrue(any(item["error_code"] == "REFERENCE_INVALID" for item in result["errors"]))

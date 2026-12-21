@@ -6,8 +6,7 @@ from pathlib import Path
 
 import yaml
 
-WORKSPACE = Path(__file__).resolve().parents[6] / "_demo-dir" / "fan-boot-mini-demo-dir"
-FIXTURE = WORKSPACE / ".fan-skills" / "f-boot" / "project.yaml"
+FIXTURE = Path(__file__).resolve().parent / "fixtures" / "project.yaml"
 SCRIPT = Path(__file__).resolve().parents[1] / "scripts" / "check-project.py"
 
 
@@ -29,12 +28,15 @@ def user(ident, path, **extra):
 
 def with_frontends(items):
     original = FIXTURE.read_bytes()
-    data = yaml.safe_load(original.decode("utf-8"))
-    data["frontends"] = items
-    rendered = yaml.safe_dump(data, allow_unicode=True, sort_keys=False)
     with tempfile.TemporaryDirectory() as directory:
         target = Path(directory) / "project.yaml"
-        target.write_text(rendered, encoding="utf-8")
+        target.write_bytes(original)
+        data = yaml.safe_load(target.read_text(encoding="utf-8"))
+        data["frontends"] = items
+        target.write_text(
+            yaml.safe_dump(data, allow_unicode=True, sort_keys=False),
+            encoding="utf-8",
+        )
         text = target.read_text(encoding="utf-8")
     if FIXTURE.read_bytes() != original:
         raise AssertionError("夹具被写回")
@@ -42,27 +44,41 @@ def with_frontends(items):
 
 
 class FrontendsContractTest(unittest.TestCase):
+    def setUp(self):
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.workspace = Path(temporary.name).resolve()
+        sql_readme = self.workspace / "backend" / "sql" / "mysql" / "README.md"
+        sql_readme.parent.mkdir(parents=True)
+        sql_readme.write_text("# sql\n", encoding="utf-8")
+        catalog = self.workspace / "yudao-ui-admin-vue3" / "pnpm-workspace.yaml"
+        catalog.parent.mkdir(parents=True)
+        catalog.write_text("packages: []\n", encoding="utf-8")
+
     def test_absent_frontends_ok(self):
-        result = CHECKER.check_text(FIXTURE.read_text(encoding="utf-8"), str(WORKSPACE))
+        data = yaml.safe_load(FIXTURE.read_text(encoding="utf-8"))
+        data.pop("frontends", None)
+        text = yaml.safe_dump(data, allow_unicode=True, sort_keys=False)
+        result = CHECKER.check_text(text, str(self.workspace))
         self.assertTrue(result["ok"], result.get("errors"))
 
     def test_user_frontend_ok(self):
         text = with_frontends([user("shop", "shop-vue3")])
-        result = CHECKER.check_text(text, str(WORKSPACE))
+        result = CHECKER.check_text(text, str(self.workspace))
         self.assertTrue(result["ok"], result.get("errors"))
-        resolved = CHECKER.resolve_text(text, "read-facts", str(WORKSPACE), str(WORKSPACE))
+        resolved = CHECKER.resolve_text(text, "read-facts", str(self.workspace), str(self.workspace))
         self.assertTrue(resolved["ok"], resolved.get("errors"))
         shop = next(item for item in resolved["facts"]["frontends"] if item["id"] == "shop")
         self.assertEqual(shop["skill"], "f-boot-vue3")
 
     def test_app_and_app_mobile_ok(self):
         text = with_frontends([user("app", "app"), user("app-mobile", "app-mobile")])
-        result = CHECKER.check_text(text, str(WORKSPACE))
+        result = CHECKER.check_text(text, str(self.workspace))
         self.assertTrue(result["ok"], result.get("errors"))
 
     def test_nested_admin_rejected(self):
         text = with_frontends([user("extra", "yudao-ui-admin-vue3/extra")])
-        result = CHECKER.check_text(text, str(WORKSPACE))
+        result = CHECKER.check_text(text, str(self.workspace))
         self.assertFalse(result["ok"])
         self.assertIn(
             {"error_code": "PATH_OUTSIDE_ROOT", "field": "frontends[0].path"},
@@ -72,8 +88,8 @@ class FrontendsContractTest(unittest.TestCase):
     def test_dotdot_paths_normalized(self):
         disguised = with_frontends([user("extra", "missing/../yudao-ui-admin-vue3")])
         sibling = with_frontends([user("shop", "yudao-ui-admin-vue3/../shop")])
-        rejected = CHECKER.check_text(disguised, str(WORKSPACE))
-        accepted = CHECKER.check_text(sibling, str(WORKSPACE))
+        rejected = CHECKER.check_text(disguised, str(self.workspace))
+        accepted = CHECKER.check_text(sibling, str(self.workspace))
         self.assertFalse(rejected["ok"])
         self.assertIn(
             {"error_code": "PATH_OUTSIDE_ROOT", "field": "frontends[0].path"},
@@ -84,8 +100,8 @@ class FrontendsContractTest(unittest.TestCase):
     def test_role_and_skill_rejected(self):
         role_text = with_frontends([user("shop", "shop-vue3", role="admin")])
         skill_text = with_frontends([user("shop", "shop-vue3", skill="f-boot-other")])
-        role = CHECKER.check_text(role_text, str(WORKSPACE))
-        skill = CHECKER.check_text(skill_text, str(WORKSPACE))
+        role = CHECKER.check_text(role_text, str(self.workspace))
+        skill = CHECKER.check_text(skill_text, str(self.workspace))
         self.assertFalse(role["ok"])
         self.assertFalse(skill["ok"])
         self.assertIn(
@@ -101,7 +117,7 @@ class FrontendsContractTest(unittest.TestCase):
         before = FIXTURE.read_bytes()
         text = before.decode("utf-8")
         for operation in ("read-facts", "format", "rules-sync"):
-            result = CHECKER.resolve_text(text, operation, str(WORKSPACE), str(WORKSPACE))
+            result = CHECKER.resolve_text(text, operation, str(self.workspace), str(self.workspace))
             self.assertTrue(result["ok"], result.get("errors"))
             first = result["facts"]["frontends"][0]
             self.assertEqual(first["id"], "admin")
