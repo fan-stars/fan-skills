@@ -1,0 +1,803 @@
+import os
+import shlex
+import shutil
+import subprocess
+import tempfile
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+MAC_TEMPLATE = ROOT / "templates" / "macos" / "common.sh"
+LINUX_TEMPLATE = ROOT / "templates" / "linux" / "common.sh"
+TEMPLATES = (("macos", MAC_TEMPLATE), ("linux", LINUX_TEMPLATE))
+SKILL = ROOT / "SKILL.md"
+REFERENCE = ROOT / "reference.md"
+BASH = shutil.which("bash") or "/bin/bash"
+
+HARNESS = """#!/usr/bin/env bash
+set -euo pipefail
+STUB=__STUB__
+ENV_FILE=__ENV_FILE__
+APP_NAME="ledger"
+APP_KIND="java"
+APP_PORT_DEFAULT="8080"
+APP_PORT_VAR=""
+export PATH="$STUB/bin:$PATH"
+. __TEMPLATE__
+
+kill() {
+  printf '%s\\n' "$*" >> "$STUB/kill_calls"
+  return 0
+}
+
+pid_alive() {
+  local pid="$1" p
+  local dead=""
+  dead="$(cat "$STUB/dead" 2>/dev/null || true)"
+  for p in $dead; do
+    [[ "$p" == "$pid" ]] && return 1
+  done
+  return 0
+}
+
+process_matches() {
+  local pid="$1" p
+  local own=""
+  own="$(cat "$STUB/own" 2>/dev/null || true)"
+  for p in $own; do
+    [[ "$p" == "$pid" ]] && return 0
+  done
+  return 1
+}
+
+process_cmd() {
+  local pid="$1" n=1 file=""
+  if [[ -f "$STUB/count_$pid" ]]; then
+    n="$(cat "$STUB/count_$pid")"
+    n=$((n + 1))
+  fi
+  printf '%s' "$n" > "$STUB/count_$pid"
+  file="$STUB/cmd_${pid}_${n}"
+  if [[ ! -f "$file" ]]; then
+    file="$STUB/cmd_${pid}"
+  fi
+  if [[ -f "$file" ]]; then
+    cat "$file"
+  fi
+  return 0
+}
+
+stop_pid() {
+  local pid="$1" rc=0
+  printf '%s\\n' "$pid" >> "$STUB/stop_calls"
+  if [[ -f "$STUB/stop_rc_$pid" ]]; then
+    rc="$(cat "$STUB/stop_rc_$pid")"
+  fi
+  return "$rc"
+}
+
+port_pids() {
+  cat "$STUB/listen_pids" 2>/dev/null || true
+}
+
+port_listen_inodes() {
+  cat "$STUB/inodes" 2>/dev/null || true
+}
+
+port_probe() {
+  local n=1 line="" occ="" unr="" pids=""
+  if [[ -f "$STUB/probe_count" ]]; then
+    n="$(cat "$STUB/probe_count")"
+    n=$((n + 1))
+  fi
+  printf '%s' "$n" > "$STUB/probe_count"
+  line="$(sed -n "${n}p" "$STUB/probes")"
+  if [[ -z "$line" ]]; then
+    line="$(tail -n 1 "$STUB/probes")"
+  fi
+  IFS='|' read -r occ unr pids <<< "$line"
+  PORT_OCCUPIED="$occ"
+  PORT_UNREADABLE="$unr"
+  PORT_PIDS="$pids"
+  return 0
+}
+
+load_env_file "$ENV_FILE"
+refuse_port_conflict
+"""
+
+PARSER_HARNESS = """#!/usr/bin/env bash
+set -euo pipefail
+. __TEMPLATE__
+if allow_kill_port_from_env_file "$1"; then
+  echo ON
+else
+  echo OFF
+fi
+"""
+
+PROBE_HARNESS = """#!/usr/bin/env bash
+set -euo pipefail
+. __TEMPLATE__
+__EXTRA__
+port_probe 8080
+printf '%s|%s|%s\\n' "$PORT_OCCUPIED" "$PORT_UNREADABLE" "$PORT_PIDS"
+"""
+
+
+class PortKillTestBase(unittest.TestCase):
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory(prefix="port-kill-")
+        self.tmp = Path(self._tmp.name)
+        self._seq = 0
+
+    def tearDown(self):
+        self._tmp.cleanup()
+
+    def next_path(self, name):
+        self._seq += 1
+        return self.tmp / ("%02d-%s" % (self._seq, name))
+
+    def run_bash(self, script, env_extra=None, env_remove=()):
+        self._seq += 1
+        path = self.tmp / ("harness-%02d.sh" % self._seq)
+        path.write_text(script, encoding="utf-8")
+        env = os.environ.copy()
+        env.pop("ALLOW_KILL_PORT", None)
+        for key in env_remove:
+            env.pop(key, None)
+        if env_extra:
+            env.update({key: str(value) for key, value in env_extra.items()})
+        return subprocess.run(
+            [BASH, str(path)],
+            capture_output=True,
+            encoding="utf-8",
+            errors="replace",
+            env=env,
+            timeout=30,
+            check=False,
+        )
+
+    def write_text(self, path, text):
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text, encoding="utf-8")
+
+    def write_cleanup_state(
+        self,
+        case_dir,
+        probes,
+        cmds=None,
+        own=(),
+        stop_rcs=None,
+        dead=(),
+        listen_pids="111",
+        inodes="",
+    ):
+        stub = case_dir / "stub"
+        stub.mkdir(parents=True, exist_ok=True)
+        self.write_text(stub / "probes", "\n".join(probes) + "\n")
+        self.write_text(stub / "stop_calls", "")
+        self.write_text(stub / "kill_calls", "")
+        self.write_text(stub / "own", " ".join(str(pid) for pid in own) + "\n")
+        self.write_text(stub / "dead", " ".join(str(pid) for pid in dead) + "\n")
+        self.write_text(stub / "listen_pids", listen_pids)
+        self.write_text(stub / "inodes", inodes)
+        for pid, value in (cmds or {}).items():
+            if isinstance(value, (list, tuple)):
+                for index, item in enumerate(value, 1):
+                    self.write_text(stub / ("cmd_%s_%s" % (pid, index)), item)
+                self.write_text(stub / ("cmd_%s" % pid), value[-1])
+            else:
+                self.write_text(stub / ("cmd_%s" % pid), value)
+        for pid, rc in (stop_rcs or {}).items():
+            self.write_text(stub / ("stop_rc_%s" % pid), str(rc))
+        return stub
+
+    def list_lines(self, path):
+        if not path.exists():
+            return []
+        return [line for line in path.read_text(encoding="utf-8").splitlines() if line]
+
+
+class AllowKillPortFromEnvFileTests(PortKillTestBase):
+    def check_case(self, label, env_text, expected_on, shell_value=None, env_file=None):
+        with self.subTest(label=label):
+            case_dir = self.next_path(label.replace(" ", "-"))
+            case_dir.mkdir(parents=True, exist_ok=True)
+            if env_file is None:
+                env_file = case_dir / "ledger.env"
+                if env_text is not None:
+                    self.write_text(env_file, env_text)
+            script = PARSER_HARNESS.replace("__TEMPLATE__", shlex.quote(str(MAC_TEMPLATE)))
+            env_extra = {}
+            if shell_value is not None:
+                env_extra["ALLOW_KILL_PORT"] = shell_value
+            result = self.run_bash(
+                script.replace("$1", shlex.quote(str(env_file))),
+                env_extra=env_extra,
+            )
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(result.stdout.strip(), "ON" if expected_on else "OFF")
+
+    def test_literal_switch_rules(self):
+        cases = [
+            ("missing file", None, False),
+            ("missing key", "OTHER=1\n", False),
+            ("empty value", "ALLOW_KILL_PORT=\n", False),
+            ("zero", "ALLOW_KILL_PORT=0\n", False),
+            ("change-me", "ALLOW_KILL_PORT=change-me\n", False),
+            ("single one", "ALLOW_KILL_PORT=1\n", True),
+            (
+                "trimmed key and value",
+                "  ALLOW_KILL_PORT = 1  \n",
+                True,
+            ),
+            (
+                "commented line only",
+                "# ALLOW_KILL_PORT=1\n",
+                False,
+            ),
+            (
+                "comment plus single one",
+                "# ALLOW_KILL_PORT=0\nALLOW_KILL_PORT=1\n",
+                True,
+            ),
+            (
+                "two conflicting lines",
+                "ALLOW_KILL_PORT=1\nALLOW_KILL_PORT=0\n",
+                False,
+            ),
+            (
+                "two one lines",
+                "ALLOW_KILL_PORT=1\nALLOW_KILL_PORT=1\n",
+                False,
+            ),
+            (
+                "inline comment is not literal one",
+                "ALLOW_KILL_PORT=1 # enabled\n",
+                False,
+            ),
+            (
+                "different key prefix",
+                "ALLOW_KILL_PORT_EXTRA=1\n",
+                False,
+            ),
+            (
+                "carriage return trimmed",
+                "ALLOW_KILL_PORT=1\r\n",
+                True,
+            ),
+            (
+                "no trailing newline",
+                "ALLOW_KILL_PORT=1",
+                True,
+            ),
+        ]
+        for label, text, expected in cases:
+            self.check_case(label, text, expected)
+
+    def test_shell_environment_never_enables(self):
+        self.check_case(
+            "shell one with missing key",
+            "OTHER=1\n",
+            False,
+            shell_value="1",
+        )
+        self.check_case(
+            "shell one with empty value",
+            "ALLOW_KILL_PORT=\n",
+            False,
+            shell_value="1",
+        )
+        self.check_case(
+            "shell one with zero",
+            "ALLOW_KILL_PORT=0\n",
+            False,
+            shell_value="1",
+        )
+        self.check_case(
+            "file one ignores shell zero",
+            "ALLOW_KILL_PORT=1\n",
+            True,
+            shell_value="0",
+        )
+
+    def test_reads_only_the_given_file(self):
+        first = self.next_path("first.env")
+        second = self.next_path("second.env")
+        self.write_text(first, "OTHER=1\n")
+        self.write_text(second, "ALLOW_KILL_PORT=1\n")
+        script = PARSER_HARNESS.replace("__TEMPLATE__", shlex.quote(str(MAC_TEMPLATE)))
+        result = self.run_bash(script.replace("$1", shlex.quote(str(first))))
+        self.assertEqual(result.stdout.strip(), "OFF")
+        result = self.run_bash(script.replace("$1", shlex.quote(str(second))))
+        self.assertEqual(result.stdout.strip(), "ON")
+
+
+class DefaultRefusalTests(PortKillTestBase):
+    def test_closed_switch_keeps_refusal_without_kill(self):
+        env_cases = [
+            ("shell only", "", "1"),
+            ("empty key", "ALLOW_KILL_PORT=\n", "1"),
+            ("zero", "ALLOW_KILL_PORT=0\n", "1"),
+            ("change-me", "ALLOW_KILL_PORT=change-me\n", "1"),
+            (
+                "duplicate conflict",
+                "ALLOW_KILL_PORT=1\nALLOW_KILL_PORT=0\n",
+                "1",
+            ),
+        ]
+        for platform, template in TEMPLATES:
+            for label, env_text, shell_value in env_cases:
+                with self.subTest(platform=platform, case=label):
+                    case_dir = self.next_path("%s-%s" % (platform, label.replace(" ", "-")))
+                    stub = self.write_cleanup_state(
+                        case_dir,
+                        probes=["0|0|"],
+                        cmds={111: "java -jar foreign.jar", 222: "python old.py"},
+                        listen_pids="111 222",
+                    )
+                    env_file = case_dir / "ledger.env"
+                    self.write_text(env_file, env_text)
+                    script = HARNESS.replace("__STUB__", shlex.quote(str(stub)))
+                    script = script.replace("__ENV_FILE__", shlex.quote(str(env_file)))
+                    script = script.replace("__TEMPLATE__", shlex.quote(str(template)))
+                    result = self.run_bash(script, env_extra={"ALLOW_KILL_PORT": shell_value})
+                    self.assertNotEqual(result.returncode, 0, result.stdout)
+                    self.assertIn("端口 8080 已被其他 PID 占用: 111 222", result.stderr)
+                    self.assertEqual(self.list_lines(stub / "stop_calls"), [])
+                    self.assertEqual(self.list_lines(stub / "kill_calls"), [])
+                    self.assertEqual(self.list_lines(stub / "probe_count"), [])
+
+
+class CleanupEnabledTests(PortKillTestBase):
+    def run_cleanup(
+        self,
+        platform,
+        template,
+        probes,
+        cmds,
+        own=(),
+        stop_rcs=None,
+        dead=(),
+    ):
+        case_dir = self.next_path(platform)
+        stub = self.write_cleanup_state(
+            case_dir,
+            probes=probes,
+            cmds=cmds,
+            own=own,
+            stop_rcs=stop_rcs,
+            dead=dead,
+        )
+        env_file = case_dir / "ledger.env"
+        self.write_text(env_file, "ALLOW_KILL_PORT=1\n")
+        script = HARNESS.replace("__STUB__", shlex.quote(str(stub)))
+        script = script.replace("__ENV_FILE__", shlex.quote(str(env_file)))
+        script = script.replace("__TEMPLATE__", shlex.quote(str(template)))
+        result = self.run_bash(script)
+        stops = self.list_lines(stub / "stop_calls")
+        kills = self.list_lines(stub / "kill_calls")
+        return result, stops, kills
+
+    def test_terminates_each_foreign_pid_and_audits(self):
+        for platform, template in TEMPLATES:
+            with self.subTest(platform=platform):
+                result, stops, kills = self.run_cleanup(
+                    platform,
+                    template,
+                    probes=[
+                        "1|0|111 222",
+                        "1|0|111 222",
+                        "1|0|222",
+                        "1|0|222",
+                        "0|0|",
+                        "0|0|",
+                    ],
+                    cmds={
+                        111: "java -jar foreign-a.jar",
+                        222: "python3 old-server.py",
+                    },
+                )
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(stops, ["111", "222"])
+                self.assertEqual(kills, [])
+                self.assertIn("端口 8080 被外来 pid 111 占用，命令: java -jar foreign-a.jar", result.stderr)
+                self.assertIn("终止成功", result.stderr)
+                self.assertIn("java -jar foreign-a.jar", result.stderr)
+                self.assertIn("python3 old-server.py", result.stderr)
+
+    def test_pid_missing_at_recheck_is_not_signaled(self):
+        for platform, template in TEMPLATES:
+            with self.subTest(platform=platform):
+                result, stops, kills = self.run_cleanup(
+                    platform,
+                    template,
+                    probes=["1|0|111 222", "1|0|222", "1|0|222"],
+                    cmds={111: "java -jar a.jar", 222: "python b.py"},
+                )
+                self.assertNotEqual(result.returncode, 0)
+                self.assertEqual(stops, [])
+                self.assertEqual(kills, [])
+                self.assertIn("111", result.stderr)
+
+    def test_pid_not_alive_at_recheck_is_not_signaled(self):
+        for platform, template in TEMPLATES:
+            with self.subTest(platform=platform):
+                result, stops, kills = self.run_cleanup(
+                    platform,
+                    template,
+                    probes=["1|0|111", "1|0|111"],
+                    cmds={111: "java -jar a.jar"},
+                    dead=[111],
+                )
+                self.assertNotEqual(result.returncode, 0)
+                self.assertEqual(stops, [])
+                self.assertEqual(kills, [])
+
+    def test_empty_command_at_discovery_fails_without_kill(self):
+        for platform, template in TEMPLATES:
+            with self.subTest(platform=platform):
+                result, stops, kills = self.run_cleanup(
+                    platform,
+                    template,
+                    probes=["1|0|111"],
+                    cmds={111: ""},
+                )
+                self.assertNotEqual(result.returncode, 0)
+                self.assertEqual(stops, [])
+                self.assertEqual(kills, [])
+
+    def test_changed_or_empty_command_at_recheck_is_not_signaled(self):
+        for platform, template in TEMPLATES:
+            for label, commands in (
+                ("changed", ["java -jar a.jar", "java -jar other.jar"]),
+                ("became empty", ["java -jar a.jar", ""]),
+            ):
+                with self.subTest(platform=platform, case=label):
+                    result, stops, kills = self.run_cleanup(
+                        platform,
+                        template,
+                        probes=["1|0|111", "1|0|111"],
+                        cmds={111: commands},
+                    )
+                    self.assertNotEqual(result.returncode, 0)
+                    self.assertEqual(stops, [])
+                    self.assertEqual(kills, [])
+
+    def test_stop_failure_exits_nonzero_without_further_kill(self):
+        for platform, template in TEMPLATES:
+            with self.subTest(platform=platform):
+                result, stops, kills = self.run_cleanup(
+                    platform,
+                    template,
+                    probes=[
+                        "1|0|111 222",
+                        "1|0|111 222",
+                        "1|0|222",
+                    ],
+                    cmds={111: "java -jar a.jar", 222: "python b.py"},
+                    stop_rcs={111: 1},
+                )
+                self.assertNotEqual(result.returncode, 0)
+                self.assertEqual(stops, ["111"])
+                self.assertEqual(kills, [])
+                self.assertIn("终止失败", result.stderr)
+                self.assertIn("java -jar a.jar", result.stderr)
+
+    def test_residual_old_pid_after_stop_fails_without_more_kill(self):
+        for platform, template in TEMPLATES:
+            with self.subTest(platform=platform):
+                result, stops, kills = self.run_cleanup(
+                    platform,
+                    template,
+                    probes=[
+                        "1|0|111 222",
+                        "1|0|111 222",
+                        "1|0|111 222",
+                    ],
+                    cmds={111: "java -jar a.jar", 222: "python b.py"},
+                )
+                self.assertNotEqual(result.returncode, 0)
+                self.assertEqual(stops, ["111"])
+                self.assertEqual(kills, [])
+                self.assertIn("111", result.stderr)
+
+    def test_new_pid_after_stop_fails_without_more_kill(self):
+        for platform, template in TEMPLATES:
+            with self.subTest(platform=platform):
+                result, stops, kills = self.run_cleanup(
+                    platform,
+                    template,
+                    probes=[
+                        "1|0|111 222",
+                        "1|0|111 222",
+                        "1|0|222 333",
+                    ],
+                    cmds={111: "java -jar a.jar", 222: "python b.py"},
+                )
+                self.assertNotEqual(result.returncode, 0)
+                self.assertEqual(stops, ["111"])
+                self.assertEqual(kills, [])
+                self.assertIn("333", result.stderr)
+
+    def test_new_pid_before_signal_fails_without_kill(self):
+        for platform, template in TEMPLATES:
+            with self.subTest(platform=platform):
+                result, stops, kills = self.run_cleanup(
+                    platform,
+                    template,
+                    probes=["1|0|111", "1|0|111 333"],
+                    cmds={111: "java -jar a.jar"},
+                )
+                self.assertNotEqual(result.returncode, 0)
+                self.assertEqual(stops, [])
+                self.assertEqual(kills, [])
+                self.assertIn("333", result.stderr)
+
+    def test_unreadable_probe_fails_before_cleanup(self):
+        cases = [
+            ("unreadable flag", "1|1|111"),
+            ("occupied without pids", "1|0|"),
+            ("unreadable no listener", "0|1|"),
+        ]
+        for platform, template in TEMPLATES:
+            for label, initial in cases:
+                with self.subTest(platform=platform, case=label):
+                    result, stops, kills = self.run_cleanup(
+                        platform,
+                        template,
+                        probes=[initial, initial],
+                        cmds={111: "java -jar a.jar"},
+                    )
+                    self.assertNotEqual(result.returncode, 0)
+                    self.assertEqual(stops, [])
+                    self.assertEqual(kills, [])
+
+    def test_unreadable_after_stop_fails_closed(self):
+        for platform, template in TEMPLATES:
+            for label, after in (
+                ("unreadable flag", "1|1|222"),
+                ("occupied without pids", "1|0|"),
+            ):
+                with self.subTest(platform=platform, case=label):
+                    result, stops, kills = self.run_cleanup(
+                        platform,
+                        template,
+                        probes=[
+                            "1|0|111 222",
+                            "1|0|111 222",
+                            after,
+                        ],
+                        cmds={111: "java -jar a.jar", 222: "python b.py"},
+                    )
+                    self.assertNotEqual(result.returncode, 0)
+                    self.assertEqual(stops, ["111"])
+                    self.assertEqual(kills, [])
+
+    def test_final_probe_catches_residual_listener(self):
+        for platform, template in TEMPLATES:
+            with self.subTest(platform=platform):
+                result, stops, kills = self.run_cleanup(
+                    platform,
+                    template,
+                    probes=[
+                        "1|0|111",
+                        "1|0|111",
+                        "0|0|",
+                        "1|0|111",
+                    ],
+                    cmds={111: "java -jar a.jar"},
+                )
+                self.assertNotEqual(result.returncode, 0)
+                self.assertEqual(stops, ["111"])
+                self.assertEqual(kills, [])
+
+    def test_own_application_pid_is_never_stopped(self):
+        for platform, template in TEMPLATES:
+            with self.subTest(platform=platform):
+                result, stops, kills = self.run_cleanup(
+                    platform,
+                    template,
+                    probes=[
+                        "1|0|111 222",
+                        "1|0|111 222",
+                        "1|0|222",
+                        "1|0|222",
+                        "1|0|222",
+                    ],
+                    cmds={111: "java -jar foreign.jar", 222: "java -jar ledger.jar"},
+                    own=[222],
+                )
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(stops, ["111"])
+                self.assertEqual(kills, [])
+
+    def test_only_own_application_pid_is_noop(self):
+        for platform, template in TEMPLATES:
+            with self.subTest(platform=platform):
+                result, stops, kills = self.run_cleanup(
+                    platform,
+                    template,
+                    probes=["1|0|222"],
+                    cmds={222: "java -jar ledger.jar"},
+                    own=[222],
+                )
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(stops, [])
+                self.assertEqual(kills, [])
+
+
+class PortProbeTests(PortKillTestBase):
+    def run_probe(self, platform, template, path=None, extra="", env_extra=None):
+        script = PROBE_HARNESS.replace("__TEMPLATE__", shlex.quote(str(template)))
+        script = script.replace("__EXTRA__", extra)
+        if path is None:
+            return self.run_bash(script, env_extra=env_extra)
+        env = os.environ.copy()
+        env.pop("ALLOW_KILL_PORT", None)
+        env["PATH"] = path
+        if env_extra:
+            env.update({key: str(value) for key, value in env_extra.items()})
+        self._seq += 1
+        case = self.tmp / ("probe-path-%02d.sh" % self._seq)
+        case.write_text(script, encoding="utf-8")
+        return subprocess.run(
+            [BASH, str(case)],
+            capture_output=True,
+            encoding="utf-8",
+            errors="replace",
+            env=env,
+            timeout=30,
+            check=False,
+        )
+
+    def make_lsof(self, out_text, status):
+        case_dir = self.next_path("lsof")
+        bin_dir = case_dir / "bin"
+        bin_dir.mkdir(parents=True)
+        out_file = case_dir / "out"
+        status_file = case_dir / "status"
+        out_file.write_text(out_text, encoding="utf-8")
+        status_file.write_text(str(status), encoding="utf-8")
+        lsof = bin_dir / "lsof"
+        lsof.write_text(
+            "#!/bin/sh\ncat \"$LSOF_OUT\"\nexit \"$(cat \"$LSOF_STATUS\")\"\n",
+            encoding="utf-8",
+        )
+        lsof.chmod(0o755)
+        base_path = os.environ.get("PATH", "")
+        path = "%s%s%s" % (bin_dir, os.pathsep, base_path)
+        return path, {"LSOF_OUT": str(out_file), "LSOF_STATUS": str(status_file)}
+
+    def run_mac_probe(self, out_text, status):
+        path, env = self.make_lsof(out_text, status)
+        return self.run_probe("macos", MAC_TEMPLATE, path=path, env_extra=env)
+
+    def test_macos_uses_lsof_exit_status_and_pids(self):
+        cases = [
+            ("no listener", "", 1, "0|0|"),
+            ("duplicate and unsorted pids", "222\n111\n111\n", 0, "1|0|111 222"),
+            ("empty success is not readable", "", 0, "1|1|"),
+            ("error exit is unreadable", "", 2, "0|1|"),
+            ("malformed pid is unreadable", "111\nabc\n", 0, "1|1|111"),
+        ]
+        for label, out_text, status, expected in cases:
+            with self.subTest(case=label):
+                result = self.run_mac_probe(out_text, status)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(result.stdout.strip(), expected)
+
+    def test_macos_missing_lsof_is_unreadable(self):
+        empty_bin = self.next_path("empty-bin")
+        empty_bin.mkdir(parents=True)
+        result = self.run_probe("macos", MAC_TEMPLATE, path=str(empty_bin))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout.strip(), "0|1|")
+
+    def make_ss(self, out_text, status):
+        case_dir = self.next_path("ss")
+        bin_dir = case_dir / "bin"
+        bin_dir.mkdir(parents=True)
+        out_file = case_dir / "out"
+        status_file = case_dir / "status"
+        out_file.write_text(out_text, encoding="utf-8")
+        status_file.write_text(str(status), encoding="utf-8")
+        ss = bin_dir / "ss"
+        ss.write_text(
+            "#!/bin/sh\ncat \"$SS_OUT\"\nexit \"$(cat \"$SS_STATUS\")\"\n",
+            encoding="utf-8",
+        )
+        ss.chmod(0o755)
+        base_path = os.environ.get("PATH", "")
+        path = "%s%s%s" % (bin_dir, os.pathsep, base_path)
+        return path, {"SS_OUT": str(out_file), "SS_STATUS": str(status_file)}
+
+    def run_linux_probe(self, ss_text, ss_status, inodes):
+        case_dir = self.next_path("linux-probe")
+        case_dir.mkdir(parents=True, exist_ok=True)
+        inodes_file = case_dir / "inodes"
+        inodes_file.write_text(inodes, encoding="utf-8")
+        path, env = self.make_ss(ss_text, ss_status)
+        extra = "port_listen_inodes() { cat %s; }\n" % shlex.quote(str(inodes_file))
+        return self.run_probe("linux", LINUX_TEMPLATE, path=path, extra=extra, env_extra=env)
+
+    def test_linux_combines_inodes_and_ss_pids(self):
+        line_one = 'LISTEN 0 511 *:8080 *:* users:(("java",pid=222,fd=6))\n'
+        line_two = 'LISTEN 0 511 *:8080 *:* users:(("java",pid=111,fd=7))\n'
+        no_pid = "LISTEN 0 511 *:8080 *:*\n"
+        cases = [
+            ("idle", "", 0, "", "0|0|"),
+            ("pids from ss", line_one + line_two, 0, "12345\n", "1|0|111 222"),
+            ("line without pid", line_one + no_pid, 0, "12345\n", "1|1|222"),
+            ("occupied inodes no output", "", 0, "12345\n", "1|1|"),
+            ("pid-less listener", no_pid, 0, "", "1|1|"),
+            ("ss failure", "", 1, "12345\n", "1|1|"),
+            ("ss error", "", 2, "", "0|1|"),
+            ("malformed pid", 'LISTEN 0 511 *:8080 *:* users:(("java",pid=,fd=6))\n', 0, "", "1|1|"),
+            ("suffixed pid", 'LISTEN 0 511 *:8080 *:* users:(("java",pid=12x,fd=6))\n', 0, "", "1|1|"),
+        ]
+        for label, out_text, status, inodes, expected in cases:
+            with self.subTest(case=label):
+                result = self.run_linux_probe(out_text, status, inodes)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(result.stdout.strip(), expected)
+
+    def test_linux_missing_ss_is_unreadable_even_with_listener(self):
+        empty_bin = self.next_path("empty-bin")
+        empty_bin.mkdir(parents=True)
+        extra = "port_listen_inodes() { printf '%s\\n' 12345; }\n"
+        result = self.run_probe("linux", LINUX_TEMPLATE, path=str(empty_bin), extra=extra)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout.strip(), "1|1|")
+
+    def test_linux_missing_ss_is_unreadable_without_listener(self):
+        empty_bin = self.next_path("empty-bin")
+        empty_bin.mkdir(parents=True)
+        extra = "port_listen_inodes() { return 0; }\n"
+        result = self.run_probe("linux", LINUX_TEMPLATE, path=str(empty_bin), extra=extra)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout.strip(), "0|1|")
+
+
+class TemplateAndDocTests(PortKillTestBase):
+    def test_templates_parse_with_bash_n(self):
+        for platform, template in TEMPLATES:
+            with self.subTest(platform=platform):
+                result = subprocess.run(
+                    [BASH, "-n", str(template)],
+                    capture_output=True,
+                    text=True,
+                    check=False,
+                )
+                self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_templates_avoid_bash4_only_constructs(self):
+        for platform, template in TEMPLATES:
+            with self.subTest(platform=platform):
+                text = template.read_text(encoding="utf-8")
+                self.assertNotIn("declare -A", text)
+                self.assertNotIn("mapfile", text)
+                self.assertNotIn(",,}", text)
+
+    def test_docs_describe_switch_and_default_behavior(self):
+        skill = SKILL.read_text(encoding="utf-8")
+        reference = REFERENCE.read_text(encoding="utf-8")
+        for name, text in (("SKILL.md", skill), ("reference.md", reference)):
+            with self.subTest(doc=name):
+                self.assertIn("ALLOW_KILL_PORT", text)
+                self.assertIn("ALLOW_KILL_PORT=", text)
+        for token in (
+            "PORT_OCCUPIED",
+            "PORT_UNREADABLE",
+            "字面",
+            "默认",
+            "命令行",
+            "逐个",
+        ):
+            with self.subTest(token=token):
+                self.assertIn(token, reference)
+
+
+if __name__ == "__main__":
+    unittest.main()

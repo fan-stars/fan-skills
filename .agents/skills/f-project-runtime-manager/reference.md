@@ -121,7 +121,9 @@ example 从可执行模块 `src/main/resources` 的基础配置收集占位符�
 
 名字含 `PASSWORD`、`SECRET`、`TOKEN`、`ACCESS_KEY`、`PRIVATE_KEY` 或 `_KEY` 的，值写 `change-me`。注释只说明配置里有缺省，不抄缺省口令。其余键值留空，注释写配置缺省。
 
-example 始终包含空的 `PORT_WAIT_SECONDS=`。`JAVA_REQUIRED` 非空时另写空的 `JAVA_HOME=`，注释只写要求的主版本。不导出 `SERVER_PORT`。脚本加载 env 时跳过空值和 `change-me`，避免覆盖项目自带配置。真实 env 不存在时复制 example，已存在则不覆盖。
+example 始终包含空的 `PORT_WAIT_SECONDS=` 与空的 `ALLOW_KILL_PORT=`。后者默认关闭，生成器不写 `1`；已有真实 env 没有该键等价关闭。`JAVA_REQUIRED` 非空时另写空的 `JAVA_HOME=`，注释只写要求的主版本。不导出 `SERVER_PORT`。脚本加载 env 时跳过空值和 `change-me`，避免覆盖项目自带配置。真实 env 不存在时复制 example，已存在则不覆盖。
+
+`ALLOW_KILL_PORT` 只从当前应用真实 env 文件字面读取，不从调用 shell 继承，也不因其他应用的 env 开启；后端 env 只影响后端端口，前端 env 只影响前端端口。开启条件、探测三态与清理边界见 6.8。
 
 端口只读：Java 读生效配置里的 `server.port`；Vite 读 `server.port`；Next 读脚本中的 `-p` 或 `PORT`。status 在读到端口时打印它。
 
@@ -138,7 +140,7 @@ scripts/runtime/*/logs/
 
 ## 6. 进程文件
 
-`macos` 的进程控制以 [templates/macos/common.sh](templates/macos/common.sh) 为准，生成时原样复制为 `scripts/runtime/macos/lib/common.sh`。`linux` 的进程控制以 [templates/linux/common.sh](templates/linux/common.sh) 为准，生成时原样复制为 `scripts/runtime/linux/lib/common.sh`。`windows` 的进程控制以 [templates/windows/common.ps1](templates/windows/common.ps1) 为准，生成时原样复制为 `scripts/runtime/windows/lib/common.ps1`。不要改写这三份进程库，也不要跨系统复制。6.2 与 6.3 是 bash 进程库的行为；平台差别在 6.5、6.6 与 6.7。
+`macos` 的进程控制以 [templates/macos/common.sh](templates/macos/common.sh) 为准，生成时原样复制为 `scripts/runtime/macos/lib/common.sh`。`linux` 的进程控制以 [templates/linux/common.sh](templates/linux/common.sh) 为准，生成时原样复制为 `scripts/runtime/linux/lib/common.sh`。`windows` 的进程控制以 [templates/windows/common.ps1](templates/windows/common.ps1) 为准，生成时原样复制为 `scripts/runtime/windows/lib/common.ps1`。不要改写这三份进程库，也不要跨系统复制。6.2 与 6.3 是 bash 进程库的行为；平台差别在 6.5、6.6 与 6.7，端口清理开关见 6.8。
 
 | 文件 | 内容 |
 | --- | --- |
@@ -204,6 +206,8 @@ Node 的应用进程是 dev server 本身，不是包管理器包装进程。Vit
 停掉 Node 应用进程后，沿父进程向上。父进程的命令行属于这次的包管理器，且工作目录是候选根或该包目录时，用同样的 TERM、等待、KILL 停掉它。遇到 PID 1，或父进程不属于该应用，就停止上溯。不要停 IDE 或其他无关父进程。
 
 `start` 发现应用 PID 仍属于本应用时，先完成停止，再按本次参数启动。只有确认本 PID 正在监听时，才打印应用名、模式、pid、日志路径、配置路径和端口。
+
+端口被其他 PID 占用时默认保持拒绝：列出这些 PID 并失败，不杀它们。只有当前应用真实 env 字面设置 `ALLOW_KILL_PORT=1` 时，macOS/Linux 才按 6.8 清理外来监听 PID；本应用与父进程不在此列。
 
 ### 6.4 Windows
 
@@ -273,6 +277,22 @@ Java `run` 用全限定主类名。`jar` 用 `target/<finalName>.jar`，工作�
 - 启动 Java 时把 `stdout.encoding`、`stderr.encoding`、`sun.stdout.encoding`、`sun.stderr.encoding` 设为 UTF-8。`jar` 写在 `java` 命令里、`-jar` 之前。`run` 写进 `JAVA_TOOL_OPTIONS`，让 Maven 或 Gradle 拉起的 JVM 继承。这样 `System.out` 不再按代码页 936 写入日志。
 - JDK 只查已设置的 `JAVA_HOME`、当前 `java`，以及 Program Files 下的 Java、Eclipse Adoptium 这类安装目录。不要写死某一台机器的用户目录。
 
+### 6.8 端口清理开关（macOS/Linux）
+
+`config/<app>.env.example` 始终包含空的 `PORT_WAIT_SECONDS=` 与空的 `ALLOW_KILL_PORT=`，默认关闭；生成器不写 `1`，也不覆盖已有真实 env。真实 env 已有且缺少该键时等价关闭。
+
+开关只从当前应用的 `config/<app>.env` 字面读取：跳过空行和以 `#` 开头的注释行，只看未注释赋值里键去首尾空白后等于 `ALLOW_KILL_PORT` 的行。仅当恰有一行且值去首尾空白后精确等于字符串 `1` 才开启；缺失、空值、`0`、`change-me`、两行以上（即使都是 `1`）或其它值一律关闭。不得从调用 shell 继承同名变量；`load_env_file` 跳过空值不代表开关读取环境变量。
+
+`refuse_port_conflict` 在开关关闭时保持原拒绝文案和流程：发现占用端口的外来 PID 就列出并失败，不杀它们。开关开启时先取端口探测结果，再进入 `cleanup_port_conflicts`。
+
+- `port_probe <port>` 只设置三个全局量（不打印）：`PORT_PIDS` 为去重排序后的监听 PID；`PORT_OCCUPIED` 为 `0|1` 表示端口确有监听；`PORT_UNREADABLE` 为 `0|1` 表示探测工具缺失/失败，或 `PORT_OCCUPIED=1` 但读不到完整 PID 集合。任何 `PORT_UNREADABLE=1`，或 `PORT_OCCUPIED=1` 且 `PORT_PIDS` 为空，都直接失败，不开始清理。
+  - macOS 用 `lsof -nP -iTCP:<port> -sTCP:LISTEN -t` 的退出码区分：`0` 有监听并解析 PID，`1` 无监听，其它或命令缺失是不可读。`0` 但输出为空、含非数字或没有有效 PID 也记不可读，不能把空输出当成空闲。
+  - Linux 合并 `port_listen_inodes` 与 `ss -H -ltnp "sport = :<port>"`：`ss` 缺失、退出非 0，或任一监听行缺少 `pid=`、PID 格式非法、有监听却无 PID，都记不可读；`/proc` 确认有监听但 `ss` 无输出也记不可读。探测工具失败不能当作空闲。
+- 开启后先用 `process_matches` 过滤掉本应用的监听 PID；对外部 PID 逐个读取非空命令行并写到标准错误审计（端口、PID、命令行）。读不到命令行就失败，不杀。
+- 对每个外部 PID 按顺序处理：发信号前重新 `port_probe` 同一端口，复核该 PID 仍存活、仍在 `PORT_PIDS`、命令行仍与最初记录完全一致且仍未匹配本应用。若出现不属于最初外部集合的新监听 PID，或已停止的 PID 又出现，立即失败。任何一项不满足都不对该 PID 发信号并退出非零。读取命令行与发信号之间无法消除操作系统级 PID 复用窗口，因此用紧邻发信号前的复核加只操作这个 PID 来缩小，不扩大到父进程、其它端口或同名进程。
+- 只通过 `stop_pid <pid>` 逐个 PID 终止（TERM，等待现有宽限，必要时仅对同一 PID 发 KILL），输出终止成功或失败的审计文本（含端口、PID、记录的命令行）。停止失败立即非零退出，不继续后续 PID。
+- 每停一个 PID 后以及全部结束后重新探测：不可读、该 PID 仍监听、已停止 PID 残留、出现新监听 PID 或端口仍有监听都立即非零退出。全程不杀本应用 PID、不沿父进程上溯、不操作其它端口；不打印 env 内容或口令。
+
 ## 7. 生成前复查
 
 - [ ] 只写了 `scripts/runtime/<os>/`，且 `<os>` 是本次目标系统
@@ -283,6 +303,7 @@ Java `run` 用全限定主类名。`jar` 用 `target/<finalName>.jar`，工作�
 - [ ] 没有 `killall`、`pkill`、`taskkill /IM java`
 - [ ] 没有修改项目原配置
 - [ ] example 中没有真实口令
+- [ ] example 含空的 `PORT_WAIT_SECONDS=` 与 `ALLOW_KILL_PORT=`；除用户明确授权外不写 `ALLOW_KILL_PORT=1`
 - [ ] `macos` 的 `lib/common.sh` 与 `templates/macos/common.sh` 一致，没有改写
 - [ ] `linux` 的 `lib/common.sh` 与 `templates/linux/common.sh` 一致，没有改写
 - [ ] `windows` 的 `lib/common.ps1` 与 `templates/windows/common.ps1` 一致，没有改写
