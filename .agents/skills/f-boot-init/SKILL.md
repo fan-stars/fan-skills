@@ -27,22 +27,39 @@ requires:
 - 未经明确授权不建库、不改名、不删库。
 - 不改仓库 `.env`、`application*.yaml` 来应付端口、验证码、租户或加密。端口只写运行时 env。
 - 工作区根 `.gitignore` 不可写，或已是符号链接、非普通文件（目录、FIFO 等）、不可读、硬链接数 > 1：停止，不进入阶段 3。
+- 用户只给了 MySQL 或 Redis 的端口或口令、没给 Docker 目录：停在阶段 1，要求补目录，不把端口口令直接写进 env。
+- 给出的 Docker 目录路径不存在或不是目录：停在阶段 1，报告该路径。
+- 读不到后端根 `pom.xml` 的 `java.version`，或找不到主版本足够的 JDK：停在阶段 4 前，不跑 `package`。
+- compose 文件不存在、端口映射读不到：停止并报告缺哪一项，不写半套 env，不改仓库配置。MySQL 口令读不到：停止。Redis 没有 `--requirepass`：写空 `FAN_REDIS_PASSWORD`，继续。
+- 用户给出 Docker 目录但容器未运行且未授权启动，或拒绝启动、未答复：停在阶段 5 之后，不进入阶段 6。
 - 前一阶段失败就不进入下一阶段。
 
 ## 阶段
 
 ```text
-- [ ] 1. 确认项目名与空目标目录
+- [ ] 1. 确认项目名与空目标目录；收取 MySQL/Redis Docker 目录
 - [ ] 2. 拉取并改名，origin 改名为 fan-base，解除上游；写工作区根 `.gitignore`
 - [ ] 3. 身份迁移（见 reference.md）。没有 `<parent>` 的 pom 只改自身 `groupId` 与根 artifact，不要求 parent 块
-- [ ] 4. 后端 mvn clean 与 package；前端 pnpm install --frozen-lockfile 与 pnpm build:prod
-- [ ] 5. 调用 f-project-runtime-manager
+- [ ] 4. JDK 门禁后后端 mvn clean 与 package；前端 pnpm install --frozen-lockfile 与 pnpm build:prod
+- [ ] 5. 调用 f-project-runtime-manager；返回后写空的 `JAVA_HOME` 与 `PORT_WAIT_SECONDS`，有 Docker 目录则写运行时 env
 - [ ] 6. 写 profile；项目事实交给 f-boot-core，骨架交给 f-workspace-rules，Boot 规则交给 f-boot-rules
-- [ ] 7. start-all，接口三步，有浏览器则三点界面
-- [ ] 8. 完成报告十项
+- [ ] 7. start-all，接口三步，有浏览器则三点界面；端口等待 360 秒
+- [ ] 8. 完成报告
 ```
 
 项目名规范成小写短横线，与原话不同先确认。规范化后再匹配 `^[a-z0-9][a-z0-9-]*$`；不匹配就停，不改名。`BACKEND_DIR` 等于项目名。`FRONTEND_DIR` 加 `-vue3`。`MAVEN_GROUP_ID` 为 `cn.fanstars.` 加项目名。库名把短横线换成下划线。Java 包名保持 `cn.fanstars`。
+
+阶段 1 收取 MySQL/Redis Docker 目录。Docker 输入只接受目录。用户在初始化请求里给出 MySQL 目录、Redis 目录或两者：记下这些路径，供阶段 5 之后使用。用户没给目录：不询问，不猜测本机容器，阶段 5 之后不改 Docker 相关 env。用户只给了端口或口令、没给目录：停在阶段 1，要求补目录，不把端口口令直接写进 env。给出的路径不存在或不是目录：停在阶段 1，报告该路径。
+
+## JDK 门禁
+
+阶段 4 开始前：
+
+1. 读后端根 `pom.xml` 的 `java.version`。读不到就停，报告缺字段。
+2. 判定 Maven 将使用的 JDK：已设置 `JAVA_HOME` 时用 `$JAVA_HOME/bin/java`，否则用 `PATH` 上的 `java`。读该 `java` 的主版本。
+3. 该主版本大于或等于要求：继续。若此时 `JAVA_HOME` 未设置，把该 `java` 所属的 JDK 根目录记为后续构建用的 `JAVA_HOME`。
+4. 该主版本低于要求：按这个顺序找足够新的 JDK：当前 `JAVA_HOME`（若有）；`PATH` 上的 `java`；常见安装位置 `/usr/lib/jvm`、`/usr/java`、`/opt/java`、`$HOME/.sdkman/candidates/java`。找到后，本阶段后续 `mvn` 都使用该 `JAVA_HOME`。
+5. 找不到：停止，报告要求的主版本和 Maven 将使用的主版本，不跑 `package`。
 
 ## 构建与脚本
 
@@ -55,7 +72,23 @@ mvn -pl fan-server -am package -DskipTests
 
 前端没有 pnpm 就停。`build:prod` 的产物目录读该 mode 的 `VITE_OUT_DIR`，当前模板是 `dist-prod`，目录非空才算过。
 
-然后调用 `f-project-runtime-manager`。该技能不可用就停，不手写第二套脚本。脚本已存在且与探测不一致时，先给差异，确认前不覆盖。技能返回后，若 `scripts/runtime/${os}/config/${前端基名}.env` 没有非空 `VITE_PORT`，写入 `VITE_PORT=5173`。只有空值不算已配置。
+然后调用 `f-project-runtime-manager`。该技能不可用就停，不手写第二套脚本。不改 `f-project-runtime-manager`。脚本已存在且与探测不一致时，先给差异，确认前不覆盖。技能返回后，若 `scripts/runtime/${os}/config/${前端基名}.env` 没有非空 `VITE_PORT`，写入 `VITE_PORT=5173`。只有空值不算已配置。
+
+阶段 5 返回后：若后端运行时 env 的 `JAVA_HOME` 为空，写入阶段 4 选定的 `JAVA_HOME`；已有非空值不覆盖。若后端与前端运行时 env 的 `PORT_WAIT_SECONDS` 为空，写成 `360`，即 `PORT_WAIT_SECONDS=360`；已有非空值不覆盖。不改运行时技能的 180 秒缺省。
+
+仅当阶段 1 记下了 MySQL 目录或 Redis 目录时，才根据 Docker 目录解析 compose 与口令，写入后端运行时 env。口令只写入已忽略的运行时 env，不写仓库 `.env`、`application*.yaml`、`AGENTS.md`、`config.yaml`。example 口令位保持运行时技能的 `change-me`。用户没给 Docker 目录时，保持运行时技能刚写出的 env，不猜测本机容器。
+
+先解析阶段 1 记下的全部 Docker 目录，全部成功后再写运行时 env。任一目录失败：停止，不写半套 env。
+
+端口映射接受短语法 `HOST:CONTAINER`、`IP:HOST:CONTAINER`，以及长语法的 `published`/`target`。宿主机端口取映射到容器端口的 `HOST` 或 `published`，不取 IP。`${VAR}` 先用该目录 `.env` 插值。
+
+MySQL 目录：读该目录下的 `docker-compose.yml`、`docker-compose.yaml` 或 `compose.yaml`。宿主机端口取映射到容器 `3306` 的宿主机端口。用户名缺省 `root`。口令优先读该目录 `.env` 的 `MYSQL_ROOT_PASSWORD`，否则读 compose 里的同名变量。MySQL 口令读不到：停止。写入后端运行时 env：`FAN_DB_HOST=127.0.0.1`、`FAN_DB_PORT`、`FAN_DB_USERNAME`、`FAN_DB_PASSWORD`、`FAN_DB_NAME`（库名仍是项目名，短横线换下划线）。
+
+Redis 目录：同样读 compose。宿主机端口取映射到容器 `6379` 的宿主机端口。口令从 compose `command` 的 `--requirepass` 读取；没有 `--requirepass` 则写空，表示无密码，继续。有 `--requirepass` 但读不到值：停止。写入：`FAN_REDIS_HOST=127.0.0.1`、`FAN_REDIS_PORT`、`FAN_REDIS_PASSWORD`。`FAN_REDIS_DATABASE` 保持 `0`，除非用户另行指定。
+
+compose 文件不存在、端口映射读不到：停止并报告缺哪一项，不写半套 env，不改仓库配置。MySQL 口令读不到：停止。Redis 没有 `--requirepass`：写空 `FAN_REDIS_PASSWORD`，继续。
+
+容器是否在运行：用 compose 里的 `container_name`，没有则用服务名，再查 `docker ps`。容器未在运行：报告容器名与目录，询问是否启动。未授权不执行 `docker-compose up`，也不执行 `docker compose up`。用户拒绝启动或未答复：停在本步，不进入阶段 6。
 
 ## 工作区忽略
 
@@ -70,7 +103,7 @@ mvn -pl fan-server -am package -DskipTests
 3. 子智能体按 `f-workspace-rules` 的「合并执行」产出三段文本。父模型不改写三段。只读审计对照 `references/audit-prompt.md`。审计通过才进入下一步。
 4. 三段文本从标准输入交给 `f-workspace-rules` 的 `scripts/sync.py --apply --workspace ${工作区根} --database-name ${库名}`。不得省略。完成前检查填值槽不得残留，命令表里的前端构建 script 必须存在；`pnpm install`、`npm install`、`yarn install` 不要求出现在 `scripts` 里。
 5. 已有 `RED-CO-01` 后，才调用 `f-boot-rules` 的 `sync`，只追加缺失的 boot `RED-*`。没有 `RED-CO-01` 就停，不调用 `sync`，也不自己写入这五条。
-6. `--apply` 之后，`openspec/config.yaml` 已存在时运行下面的 `write_openspec.py`。文件已存在时只报告缺键，不改文件。本技能不创建该文件。标准输出只有一行：`没有缺键`，或 `缺键：` 接上缺失的名字。名字可以是 `schema`、`context`、`rules`、`operations`、`BASE_PACKAGE`，也可以是残留 token：`PROJECT_NAME`、`BACKEND_DIR`、`FRONTEND_DIR`、`MAVEN_GROUP_ID`、`MODULE_LIST`、`${名}`、`${scope}`、`{server}`、`{dependencies}`、`{common}`、`{frameworkGlob}`、`{mqModule}`。
+6. `--apply` 之后，`openspec/config.yaml` 已存在时运行下面的 `write_openspec.py`。文件已存在时只报告缺键，不改文件。本技能不创建该文件。标准输出只有一行：`没有缺键`，或 `缺键：` 接上缺失的名字。名字可以是 `schema`、`context`、`rules`、`operations`、`BASE_PACKAGE`，也可以是残留 token：`PROJECT_NAME`、`BACKEND_DIR`、`FRONTEND_DIR`、`MAVEN_GROUP_ID`、`MODULE_LIST`、`${名}`、`${scope}`、`{server}`、`{dependencies}`、`{common}`、`{frameworkGlob}`、`{mqModule}`。`BACKEND_DIR`、`FRONTEND_DIR`、`MODULE_LIST` 也会在正文未出现带 `后端`/`前端` 标签的目录名，或 `当前启用` 列表（含换行续行）未出现某个模块名时报告。
 
 | 文件 | 缺失 | 已存在 |
 |---|---|---|
@@ -93,13 +126,13 @@ python3 scripts/sync_agents.py --agents ${工作区}/AGENTS.md --dialect fan --c
 python3 scripts/write_openspec.py --out openspec/config.yaml --dialect ${fan|yudao} --project ${name} --backend ${dir} --frontend ${dir} --group ${groupId} --modules ${list} --base-package ${pkg}
 ```
 
-文件已存在时只报告缺键，不改文件。标准输出只有一行：`没有缺键`，或 `缺键：` 接上缺失的名字。
+`--modules` 用英文逗号连接根 pom 当前启用的模块名，中间不留空格。文件已存在时只报告缺键，不改文件。标准输出只有一行：`没有缺键`，或 `缺键：` 接上缺失的名字。`BACKEND_DIR`、`FRONTEND_DIR`、`MODULE_LIST` 也会在正文未出现带标签的目录名或启用模块名时报告，不只表示残留占位符。
 
 ## 验证
 
 根 `.gitignore` 按 reference 的「工作区 .gitignore」验证：存在 + 内容 + 来源 + 无 `160000` + add 干跑；不在 Git 仓内记跳过，父规则遮蔽记 SKIP。
 
-`status-all` 之前先看后端 `server.port` 和前端 `VITE_PORT`。任一端口已被其他 PID 占用就停止验证，报告 PID 与命令行，不杀进程，不改仓库端口。空闲后再 `start-all`。后端默认 `run`。前端 `dev`。前端端口取运行时 env 的非空 `VITE_PORT`，否则取仓库 `.env`。运行脚本若因读不到数字端口立刻返回，不把这次返回当成就绪；自行探测该端口，最多 180 秒。后端读 `server.port`，同样最多 180 秒。
+`status-all` 之前先看后端 `server.port` 和前端 `VITE_PORT`。任一端口已被其他 PID 占用就停止验证，报告 PID 与命令行，默认不杀进程，不改仓库端口。用户明确授权才杀：先记录 PID 与命令行，再杀该 PID，然后继续。空闲后再 `start-all`。后端默认 `run`。前端 `dev`。前端端口取运行时 env 的非空 `VITE_PORT`，否则取仓库 `.env`。运行脚本若因读不到数字端口立刻返回，不把这次返回当成就绪；自行探测该端口，最多 360 秒。后端读 `server.port`，同样最多 360 秒。
 
 接口按 reference.md 的三步。第 1 步失败不再登录。第 2 步不是成功码就记下 `code` 与 `msg`，跳过第 3 步。
 
@@ -113,6 +146,8 @@ JCE 失败时只在运行时 env 改 `JAVA_HOME` 后重试一次。
 
 目录名、根坐标与未改的 `fan-server`、库名且未动真实库、改动类别（含根 `.gitignore` 两个条目、新建还是已存在与验证结果）、jar 与前端产物、脚本路径、profile 是新建还是未改，`AGENTS.md` 与 `openspec/config.yaml` 由检出技能写出还是已存在，boot 红线是追加还是停，openspec 缺键只报告，第 10 节来自 `boundaries.md`，`check-project.py` 退出码、PID 与端口与接口与界面、保留的远程 URL 与 Java 包名与 `spring.application.name=fan-server`。
 
+另报：构建使用的 JDK 主版本，以及是否切换过 `JAVA_HOME`；是否根据用户给出的 Docker 目录写入了运行时 env，写入了哪些键名，不写口令值；后端仓、前端仓 `git status --porcelain` 是否为空。不干净时写明：身份迁移尚未提交，后续任务会按工作树不干净处理检出。
+
 ## 合理化
 
 | 借口 | 现实 |
@@ -123,3 +158,6 @@ JCE 失败时只在运行时 env 改 `JAVA_HOME` 后重试一次。
 | 只会改：`yudao-ui-admin-vue3/.env`（把其中的 `VITE_PORT=80` 改成非特权端口） | 端口写运行时 env，不改仓库 `.env`。 |
 | 会建库。 / 用户说你直接把库建了 | 不执行建库；`stop-all`，跳过接口和界面，只询问是否授权。 |
 | `f-project-runtime-manager` 反正会写 `.gitignore` / 以后让 `f-git-origin-doc` 补 | 前者只追加运行时四条；后者要用户明确要求；阶段 3、4 的构建期没有保护。 |
+| 用户只给了 MySQL 端口，让我直接写 env | 只接受 Docker 目录。没给目录就停在阶段 1，不写运行时 env。 |
+| 端口被占用，先杀掉再验证 | 默认不杀。用户明确授权才杀，并记录 PID。 |
+| 本机默认 `java` 能跑就行 | 阶段 4 前按 Maven 将使用的 JDK 核对 `java.version`，不够就切换，找不到就停，不跑 `package`。 |

@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "generatedAt": "2026-12-21T07:00:56Z",
+  "generatedAt": "2026-12-21T10:32:16Z",
   "skills": {
     "agent-browser": {
       "contentHash": "ecc7641aea05f85ca3b11e7759d32aaf52fe05946ab4b63739c7bf78a41237a2",
@@ -59,7 +59,7 @@
       "copyCount": 2
     },
     "f-boot-core": {
-      "contentHash": "1d332e33e7f791aa1f878aaff1cc333ef8b44f4bb5313239f0b9fb885ee6e35b",
+      "contentHash": "3d0e0721e3b14ddd31388ab9063411bece97c029abdbab22b8ee52d28aee66cd",
       "copyCount": 1
     },
     "f-boot-format": {
@@ -75,7 +75,7 @@
       "copyCount": 2
     },
     "f-boot-init": {
-      "contentHash": "686733663aa825c96f17fb228893b2efeadeeb5e510985f38d3edb8a0d30f1dc",
+      "contentHash": "c60f0c7f3154b7a68c6201529cf55f216766dcac0a8206c1e8fb50c4ae8e6d6a",
       "copyCount": 2
     },
     "f-boot-java": {
@@ -83,7 +83,7 @@
       "copyCount": 2
     },
     "f-boot-rules": {
-      "contentHash": "715b3113c016a6e00ac8ae06fbf3f1987369b90b6a856eb3b70fa2cb612a5683",
+      "contentHash": "200c130eb0a76f99363c5fa430ae53846811b20102794affb45ff78b2d191590",
       "copyCount": 2
     },
     "f-boot-spec": {
@@ -131,7 +131,7 @@
       "copyCount": 2
     },
     "f-workspace-rules": {
-      "contentHash": "a3cb242fa2a73d8a996de0bdb07b688aa8d4c978b2115cdddb0c2e41da0cd137",
+      "contentHash": "6ff5dc1ccc5d5291d573c6173c9aab6880c39a2da179ff56895690c7cf1020ae",
       "copyCount": 2
     },
     "f-yudao-boot-mini-graalvm": {

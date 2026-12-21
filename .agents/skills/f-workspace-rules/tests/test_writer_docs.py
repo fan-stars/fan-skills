@@ -39,3 +39,19 @@ class WriterDocsTest(unittest.TestCase):
         self.assertIn("只读审计", init)
         self.assertIn("{server}", init)
         self.assertLess(init.index("子智能体"), init.index("只读审计"))
+        audit = prompt.read_text(encoding="utf-8")
+        self.assertIn("`无`", audit)
+        self.assertIn("`无。`", audit)
+
+    def test_init_skill_separates_mysql_and_redis_passwords(self):
+        init = (INIT / "SKILL.md").read_text(encoding="utf-8")
+        self.assertIn("MySQL", init)
+        self.assertIn("MYSQL_ROOT_PASSWORD", init)
+        self.assertIn("--requirepass", init)
+        self.assertIn("FAN_REDIS_PASSWORD", init)
+        self.assertRegex(init, r"MySQL[^\n]*口令[^\n]*停")
+        self.assertRegex(init, r"没有 `--requirepass`[^\n]*空")
+        self.assertNotRegex(
+            init,
+            r"compose 文件不存在、端口映射读不到、口令读不到：停止",
+        )

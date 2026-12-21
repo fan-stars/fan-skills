@@ -12,6 +12,7 @@ errorCodes:
   - REFERENCE_INVALID
   - POLICY_INVALID
   - SENSITIVE_VALUE
+  - POINTER_MISSING
 topLevel:
   - project
   - repositories
@@ -155,7 +156,7 @@ nodes:
         type: string
         required: true
         nonEmpty: true
-        pathKind: pointer
+        pathKind: pointer  # 先相对工作区根，再相对后端仓根
   frontend:
     type: object
     required: true
@@ -168,7 +169,7 @@ nodes:
         type: string
         required: true
         nonEmpty: true
-        pathKind: pointer
+        pathKind: pointer  # 先相对工作区根，再相对前端仓根
   frontends:
     type: frontend-array
     required: false

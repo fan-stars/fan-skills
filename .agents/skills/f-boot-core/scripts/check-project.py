@@ -22,6 +22,7 @@ MESSAGES = {
     "REFERENCE_INVALID": "reference 必须只读",
     "POLICY_INVALID": "策略规则无效",
     "SENSITIVE_VALUE": "拒绝敏感值",
+    "POINTER_MISSING": "指针文件不存在",
 }
 
 SENSITIVE_KEY = re.compile(
@@ -320,7 +321,46 @@ def check_text(text, workspace):
     if not errors:
         errors.extend(check_frontends(data))
     errors.extend(reference_directory_errors(data, workspace))
+    errors.extend(pointer_file_errors(data, workspace))
     return {"ok": not errors, "errors": errors}
+
+
+def pointer_is_regular_file(workspace, pointer, repo_path):
+    workspace_path = Path(workspace).resolve()
+    candidates = [workspace_path / pointer]
+    if isinstance(repo_path, str) and repo_path.strip():
+        candidates.append(workspace_path / repo_path / pointer)
+    for path in candidates:
+        if not path.is_file():
+            continue
+        resolved = path.resolve()
+        try:
+            resolved.relative_to(workspace_path)
+        except ValueError:
+            continue
+        if resolved.is_file():
+            return True
+    return False
+
+
+def pointer_file_errors(data, workspace):
+    errors = []
+    repositories = data.get("repositories") if isinstance(data.get("repositories"), dict) else {}
+    backend = repositories.get("backend") if isinstance(repositories.get("backend"), dict) else {}
+    frontend_repo = repositories.get("frontend") if isinstance(repositories.get("frontend"), dict) else {}
+    database = data.get("database") if isinstance(data.get("database"), dict) else {}
+    frontend = data.get("frontend") if isinstance(data.get("frontend"), dict) else {}
+
+    sql_readme = database.get("sqlReadme")
+    if isinstance(sql_readme, str) and sql_readme.strip() and classify_path(workspace, sql_readme, "pointer") is None:
+        if not pointer_is_regular_file(workspace, sql_readme, backend.get("path")):
+            errors.append(error("POINTER_MISSING", "database.sqlReadme"))
+
+    catalog_file = frontend.get("catalogFile")
+    if isinstance(catalog_file, str) and catalog_file.strip() and classify_path(workspace, catalog_file, "pointer") is None:
+        if not pointer_is_regular_file(workspace, catalog_file, frontend_repo.get("path")):
+            errors.append(error("POINTER_MISSING", "frontend.catalogFile"))
+    return errors
 
 
 def reference_directory_errors(data, workspace):
