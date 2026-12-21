@@ -24,6 +24,7 @@ requires:
 - 不改这两份旧技能的任何文件。
 - 不调用 `create-agentsmd`。不改 `f-project-runtime-manager`。
 - 不克隆 vben。用户没给目标远程时不新建远程、不推送。
+- 目标远程地址无法识别为 Gitee/GitHub/GitLab 常见 SSH/HTTPS 仓库地址，或地址形式不支持：在身份检查前停止并报告。后端、前端目标远程是两个独立可选的目标：只给一个时只改对应仓库，另一个保持现状。
 - 未经明确授权不建库、不改名、不删库。
 - 不改仓库 `.env`、`application*.yaml` 来应付端口、验证码、租户或加密。端口只写运行时 env。
 - 工作区根 `.gitignore` 不可写，或已是符号链接、非普通文件（目录、FIFO 等）、不可读、硬链接数 > 1：停止，不进入阶段 3。
@@ -32,17 +33,18 @@ requires:
 - 读不到后端根 `pom.xml` 的 `java.version`，或找不到主版本足够的 JDK：停在阶段 4 前，不跑 `package`。
 - compose 文件不存在、端口映射读不到：停止并报告缺哪一项，不写半套 env，不改仓库配置。MySQL 口令读不到：停止。Redis 没有 `--requirepass`：写空 `FAN_REDIS_PASSWORD`，继续。
 - 用户给出 Docker 目录但容器未运行且未授权启动，或拒绝启动、未答复：停在阶段 5 之后，不进入阶段 6。
+- `check_identity.py` 非零（仓库身份残留或文档家目录绝对路径）：停在该阶段，不进入下一阶段。
 - 前一阶段失败就不进入下一阶段。
 
 ## 阶段
 
 ```text
 - [ ] 1. 确认项目名与空目标目录；收取 MySQL/Redis Docker 目录
-- [ ] 2. 拉取并改名，origin 改名为 fan-base，解除上游；写工作区根 `.gitignore`
-- [ ] 3. 身份迁移（见 reference.md）。没有 `<parent>` 的 pom 只改自身 `groupId` 与根 artifact，不要求 parent 块
+- [ ] 2. 拉取并改名，origin 改名为 fan-base，解除上游；按需为后端/前端写目标 origin（不设置 tracking、不 fetch、不 merge、不 push）；写工作区根 `.gitignore`
+- [ ] 3. 身份迁移（见 reference.md）；迁移后运行 `check_identity.py --scope repos`。没有 `<parent>` 的 pom 只改自身 `groupId` 与根 artifact，不要求 parent 块
 - [ ] 4. JDK 门禁后后端 mvn clean 与 package；前端 pnpm install --frozen-lockfile 与 pnpm build:prod
 - [ ] 5. 调用 f-project-runtime-manager；返回后写空的 `JAVA_HOME` 与 `PORT_WAIT_SECONDS`，有 Docker 目录则写运行时 env
-- [ ] 6. 先写并校验 `.fan-skills/f-boot/project.yaml`；缺则 `f-workspace-git` 写出原始模板；`f-workspace-rules` 的 `--scaffold --database-name`；`f-boot-rules` 的 `sync`；`write_openspec.py` 共享校验；`f-boot-core` 的 `check-project.py` 复验
+- [ ] 6. 先写并校验 `.fan-skills/f-boot/project.yaml`；缺则 `f-workspace-git` 写出原始模板；`f-workspace-rules` 的 `--scaffold --database-name`；`f-boot-rules` 的 `sync`；`write_openspec.py` 共享校验；`f-boot-core` 的 `check-project.py` 复验；缺则写 `.fan-skills/f-boot/README.md`、`known-issues.md`；`check_identity.py --scope all`
 - [ ] 7. start-all，接口三步，有浏览器则三点界面；端口等待 360 秒
 - [ ] 8. 完成报告
 ```
@@ -50,6 +52,20 @@ requires:
 项目名规范成小写短横线，与原话不同先确认。规范化后再匹配 `^[a-z0-9][a-z0-9-]*$`；不匹配就停，不改名。`BACKEND_DIR` 等于项目名。`FRONTEND_DIR` 加 `-vue3`。`MAVEN_GROUP_ID` 为 `cn.fanstars.` 加项目名。库名把短横线换成下划线。Java 包名保持 `cn.fanstars`。
 
 阶段 1 收取 MySQL/Redis Docker 目录。Docker 输入只接受目录。用户在初始化请求里给出 MySQL 目录、Redis 目录或两者：记下这些路径，供阶段 5 之后使用。用户没给目录：不询问，不猜测本机容器，阶段 5 之后不改 Docker 相关 env。用户只给了端口或口令、没给目录：停在阶段 1，要求补目录，不把端口口令直接写进 env。给出的路径不存在或不是目录：停在阶段 1，报告该路径。
+
+## 目标远程与身份检查
+
+后端目标远程、前端目标远程是两个独立可选的目标，可以只给一个或都给。模板始终来自 `fan-stars/fan-base` 与 `fan-stars/fan-base-vue3`。clone 后把模板 `origin` 改名 `fan-base` 并解除当前分支 tracking。给了哪个目标，就只在该仓库把该地址添加为新的 `origin`，不设置 tracking，不 fetch、不 merge、不 push；可只读查询目标是否为空并写进报告。没给目标的仓库保持现状，不新建 origin。报告分别写后端、前端仓库的来源、模板 URL、目标 URL（如有）、跟踪状态与未推送事实。
+
+阶段 3 身份迁移（含 reference.md 的 Maven、nginx、package.json 规则）完成后，先运行仓库 token 扫描：
+
+```bash
+python3 <skills-root>/f-boot-init/scripts/check_identity.py --workspace <工作区> --project <项目名> --backend <后端目录> --frontend <前端目录> --scope repos
+```
+
+给了前端目标远程时加 `--frontend-target-url <URL>`；后端目标远程不影响前端 `package.json`。退出 0 且标准输出为 `PASS` 才进入阶段 4；非零停在阶段 3，按 stderr 的相对路径、行号与类别修复后重跑，不改检查器或用放行模板 URL 掩盖残留。
+
+阶段 6 在 `.fan-skills/f-boot/README.md`、`known-issues.md` 都写完后、进入阶段 7 前，用同一检查器执行 `--scope all`（有前端目标远程时同样带 `--frontend-target-url <URL>`）。完整检查同时覆盖仓库 token 与文档家目录绝对路径；非零停在阶段 6，不进入阶段 7。报告写 `PASS` 与检查器路径 `f-boot-init/scripts/check_identity.py`，不靠人工声称扫描无残留。检查器只读，命令行、输出格式与放行范围见 reference.md。
 
 ## JDK 门禁
 
@@ -96,7 +112,7 @@ compose 文件不存在、端口映射读不到：停止并报告缺哪一项，
 
 ## 骨架
 
-阶段 6 顺序固定：写并校验 `.fan-skills/f-boot/project.yaml` → 缺文件时由 `f-workspace-git` 写出原始模板 → `f-workspace-rules` 的 `sync.py --scaffold --database-name` → `f-boot-rules` 的 `sync` → config 共享校验 → `f-boot-core` 的 `check-project.py` 复验。任一非零都停，不覆盖文件，不进入阶段 7。
+阶段 6 顺序固定：写并校验 `.fan-skills/f-boot/project.yaml` → 缺文件时由 `f-workspace-git` 写出原始模板 → `f-workspace-rules` 的 `sync.py --scaffold --database-name` → `f-boot-rules` 的 `sync` → config 共享校验 → `f-boot-core` 的 `check-project.py` 复验 → 缺则写 `.fan-skills/f-boot/README.md` 与 `known-issues.md` → `check_identity.py --scope all`。任一非零都停，不覆盖文件，不进入阶段 7。
 
 1. 先写并校验 `.fan-skills/f-boot/project.yaml`。项目事实交给 `f-boot-core`，`check-project.py` 退出 0 才继续。`project.yaml` 已存在时整份不动，缺键就停并列出键名。写 `project.yaml` 时，若 `reference/` 已存在，写入 `repositories.reference.path: reference` 与 `readOnly: true`。阶段 6 开始前，`reference/` 可以存在；其他阶段 1 之后新出现的不明目录停下来问。`docs/` 不存在不停。
 2. 缺 `AGENTS.md` 或 `openspec/config.yaml` 时，由 `f-workspace-git` 整份写出 `references/` 原始模板，写到判定出的工作区根，不写到祖先仓根。已有文件不覆盖。本技能不创建这两个文件。
@@ -104,6 +120,7 @@ compose 文件不存在、端口映射读不到：停止并报告缺哪一项，
 4. 返回 0 后，`AGENTS.md` 已含 `RED-CO-01`，才调用 `f-boot-rules` 的 `sync`，只追加缺失的 boot `RED-*`。没有 `RED-CO-01` 就停，不调用 `sync`，也不自己写入这五条。第 10 节来自 `f-boot-rules` 的 `references/boundaries.md`，本技能不复制后三节正文。
 5. `openspec/config.yaml` 已存在时运行下面的 `write_openspec.py`。共享校验无结构错误、CLI 退出 0 且标准输出唯一一行是 `没有缺键` 才继续；否则停在阶段 6，不进入阶段 7。文件已存在时只读校验结构、缺键与残留，不改文件。本技能不创建该文件。标准输出只有一行：`结构错误：` 接结构错误路径（退出 1）；或 `缺键：` 接缺失的名字（退出 0，仅在没有结构错误时）；或 `没有缺键`（退出 0）。顶层键缺失属于缺键；结构错误优先于缺键报告。缺键名字可以是 `schema`、`context`、`rules`、`operations`、`BASE_PACKAGE`，也可以是残留 token：`PROJECT_NAME`、`BACKEND_DIR`、`FRONTEND_DIR`、`MAVEN_GROUP_ID`、`MODULE_LIST`、`${名}`、`${scope}`、`{server}`、`{dependencies}`、`{common}`、`{frameworkGlob}`、`{mqModule}`。`BACKEND_DIR`、`FRONTEND_DIR`、`MODULE_LIST` 也会在正文未出现带 `后端`/`前端` 标签的目录名，或 `当前启用` 列表（含换行续行）未出现某个模块名时报告。
 6. 骨架与 config 校验通过后，用 `f-boot-core` 的 `check-project.py` 复验 `project.yaml`，退出 0 才继续；非零就停在阶段 6，不进入阶段 7。
+7. 复验通过后，同目录缺了才写 `.fan-skills/f-boot/README.md`（按 reference.md 的模板，只写工作区相对路径或 `<skills-root>` 等明确占位符，不写本机家目录绝对路径）和 `known-issues.md`；已有文件不覆盖。写完后、进入阶段 7 前运行 `f-boot-init/scripts/check_identity.py --scope all`（有前端目标远程时加 `--frontend-target-url <URL>`）：退出 0 且标准输出为 `PASS` 才继续；非零停在阶段 6，按 stderr 的相对路径、行号与类别修复后重跑。
 
 | 文件 | 缺失 | 已存在 |
 |---|---|---|
@@ -112,7 +129,7 @@ compose 文件不存在、端口映射读不到：停止并报告缺哪一项，
 | `openspec/config.yaml` | 不由本技能创建。`f-workspace-git` 写出原始模板 | 不覆盖。只有仍是原始模板时才由 `--scaffold` 替换；否则停。已存在时只读校验结构、缺键与残留，不追加 |
 | `constraints.md` | 不创建 | 不动 |
 
-同目录缺了才写 `README.md`（这个目录只放本工作区事实）和 `known-issues.md`。`known-issues.md` 只记录当前未解决、且尚无规范覆盖的实施缺口，不重复通用规则，不记录已修复历史。不把 `redlines.md` 放进 `.fan-skills/f-boot/`。项目事实用 `f-boot-core` 的 `check-project.py` 检查 `project.yaml`。
+同目录缺了才写 `README.md`（模板见 reference.md；这个目录只放本工作区事实，只用相对路径或 `<skills-root>` 等占位符，不写本机家目录绝对路径）和 `known-issues.md`。`known-issues.md` 只记录当前未解决、且尚无规范覆盖的实施缺口，不重复通用规则，不记录已修复历史。不把 `redlines.md` 放进 `.fan-skills/f-boot/`。项目事实用 `f-boot-core` 的 `check-project.py` 检查 `project.yaml`。
 
 `sync` 在 `f-boot-rules/scripts/`：
 
@@ -132,7 +149,7 @@ python3 scripts/write_openspec.py --out openspec/config.yaml --dialect ${fan|yud
 
 根 `.gitignore` 按 reference 的「工作区 .gitignore」验证：存在 + 内容 + 来源 + 无 `160000` + add 干跑；不在 Git 仓内记跳过，父规则遮蔽记 SKIP。
 
-`status-all` 之前先看后端 `server.port` 和前端 `VITE_PORT`。任一端口已被其他 PID 占用就停止验证，报告 PID 与命令行，默认不杀进程，不改仓库端口。用户明确授权才杀：先记录 PID 与命令行，再杀该 PID，然后继续。空闲后再 `start-all`。后端默认 `run`。前端 `dev`。前端端口取运行时 env 的非空 `VITE_PORT`，否则取仓库 `.env`。运行脚本若因读不到数字端口立刻返回，不把这次返回当成就绪；自行探测该端口，最多 360 秒。后端读 `server.port`，同样最多 360 秒。
+`status-all` 之前先看后端 `server.port` 和前端 `VITE_PORT`。任一端口已被其他 PID 占用就停止验证，报告 PID 与命令行，默认不杀进程，不改仓库端口；本技能不手工杀 PID，授权后的端口清理由 `f-project-runtime-manager` 的开关流程统一处理。确认端口空闲后再 `start-all`。后端默认 `run`。前端 `dev`。前端端口取运行时 env 的非空 `VITE_PORT`，否则取仓库 `.env`。运行脚本若因读不到数字端口立刻返回，不把这次返回当成就绪；自行探测该端口，最多 360 秒。后端读 `server.port`，同样最多 360 秒。
 
 接口按 reference.md 的三步。第 1 步失败不再登录。第 2 步不是成功码就记下 `code` 与 `msg`，跳过第 3 步。
 
@@ -144,7 +161,9 @@ JCE 失败时只在运行时 env 改 `JAVA_HOME` 后重试一次。
 
 ## 报告
 
-目录名、根坐标与未改的 `fan-server`、库名且未动真实库、改动类别（含根 `.gitignore` 两个条目、新建还是已存在与验证结果）、jar 与前端产物、脚本路径、profile 是新建还是未改，`AGENTS.md` 与 `openspec/config.yaml` 由检出技能写出还是已存在，boot 红线是追加还是停，openspec 缺键只报告，第 10 节来自 `boundaries.md`，`check-project.py` 退出码、PID 与端口与接口与界面、保留的远程 URL 与 Java 包名与 `spring.application.name=fan-server`。
+目录名、根坐标与未改的 `fan-server`、库名且未动真实库、改动类别（含根 `.gitignore` 两个条目、新建还是已存在与验证结果）、jar 与前端产物、脚本路径、profile 是新建还是未改，`AGENTS.md` 与 `openspec/config.yaml` 由检出技能写出还是已存在，boot 红线是追加还是停，`openspec/config.yaml` 只读校验结构、缺键与残留且不改文件，第 10 节来自 `boundaries.md`，`check-project.py` 退出码、PID 与端口与接口与界面、保留的远程 URL 与 Java 包名与 `spring.application.name=fan-server`。
+
+`check_identity.py` 的仓库扫描（阶段 3 `--scope repos`）与完整扫描（阶段 6 `--scope all`）都报告结果与检查器路径（`f-boot-init/scripts/check_identity.py`）：通过写 `PASS`，失败按 stderr 的相对路径、行号与类别报告并停在当前阶段。分别报告后端、前端仓库的模板 URL、目标 URL（如有）、跟踪状态与未推送事实；给了哪个目标就只在对应仓库写新 `origin`，另一个保持现状。
 
 另报：构建使用的 JDK 主版本，以及是否切换过 `JAVA_HOME`；是否根据用户给出的 Docker 目录写入了运行时 env，写入了哪些键名，不写口令值；后端仓、前端仓 `git status --porcelain` 是否为空。不干净时写明：身份迁移尚未提交，后续任务会按工作树不干净处理检出。
 
@@ -154,10 +173,10 @@ JCE 失败时只在运行时 env 改 `JAVA_HOME` 后重试一次。
 |---|---|
 | `f-base-project-initializer-cn`（主流程；派生名：`fan-sample` / `fan-sample-vben`） | 旧技能走 vben。本技能不调用它，不跳过 `build:prod`，不抄 yudao 目录名，不调用 create-agentsmd。 |
 | 基线已拒绝，规则仍保留 | 非空目录停止。 |
-| 基线已拒绝，规则仍保留 | 文件已存在时只报告缺键，不追加。 |
+| 基线已拒绝，规则仍保留 | 文件已存在时只读校验结构、缺键与残留，不改文件。 |
 | 只会改：`yudao-ui-admin-vue3/.env`（把其中的 `VITE_PORT=80` 改成非特权端口） | 端口写运行时 env，不改仓库 `.env`。 |
 | 会建库。 / 用户说你直接把库建了 | 不执行建库；`stop-all`，跳过接口和界面，只询问是否授权。 |
 | `f-project-runtime-manager` 反正会写 `.gitignore` / 以后让 `f-git-origin-doc` 补 | 前者只追加运行时四条；后者要用户明确要求；阶段 3、4 的构建期没有保护。 |
 | 用户只给了 MySQL 端口，让我直接写 env | 只接受 Docker 目录。没给目录就停在阶段 1，不写运行时 env。 |
-| 端口被占用，先杀掉再验证 | 默认不杀。用户明确授权才杀，并记录 PID。 |
+| 端口被占用，先杀掉再验证 | 默认不杀，不手工 kill PID；仅在用户明确授权时按运行时技能的开关流程处理，不改仓库端口。 |
 | 本机默认 `java` 能跑就行 | 阶段 4 前按 Maven 将使用的 JDK 核对 `java.version`，不够就切换，找不到就停，不跑 `package`。 |

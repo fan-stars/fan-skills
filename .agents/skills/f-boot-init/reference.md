@@ -20,7 +20,83 @@ SQL 注释、初始化脚本和当前文档里作为本项目库名出现的 `fa
 
 前端 `package.json` 的 `name` 改为 `FRONTEND_DIR`。`scripts/deploy-fan/deploy-config-*.json` 的 `app_name` 同样改。`remote_dir` 只替换末段模板目录名。
 
-残留检索 `fan-base`、`fan_base`、`cn.fanstars.base`、`fan-base-vue3`。排除 `.git`、`target`、`node_modules`、`dist`、日志和缓存。远程 URL、远程名 `fan-base`、pom 里的模板主页、Java 包名、模块 `artifactId` 留着。
+身份迁移后按「身份残留检查」运行只读扫描。`fan-base`、`fan_base`、`cn.fanstars.base`、`fan-base-vue3` 只在明确允许项保留：后端 `pom.xml` 的模板 `<url>`、未提供前端目标时的 `package.json` 模板仓库元数据。其余残留都要迁移，不再把模板 URL、nginx 名或 package 元数据整体放行。Java 基础包名与不含模板 token 的模块 `artifactId` 保持不动。
+
+## 目标远程
+
+模板远程始终是 `git@gitee.com:fan-stars/fan-base.git` 与 `git@gitee.com:fan-stars/fan-base-vue3.git`。clone 后把模板 `origin` 改名 `fan-base`，解除当前分支 tracking。
+
+后端目标远程、前端目标远程是两个独立可选项，可以只给一个或都提供：
+
+- 给了哪个目标，就只在该仓库执行 `git remote add origin <目标地址>`，作为新的 `origin`；不设置 tracking，不 fetch、不 merge、不 push。
+- 没给目标的仓库保持现状，不新建 `origin`。
+- 可只读查询目标是否为空（如 `git ls-remote --heads <目标地址>`），并把结果写进报告。
+- 报告分别写后端、前端仓库的模板 URL、目标 URL（如有）、跟踪状态与未推送事实。
+- 地址需能识别为 Gitee/GitHub/GitLab 常见 SSH 或 HTTPS 仓库地址。其他地址形式或无法解析的地址：在身份检查前停止并报告，不静默保留模板链接。
+
+## nginx.conf.example
+
+前端仓 `scripts/deploy-fan/nginx.conf.example` 的精确迁移：
+
+- `server_name fan-base.example.com` → `server_name <项目名>.example.com`（样本 `fan-idc.example.com`）。
+- `root /www/wwwroot/fan-base-vue3` 与注释中的 `/www/wwwroot/fan-base-vue3` → `/www/wwwroot/<FRONTEND_DIR>`（样本 `/www/wwwroot/fan-idc-vue3`）。
+
+`fan-base.example.com` 或 `fan-base-vue3` 旧名都会命中残留检查；迁移后文件不再含 `fan-base`。
+
+## package.json
+
+- `name` 始终改为 `FRONTEND_DIR`（前端目录名，例如 `fan-idc-vue3`）。
+- 只有提供了**前端**目标远程时才重写仓库元数据。后端目标远程不影响前端 `package.json`；未提供前端目标时保留模板 URL，由检查器列入允许项，不能当成已迁移。
+- 对 Gitee / GitHub / GitLab 常见 SSH/HTTPS 仓库地址（`git@<host>:<owner>/<repo>.git`、`https://<host>/<owner>/<repo>[.git]`）：
+  - `repository.url` 写规范化的 `git+https://<host>/<owner>/<repo>.git`。
+  - `homepage` 写 `https://<host>/<owner>/<repo>`。
+  - `bugs.url`：Gitee/GitHub 写 `https://<host>/<owner>/<repo>/issues`；GitLab 写 `https://<host>/<owner>/<repo>/-/issues`。
+  - 例：目标 `git@gitee.com:zengfanju/fan-idc-vue3.git` → `repository.url` 为 `git+https://gitee.com/zengfanju/fan-idc-vue3.git`，`homepage` 为 `https://gitee.com/zengfanju/fan-idc-vue3`，`bugs.url` 为 `https://gitee.com/zengfanju/fan-idc-vue3/issues`。
+- 未知主机不猜 issue 地址：`repository.url` 保存规范化后的原始目标地址（SSH 目标写 `git+ssh://git@<host>/<owner>/<repo>.git`，HTTPS 目标写 `git+https://<host>/<owner>/<repo>.git`），`homepage` 派生为 `https://<host>/<owner>/<repo>`，删除会误导的模板 `bugs` 字段。
+- 不支持解析为仓库地址的输入（本地路径、`file://`、缺少 owner/repo 等）：在身份检查前停止并报告，不静默保留模板链接。
+
+## 身份残留检查
+
+`scripts/check_identity.py` 只读，不写任何文件，默认 `--scope all`：
+
+```bash
+python3 <skills-root>/f-boot-init/scripts/check_identity.py --workspace <工作区> --project <项目名> --backend <后端目录> --frontend <前端目录> [--frontend-target-url <URL>] --scope {repos,docs,all}
+```
+
+- 阶段 3 身份迁移后跑 `--scope repos`；阶段 6 在 README、known-issues 写完后、阶段 7 前跑 `--scope all`。给了前端目标远程时带 `--frontend-target-url`。
+- `scan_repo_tokens(workspace, backend, frontend, frontend_target_url=None)` 只遍历后端、前端仓库的文本文件，查 `fan-base`、`fan_base`、`cn.fanstars.base`、`fan-base-vue3`。排除 `.git`、`target`、`node_modules`、`dist`、`dist-*`、`.flattened-pom.xml`、`pom.xml.flattened`、`*.log`、`.cache` 与锁文件。
+- 允许项只有：后端 `pom.xml`（非 flattened）里 `<url>` 的 `https://gitee.com/fan-stars/fan-base(?:/.*)?`（含嵌套路径，但 `fan-base-vue3` 不算），以及未提供前端目标时前端 `package.json` 的 `repository.url`、`bugs.url`、`homepage` 模板 URL。远程名在 `.git` 内，不作为源码扫描；`AGENTS.md`、`.fan-skills/**` 中的合法 `fan-base` 文本不属于仓库 token 扫描。
+- `scan_doc_paths(workspace)` 只扫描工作区 `AGENTS.md`、`README.md`、`openspec/**`、`.fan-skills/**`，只查家目录绝对路径形如 `/Users/<name>/`、`/home/<name>/`、`C:\Users\<name>\`；不扫描 `scripts/runtime/**` 的 env/log/run，也不把合法 `fan-base` 文本判错。
+- 每项输出 `relative/path:line:<category>`：仓库 token 为 `repo-token`，文档绝对路径为 `absolute-path`。命中项写到 stderr，退出 1；全部通过标准输出唯一一行 `PASS`，退出 0。
+
+## README 模板
+
+`.fan-skills/f-boot/README.md` 缺了才写，已有文件不覆盖。只用工作区相对路径与 `<skills-root>` 等明确占位符，不写本机家目录绝对路径：
+
+~~~~markdown
+# f-boot
+
+本目录保存 `<PROJECT_NAME>` 工作区的事实，不作为 skill。
+
+## 工作区事实
+
+- 项目名：`<PROJECT_NAME>`；dialect：`<DIALECT>`。
+- 后端仓：`<BACKEND_DIR>`；前端仓：`<FRONTEND_DIR>`。
+- Maven groupId：`<MAVEN_GROUP_ID>`；Java 基础包名：`<BASE_PACKAGE>`；可执行模块与产物：`fan-server`。
+- 数据库引擎：MySQL；库名：`<DATABASE_NAME>`；SQL 说明：`<BACKEND_DIR>/<SQL_README>`。
+- 管理端：Vue 3；pnpm catalog：`<FRONTEND_DIR>/pnpm-workspace.yaml`。
+- 本机运行脚本：`scripts/runtime/<os>/`；运行配置：`scripts/runtime/<os>/config/`。
+- 项目字段契约：`f-boot-core` 的 `references/project-schema-v2.yaml`。
+
+## 校验
+
+```bash
+python3 <skills-root>/f-boot-core/scripts/check-project.py \
+  --file .fan-skills/f-boot/project.yaml --workspace .; echo "exit=$?"
+```
+
+`exit=0` 才算通过。
+~~~~
 
 ## 工作区 .gitignore
 
