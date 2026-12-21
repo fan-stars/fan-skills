@@ -11,8 +11,23 @@ FACTS = {
     "MODULE_LIST": "modules",
     "BASE_PACKAGE": "base_package",
 }
-DIALECT_KEYS = ("server", "dependencies", "common", "frameworkGlob", "mqModule")
+DIALECT_KEYS = ("server", "dependencies", "common", "frameworkGlob", "mqModule", "localProfile", "devProfile")
 TOP_KEYS = ("schema", "context", "rules", "operations")
+RESIDUALS = (
+    "PROJECT_NAME",
+    "BACKEND_DIR",
+    "FRONTEND_DIR",
+    "MAVEN_GROUP_ID",
+    "MODULE_LIST",
+    "BASE_PACKAGE",
+    "${名}",
+    "${scope}",
+    "{server}",
+    "{dependencies}",
+    "{common}",
+    "{frameworkGlob}",
+    "{mqModule}",
+)
 
 def missing_keys(text, base_package):
     try:
@@ -27,8 +42,11 @@ def missing_keys(text, base_package):
             value = data.get(key)
             if value is None or value == "" or value == {} or value == []:
                 missing.append(key)
-    if base_package not in text:
+    if base_package not in text and "BASE_PACKAGE" not in missing:
         missing.append("BASE_PACKAGE")
+    for token in RESIDUALS:
+        if token in text and token not in missing:
+            missing.append(token)
     return missing
 
 def main():

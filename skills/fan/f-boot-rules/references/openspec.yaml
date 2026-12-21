@@ -13,7 +13,7 @@
   未点名不切换主库。逻辑删除：已删 1，未删 0。主键 id-type 为 NONE。
 - Redis 缓存，Redisson。保护组件为 @Idempotent 与 @Lock4j，不自造第二套锁。
 - 安全：Spring Security。管理端权限注解
-  @PreAuthorize("@ss.hasPermission('${模块}:${资源}:${动作}')")。
+  @PreAuthorize("@ss.hasPermission('${module}:${resource}:${action}')")。
 - 代码按租户开启编写。application.yaml 里的 enable: false 只是部署态。表有 tenant_id 则 DO 继承 TenantBaseDO。忽略租户只用 @TenantIgnore、TenantUtils.executeIgnore 或 @TenantJob，并写明原因。细则见 f-boot-java skill。
 - 数据权限使用既有 @DataPermission，不在业务 SQL 里手写另一套部门过滤。
 - 接口返回 `CommonResult<T>`（code、msg、data）。成功码 0。
@@ -26,8 +26,8 @@
 - 消息：保留 {mqModule}。RocketMQ、Kafka、RabbitMQ 为可选实现。
   WebSocket sender 默认 local。未点名不强制启用某个 broker。
 
-包与命名沿用芋道分层，不改成按领域横切的另一套包：
-`module/${域}/controller/admin|app/${域}`、vo、service、dal/dataobject、dal/mysql、dal/redis、
+包与命名沿用当前仓的分层，不改成按领域横切的另一套包：
+`module.${module}.controller.admin.${business}` 与 `module.${module}.controller.app.${business}`、vo、service、dal/dataobject、dal/mysql、dal/redis、
 convert、enums、api。
 数据对象 *DO，请求 *ReqVO / *PageReqVO，响应 *RespVO，转换 *Convert。
 Controller 不把 DO 直接返回给前端。入参使用 @Valid。

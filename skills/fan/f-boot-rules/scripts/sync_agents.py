@@ -38,7 +38,7 @@ def main():
     if a.dialect not in data:
         print("unknown dialect", file=sys.stderr); raise SystemExit(2)
     def sub(ln):
-        for key in ("server", "dependencies", "common", "frameworkGlob"):
+        for key in ("server", "dependencies", "common", "frameworkGlob", "localProfile", "devProfile"):
             ln = ln.replace("{" + key + "}", data[a.dialect][key])
         return ln
     wanted = []

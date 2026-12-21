@@ -21,3 +21,18 @@ class WriterDocsTest(unittest.TestCase):
         assert "python3 scripts/write_openspec.py" in init
         assert ".agents/skills/f-boot-rules/scripts/write_openspec.py" not in init
         assert "缺键：" in init
+
+    def test_merge_audit_round_is_documented(self):
+        rules = (SKILLS / "f-workspace-rules" / "SKILL.md").read_text(encoding="utf-8")
+        init = (INIT / "SKILL.md").read_text(encoding="utf-8")
+        git = (GIT / "SKILL.md").read_text(encoding="utf-8")
+        prompt = SKILLS / "f-workspace-rules" / "references" / "audit-prompt.md"
+        self.assertTrue(prompt.is_file())
+        self.assertIn("audit-prompt.md", rules)
+        self.assertIn("最多再调整 3 轮", rules)
+        self.assertIn("最多再调整 3 轮", init)
+        self.assertIn("--database-name", init)
+        self.assertNotIn("尖括号槽不填", git)
+        self.assertIn("${...} 槽不填", git)
+        for name in ("f-workspace-git", "f-workspace-rules", "f-project-runtime-manager"):
+            self.assertIn(name, init.split("---", 2)[1])

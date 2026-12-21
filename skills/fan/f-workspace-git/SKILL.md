@@ -14,7 +14,7 @@ requires: []
 
 # 检出与暂存
 
-判断当前目录属于祖仓还是子仓，再决定主检出或子仓 `.worktrees/`。模板在 `f-workspace-rules/references/AGENTS.md` 与 `f-workspace-rules/references/openspec.yaml`。新建缺的文件时整份写出这两份模板，写到判定出的工作区根，不写到祖先仓根。尖括号槽不填，不写技术栈。`RED-CO-01` 至 `RED-CO-05` 在模板两处与下面同一句。
+判断当前目录属于祖仓还是子仓，再决定主检出或子仓 `.worktrees/`。模板在 `f-workspace-rules/references/AGENTS.md` 与 `f-workspace-rules/references/openspec.yaml`。新建缺的文件时整份写出这两份模板，写到判定出的工作区根，不写到祖先仓根。`${...} 槽不填，不写技术栈。`RED-CO-01` 至 `RED-CO-05` 在模板两处与下面同一句。
 
 ## 红线
 

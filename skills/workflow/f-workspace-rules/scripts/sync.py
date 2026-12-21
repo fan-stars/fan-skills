@@ -3,6 +3,7 @@
 
 import argparse
 import datetime
+import json
 import os
 import re
 import subprocess
@@ -400,12 +401,11 @@ META = SLOTS + (
     "DD",
     "NNN",
     "slug",
-    "业务",
-    "域",
+    "business",
+    "module",
     "os",
-    "模块",
-    "资源",
-    "动作",
+    "resource",
+    "action",
     "change-name",
     "名",
     "scope",
@@ -485,7 +485,7 @@ FIXED_OVERVIEW = {
     "模块链以仓库里的模块目录为准。",
 }
 SERVER_NAMES = {"fan": "fan-server", "yudao": "yudao-server"}
-SKIP_WALK = {".git", "node_modules", ".worktrees", "target", "dist"}
+SKIP_WALK = {".git", "node_modules", ".worktrees", "target", "dist", "reference"}
 PREPARE_BYTE_LIMIT = 100_000
 RENDER = ROOT.parent / "f-boot-rules" / "scripts" / "render.py"
 BOUNDARIES = ROOT.parent / "f-boot-rules" / "references" / "boundaries.md"
@@ -665,7 +665,7 @@ def lines_under(text, titles):
 def project_sentence(existing, workspace):
     for line in lines_under(existing, OVERVIEW_TITLES):
         stripped = line.strip()
-        if not stripped or stripped.startswith(("#", "|", "-", "<")):
+        if not stripped or stripped.startswith(("#", "|", "-", "<", "${")):
             continue
         if stripped in FIXED_OVERVIEW:
             continue
@@ -745,21 +745,34 @@ def extra_route_rows(existing):
     return found
 
 
-def walked_files(workspace, predicate):
+def walked_files(workspace, predicate, roots=None):
     workspace = Path(workspace)
     found = []
-    for path in workspace.rglob("*"):
-        if not path.is_file():
+    starts = [workspace] if roots is None else [Path(root) for root in roots]
+    for start in starts:
+        if not start.is_dir():
             continue
-        parts = path.relative_to(workspace).parts
-        if any(part in SKIP_WALK for part in parts):
-            continue
-        if predicate(path):
-            found.append(path.relative_to(workspace).as_posix())
-    return sorted(found, key=lambda item: (len(item), item))
+        for current, dirnames, filenames in os.walk(start):
+            dirnames[:] = [name for name in dirnames if name not in SKIP_WALK]
+            for filename in filenames:
+                path = Path(current) / filename
+                if predicate(path):
+                    found.append(path.relative_to(workspace).as_posix())
+    return sorted(set(found), key=lambda item: (len(item), item))
 
 
-def install_scripts(workspace):
+def install_scripts(workspace, project=None):
+    workspace = Path(workspace)
+    roots = []
+    for rel in (
+        backend_rel(workspace, project),
+        frontend_rel(workspace, project),
+        "scripts",
+    ):
+        if not rel:
+            continue
+        roots.append(workspace if rel in {".", ""} else workspace / rel)
+
     def predicate(path):
         if "install" not in path.name.lower():
             return False
@@ -767,7 +780,12 @@ def install_scripts(workspace):
             return True
         return "scripts" in path.relative_to(workspace).parts
 
-    return walked_files(workspace, predicate)
+    return walked_files(workspace, predicate, roots)
+
+
+def is_start_script(path):
+    pieces = [piece for piece in re.split(r"[^a-z0-9]+", path.stem.lower()) if piece]
+    return "start" in pieces and "restart" not in pieces
 
 
 def start_scripts(workspace):
@@ -776,7 +794,7 @@ def start_scripts(workspace):
         return []
     found = []
     for path in root.rglob("*"):
-        if not path.is_file() or "start" not in path.name.lower():
+        if not path.is_file() or not is_start_script(path):
             continue
         if path.suffix.lower() not in {".sh", ".ps1", ".bat", ".cmd"}:
             continue
@@ -828,6 +846,21 @@ def package_tool(directory):
     return None
 
 
+def frontend_build_script(package_json):
+    path = Path(package_json)
+    if not path.is_file():
+        return None
+    data = json.loads(path.read_text(encoding="utf-8"))
+    scripts = data.get("scripts") if isinstance(data, dict) else None
+    if not isinstance(scripts, dict):
+        return None
+    if "build:prod" in scripts:
+        return "build:prod"
+    if "build" in scripts:
+        return "build"
+    return None
+
+
 def frontend_command(workspace, rel, kind):
     if not rel:
         return "无"
@@ -835,10 +868,17 @@ def frontend_command(workspace, rel, kind):
     tool = package_tool(directory)
     if tool is None:
         return "无"
-    command = {
-        "install": {"pnpm": "pnpm install", "npm": "npm install", "yarn": "yarn install"},
-        "build": {"pnpm": "pnpm build", "npm": "npm run build", "yarn": "yarn build"},
-    }[kind][tool]
+    if kind == "build":
+        script = frontend_build_script(directory / "package.json")
+        if script is None:
+            return "无"
+        command = f"npm run {script}" if tool == "npm" else f"{tool} {script}"
+    else:
+        command = {
+            "pnpm": "pnpm install",
+            "npm": "npm install",
+            "yarn": "yarn install",
+        }[tool]
     where = "工作区根" if rel in {".", ""} else rel
     return f"在 {where} 执行 {command}"
 
@@ -865,7 +905,7 @@ def command_rows(workspace, project, boot):
     server = SERVER_NAMES.get(dialect_of(project) or "")
     front = frontend_rel(workspace, project)
     back = backend_rel(workspace, project)
-    scripts = install_scripts(workspace)
+    scripts = install_scripts(workspace, project)
     starts = start_scripts(workspace)
     extra = "、".join(scripts[1:]) if len(scripts) > 1 else ""
     install_back = scripts[0] if scripts else "无"
@@ -925,7 +965,8 @@ def directory_table(workspace, children):
             purpose = "独立 Git 仓"
         else:
             purpose = DIRECTORY_PURPOSE.get(child.name, "目录")
-        lines.append(f"| {child.name} | {purpose} | 可写 |")
+        access = "只读" if child.name == "reference" else "可写"
+        lines.append(f"| {child.name} | {purpose} | {access} |")
     return "\n".join(lines) if found else "无"
 
 
@@ -1037,7 +1078,12 @@ def fact_block(workspace, project, existing, children, database_name):
     line_name = str(name).strip() if name else Path(workspace).name
     readonly_flag = dig(project, "repositories", "reference", "readOnly") if project else None
     readonly_path = dig(project, "repositories", "reference", "path") if project else None
-    readonly = str(readonly_path).strip() if readonly_flag is True and readonly_path else "无"
+    if readonly_flag is True and readonly_path:
+        readonly = str(readonly_path).strip()
+    elif (Path(workspace) / "reference").is_dir():
+        readonly = "reference"
+    else:
+        readonly = "无"
     branch = dig(project, "git", "branches", "feature") if project else None
     test_branch = dig(project, "git", "branches", "featureTest") if project else None
     scope = dig(project, "git", "commit", "ancestorScope") if project else None
@@ -1230,7 +1276,11 @@ def validate_agents(agents, config, workspace, existing, boot, database_name):
     if got != want:
         return "校验失败：二级标题与节清单不一致。期望 " + "、".join(want) + "。实际 " + ("、".join(got) if got else "（无）")
     counts = {}
-    for rid in re.findall(r"RED-[A-Z]+-\d+", agents):
+    for line in agents.splitlines():
+        stripped = line.strip()
+        if not stripped.startswith("- `RED-"):
+            continue
+        rid = stripped.split("`", 2)[1]
         counts[rid] = counts.get(rid, 0) + 1
     dupes = [rid for rid, count in counts.items() if count > 1]
     if dupes:
@@ -1243,6 +1293,9 @@ def validate_agents(agents, config, workspace, existing, boot, database_name):
         return f"校验失败：规范版本必须与已有文件相同（已有 {old_version}，输出 {new_version}）"
     if not old_version and new_version != "v1.0.0":
         return f"校验失败：没有已有版本时规范版本必须是 v1.0.0（输出 {new_version}）"
+    leftover = fill_slot_error(agents) or fill_slot_error(config)
+    if leftover:
+        return leftover
     if planning_root_is_not_openspec(workspace) and config.strip() != "无":
         return "校验失败：不写 config 时 CONFIG 只能是无"
     count = len(child_repos(workspace))
@@ -1280,7 +1333,85 @@ def validate_agents(agents, config, workspace, existing, boot, database_name):
         ]
         if data_rows != [f"| {version_of(agents)} | {datetime.date.today().isoformat()} | 由 f-boot-init 生成 |"]:
             return "校验失败：传入库名时修订记录只能有一行，说明为由 f-boot-init 生成"
-    return command_table_error(agents)
+    table_error = command_table_error(agents)
+    if table_error:
+        return table_error
+    return command_script_error(agents, workspace)
+
+
+FILL_SLOTS = (
+    "项目一句话",
+    "线名",
+    "子仓目录",
+    "只读目录",
+    "目录表",
+    "分支公式",
+    "测试所在分支",
+    "祖先仓scope",
+    "规范版本",
+    "修订日期",
+    "项目红线",
+    "额外阅读行",
+)
+
+
+def fill_slot_error(text):
+    for name in FILL_SLOTS:
+        if brace(name) in text or f"<{name}>" in text:
+            return f"校验失败：{name} 仍是槽"
+    return None
+
+
+def command_rows_of(agents):
+    lines = agents.splitlines()
+    start = next((index for index, line in enumerate(lines) if line.strip() == "## 命令与分支"), None)
+    if start is None:
+        return []
+    rows = []
+    for line in lines[start + 1 :]:
+        if line.startswith("## "):
+            break
+        stripped = line.strip()
+        if not stripped.startswith("|"):
+            continue
+        cells = [cell.strip() for cell in stripped.strip("|").split("|")]
+        if cells and all(cell and set(cell) <= set("-:") for cell in cells):
+            continue
+        rows.append(cells)
+    return rows[1:]
+
+
+def command_script_error(agents, workspace):
+    workspace = Path(workspace)
+    for cells in command_rows_of(agents):
+        command = cells[-1]
+        if command == "无":
+            continue
+        for token in command.replace("`", "").split():
+            if token.split("/", 1)[0] == "reference":
+                return "校验失败：安装路径不得位于 reference"
+        match = re.search(r"在 (\S+) 执行 (pnpm|npm|yarn) (.+)$", command)
+        if not match:
+            continue
+        where, tool, rest = match.group(1), match.group(2), match.group(3).strip()
+        if rest == "install" or rest.startswith("install "):
+            continue
+        parts = rest.split()
+        if tool == "npm" and parts and parts[0] == "run":
+            parts = parts[1:]
+        if not parts:
+            return "校验失败：构建脚本无法识别"
+        script = parts[0]
+        directory = workspace if where == "工作区根" else workspace / where
+        package = directory / "package.json"
+        scripts = {}
+        if package.is_file():
+            data = json.loads(package.read_text(encoding="utf-8"))
+            if isinstance(data, dict) and isinstance(data.get("scripts"), dict):
+                scripts = data["scripts"]
+        if script not in scripts:
+            return f"校验失败：构建脚本 {script} 不存在"
+    return None
 
 
 def deleted_lines(old, new):

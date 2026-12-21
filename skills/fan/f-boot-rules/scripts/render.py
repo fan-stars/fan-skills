@@ -25,7 +25,7 @@ def main():
         die("unknown category")
     d = data[a.dialect]
     def sub(text):
-        for key in ("server", "dependencies", "common", "frameworkGlob"):
+        for key in ("server", "dependencies", "common", "frameworkGlob", "localProfile", "devProfile"):
             text = text.replace("{" + key + "}", d[key])
         return text.replace("{agentsVersion}", a.agents_version)
     chapters = (ROOT / "references/chapters.md").read_text()

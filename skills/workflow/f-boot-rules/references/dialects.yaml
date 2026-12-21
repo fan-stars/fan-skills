@@ -5,6 +5,8 @@ fan:
   frameworkGlob: fan-framework/**
   moduleChain: fan-server → fan-module-* → fan-framework-* → fan-common
   mqModule: fan-framework-mq
+  localProfile: application-fan-local.yaml
+  devProfile: application-fan-dev.yaml
 yudao:
   server: yudao-server
   dependencies: yudao-dependencies
@@ -12,3 +14,5 @@ yudao:
   frameworkGlob: yudao-framework/**
   moduleChain: yudao-server → yudao-module-* → yudao-spring-boot-starter-* → yudao-common
   mqModule: yudao-spring-boot-starter-mq
+  localProfile: application-local.yaml
+  devProfile: application-dev.yaml

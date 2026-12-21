@@ -74,13 +74,13 @@ requires:
 
 ## 入站 Web
 
-`STD-WEB-01` 必须。超过 2 个参数必须建 ReqVO。入站响应使用具名 `XxxRespVO`，放在 `CommonResult` 内。管理端放在 `controller.admin.<业务>`，应用端放在 `controller.app.<业务>`。返回 `CommonResult<T>`，分页返回 `CommonResult<PageResult<T>>`。入参使用 `@Valid`。要拒绝空手机号时，`@NotBlank` 与 `@Mobile` 一起用。只写 `@Mobile` 时，空串通过校验。
+`STD-WEB-01` 必须。超过 2 个参数必须建 ReqVO。入站响应使用具名 `XxxRespVO`，放在 `CommonResult` 内。管理端放在 `controller.admin.<business>`，应用端放在 `controller.app.<business>`。返回 `CommonResult<T>`，分页返回 `CommonResult<PageResult<T>>`。入参使用 `@Valid`。要拒绝空手机号时，`@NotBlank` 与 `@Mobile` 一起用。只写 `@Mobile` 时，空串通过校验。
 
 正例、反例、检查见 `references/examples.md` 的 `STD-WEB-01`。
 
 ## 出站 Web-REST
 
-`STD-REST-01` 必须。出站 HTTP 使用 Spring HTTP Interface，加 `@HttpExchange`。规范不写 Spring 版本。接口放在 `framework.<业务>.rest.api`，请求和响应 VO 放在该包下的 `request`、`response`。声明式接口是 `*Api`。业务依赖 `*ApiService`，实现类是 `*ApiServiceImpl`。配置类只注册 Service。新的请求参数方法写到 `<basePackage>.framework.rest.core.util.RestParamUtils`。这个类可以改。
+`STD-REST-01` 必须。出站 HTTP 使用 Spring HTTP Interface，加 `@HttpExchange`。规范不写 Spring 版本。接口放在 `framework.<business>.rest.api`，请求和响应 VO 放在该包下的 `request`、`response`。声明式接口是 `*Api`。业务依赖 `*ApiService`，实现类是 `*ApiServiceImpl`。配置类只注册 Service。新的请求参数方法写到 `<basePackage>.framework.rest.core.util.RestParamUtils`。这个类可以改。
 
 `STD-REST-02` 必须。先按 `references/examples.md` 的「升级前的老仓」两条命令确认掩码真接上了：前缀是 `yudao.rest`，且 `HttpServiceFactoryImpl` 引用了 `RestLogMaskSpec`。只看到 `core/log` 包不算数——中间版本有类但工厂没用，注解是空的。没接上就停下，先按 `RED-FW-01` 取得授权再升级，不要把新类名硬搬进来。确认后每个 `*Api` 声明 `@RestLogMask`，`query`、`json`、`pathAfter` 覆盖该接口全部凭证与个人信息字段，含嵌套字段。凭证是签名、密钥、token、一次性验证码；手机号、证件号按个人信息同样打码。文本类业务文本不打码，例如短信模板里的签名内容 `sms_signature`，日志要能看出是哪条业务。给接口加字段前先把凭证找全：漏一个，就等于默认打开的出站日志把它打进 INFO。赛邮的验证码在 `vars.code`、收件手机号在 `to`，都在 json 集合里。掩码规则：长度小于 5 打 `****`，否则保留前 2 后 2。掩码同时作用于请求与响应体：响应里同名的业务字段（例如赛邮响应体的 `code` 平台状态码）也会被抹成 `****`，所以名单只放凭证与个人信息，别把要看的业务码塞进去。掩码只改日志文本，发出去的报文不经掩码。
 
@@ -90,7 +90,7 @@ requires:
 
 ## 数据访问
 
-`STD-DATA-01` 必须。DO 放在 `dal.dataobject.<业务>`，Mapper 放在 `dal.mysql.<业务>`。Redis DAO 放在 `dal.redis`，OAuth2 放在 `dal.redis.oauth2`。现有类是 `OAuth2AccessTokenRedisDAO`。不写 `dal.mysql` 包下面的 Redis DAO。
+`STD-DATA-01` 必须。DO 放在 `dal.dataobject.<business>`，Mapper 放在 `dal.mysql.<business>`。Redis DAO 放在 `dal.redis`，OAuth2 放在 `dal.redis.oauth2`。现有类是 `OAuth2AccessTokenRedisDAO`。不写 `dal.mysql` 包下面的 Redis DAO。
 
 正例、反例、检查见 `references/examples.md` 的 `STD-DATA-01`。
 
@@ -110,7 +110,7 @@ requires:
 
 ## 常量与枚举
 
-`STD-JAVA-02` 必须。常量使用 `interface`，放在 `<basePackage>.module.<module>.enums`。枚举放在 `enums.<业务>`，名字以 `Enum` 结尾。
+`STD-JAVA-02` 必须。常量使用 `interface`，放在 `<basePackage>.module.<module>.enums`。枚举放在 `enums.<business>`，名字以 `Enum` 结尾。
 
 正例、反例、检查见 `references/examples.md` 的 `STD-JAVA-02`。
 
@@ -138,7 +138,7 @@ requires:
 
 ## Job
 
-`STD-JOB-01` 必须。新增 Job 实现 `<basePackage>.framework.quartz.core.handler.JobHandler`，放在 `job.<业务>`。
+`STD-JOB-01` 必须。新增 Job 实现 `<basePackage>.framework.quartz.core.handler.JobHandler`，放在 `job.<business>`。
 
 正例、反例、检查见 `references/examples.md` 的 `STD-JOB-01`。
 
@@ -192,7 +192,7 @@ requires:
 
 ## framework 边界
 
-`STD-FW-01` 必须。`<frameworkRoot>/**` 未经用户明确同意不得修改。可以新增的是 `<basePackage>.framework.common.biz.<module>.<biz>.*CommonApi` 和同级 `dto`。可以改的还有 `<basePackage>.framework.rest.core.util.RestParamUtils`，新的请求参数方法写在这里。在 `ServiceErrorCodeRange` 只追加下一模块的第二段登记注释。既有区间和类逻辑仍须另行同意。
+`STD-FW-01` 必须。`<frameworkRoot>/**` 未经用户明确同意不得修改。可以新增的是 `<basePackage>.framework.common.biz.<module>.<business>.*CommonApi` 和同级 `dto`。可以改的还有 `<basePackage>.framework.rest.core.util.RestParamUtils`，新的请求参数方法写在这里。在 `ServiceErrorCodeRange` 只追加下一模块的第二段登记注释。既有区间和类逻辑仍须另行同意。
 
 正例、反例、检查见 `references/examples.md` 的 `STD-FW-01`。
 
