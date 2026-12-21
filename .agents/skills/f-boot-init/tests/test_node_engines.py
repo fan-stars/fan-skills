@@ -1,10 +1,15 @@
+import contextlib
+import importlib.util
+import io
 import json
 import os
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from pathlib import Path
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
 SCRIPT = ROOT / "scripts" / "check_node_engines.py"
@@ -80,6 +85,13 @@ def parse_capture(path):
     return args, pwd, json.loads("\n".join(package_lines)), files
 
 
+def load_gate():
+    spec = importlib.util.spec_from_file_location("check_node_engines_under_test", SCRIPT)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
 class NodeEngineGateTest(unittest.TestCase):
     def test_no_node_engine_skips_without_invoking_pnpm(self):
         packages = (
@@ -148,7 +160,15 @@ class NodeEngineGateTest(unittest.TestCase):
             self.assertEqual(listing_after, listing_before)
 
             args, probe_dir, probe, files = parse_capture(capture)
-            self.assertEqual(args, ["install", "--ignore-scripts", "--config.engine-strict=true"])
+            self.assertEqual(
+                args,
+                [
+                    "install",
+                    "--ignore-scripts",
+                    "--ignore-workspace",
+                    "--config.engine-strict=true",
+                ],
+            )
             self.assertNotEqual(Path(probe_dir).resolve(), frontend.resolve())
             self.assertEqual(files, ["package.json"])
             self.assertTrue(probe["private"])
@@ -173,6 +193,155 @@ class NodeEngineGateTest(unittest.TestCase):
             self.assertEqual(proc.returncode, 3, proc.stdout + proc.stderr)
             self.assertEqual(proc.stdout, "NODE_ENGINE_GATE=unsupported_engine\n")
             self.assertTrue((frontend / "node_modules" / "fake" / "index.js").exists())
+
+    def test_ignore_workspace_blocks_ancestor_pnpm_workspace_and_writes(self):
+        with tempfile.TemporaryDirectory() as raw:
+            root = Path(raw)
+            workspace = root / "workspace"
+            write(workspace / "pnpm-workspace.yaml", "packages:\n  - 'src/*'\n")
+            temp_root = workspace / ".tmp"
+            temp_root.mkdir(parents=True)
+            frontend = workspace / "src" / "frontend"
+            write_package(frontend, {"name": "frontend", "engines": {"node": ">=99.0.0"}})
+            package_before = (frontend / "package.json").read_bytes()
+            bin_dir = root / "bin"
+            bin_dir.mkdir()
+            write_stub(
+                bin_dir,
+                'case " $* " in\n'
+                '  *" --ignore-workspace "*) '
+                "printf 'ERR_PNPM_UNSUPPORTED_ENGINE Unsupported environment' >&2; exit 1 ;;\n"
+                "esac\n"
+                'mkdir -p "$STUB_WORKSPACE/node_modules/fake"\n'
+                'printf leak > "$STUB_WORKSPACE/pnpm-lock.yaml"\n'
+                "exit 0",
+            )
+            capture = root / "capture.txt"
+            env = os.environ.copy()
+            env["PATH"] = str(bin_dir) + os.pathsep + env.get("PATH", "")
+            env["TMPDIR"] = str(temp_root)
+            env["STUB_CAPTURE"] = str(capture)
+            env["STUB_WORKSPACE"] = str(workspace)
+            proc = subprocess.run(
+                [
+                    sys.executable,
+                    str(SCRIPT),
+                    "--package-json",
+                    str(frontend / "package.json"),
+                ],
+                check=False,
+                capture_output=True,
+                text=True,
+                env=env,
+            )
+            self.assertEqual(proc.returncode, 3, proc.stdout + proc.stderr)
+            self.assertEqual(proc.stdout, "NODE_ENGINE_GATE=unsupported_engine\n")
+            self.assertIn("ERR_PNPM_UNSUPPORTED_ENGINE", proc.stderr)
+            self.assertEqual((frontend / "package.json").read_bytes(), package_before)
+            self.assertFalse((workspace / "node_modules").exists())
+            self.assertFalse((workspace / "pnpm-lock.yaml").exists())
+            args, probe_dir, _, _ = parse_capture(capture)
+            self.assertEqual(
+                args,
+                [
+                    "install",
+                    "--ignore-scripts",
+                    "--ignore-workspace",
+                    "--config.engine-strict=true",
+                ],
+            )
+            self.assertTrue(
+                str(Path(probe_dir).resolve()).startswith(str(temp_root.resolve()))
+            )
+            self.assertFalse(Path(probe_dir).exists())
+
+    def test_timeout_maps_to_error_gate_without_blocking(self):
+        gate = load_gate()
+        with tempfile.TemporaryDirectory() as raw:
+            root = Path(raw)
+            frontend = root / "frontend"
+            write_package(frontend, {"name": "frontend", "engines": {"node": ">=99.0.0"}})
+            bin_dir = root / "bin"
+            bin_dir.mkdir()
+            write_stub(bin_dir, "exec sleep 5")
+            stdout = io.StringIO()
+            stderr = io.StringIO()
+            path_before = os.environ.get("PATH")
+            os.environ["PATH"] = str(bin_dir) + os.pathsep + (path_before or "")
+            old_timeout = gate.PNPM_TIMEOUT_SECONDS
+            gate.PNPM_TIMEOUT_SECONDS = 0.2
+            try:
+                with contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(stderr):
+                    started = time.monotonic()
+                    code = gate.main(["--package-json", str(frontend / "package.json")])
+                    elapsed = time.monotonic() - started
+            finally:
+                gate.PNPM_TIMEOUT_SECONDS = old_timeout
+                if path_before is None:
+                    os.environ.pop("PATH", None)
+                else:
+                    os.environ["PATH"] = path_before
+            self.assertEqual(code, 1)
+            self.assertEqual(stdout.getvalue(), "NODE_ENGINE_GATE=error\n")
+            self.assertIn("timed out", stderr.getvalue())
+            self.assertNotIn("Traceback", stderr.getvalue())
+            self.assertLess(elapsed, 3)
+
+    def test_invalid_utf8_pnpm_output_maps_to_error_gate(self):
+        for stream, redirect in (("stderr", ">&2"), ("stdout", "")):
+            with self.subTest(stream=stream):
+                with tempfile.TemporaryDirectory() as raw:
+                    root = Path(raw)
+                    frontend = root / "frontend"
+                    write_package(
+                        frontend,
+                        {"name": "frontend", "engines": {"node": ">=99.0.0"}},
+                    )
+                    bin_dir = root / "bin"
+                    bin_dir.mkdir()
+                    write_stub(
+                        bin_dir,
+                        "printf '\\377\\376bad bytes' {} \nexit 1".format(redirect),
+                    )
+                    proc = run_cli(frontend / "package.json", bin_dir)
+                    self.assertEqual(proc.returncode, 1, proc.stdout + proc.stderr)
+                    self.assertEqual(proc.stdout, "NODE_ENGINE_GATE=error\n")
+                    self.assertIn("bad bytes", proc.stderr)
+                    self.assertNotIn("Traceback", proc.stderr)
+
+    def test_probe_setup_errors_map_to_error_gate(self):
+        for scenario, target, error in (
+            ("mkdtemp", "mkdtemp", PermissionError("tmp denied")),
+            ("probe-write", "write_text", OSError("disk full")),
+        ):
+            with self.subTest(scenario=scenario):
+                with tempfile.TemporaryDirectory() as raw:
+                    root = Path(raw)
+                    frontend = root / "frontend"
+                    write_package(
+                        frontend,
+                        {"name": "frontend", "engines": {"node": ">=99.0.0"}},
+                    )
+                    gate = load_gate()
+                    if target == "mkdtemp":
+                        patcher = mock.patch.object(
+                            gate.tempfile, "mkdtemp", side_effect=error
+                        )
+                    else:
+                        patcher = mock.patch.object(
+                            gate.Path, "write_text", side_effect=error
+                        )
+                    stdout = io.StringIO()
+                    stderr = io.StringIO()
+                    with patcher:
+                        with contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(stderr):
+                            code = gate.main(
+                                ["--package-json", str(frontend / "package.json")]
+                            )
+                    self.assertEqual(code, 1)
+                    self.assertEqual(stdout.getvalue(), "NODE_ENGINE_GATE=error\n")
+                    self.assertIn(str(error), stderr.getvalue())
+                    self.assertNotIn("Traceback", stderr.getvalue())
 
     def test_other_pnpm_errors_and_missing_pnpm_exit_1(self):
         with tempfile.TemporaryDirectory() as raw:
@@ -273,7 +442,12 @@ class NodeEngineGateTest(unittest.TestCase):
                     args, probe_dir, probe, files = parse_capture(capture)
                     self.assertEqual(
                         args,
-                        ["install", "--ignore-scripts", "--config.engine-strict=true"],
+                        [
+                            "install",
+                            "--ignore-scripts",
+                            "--ignore-workspace",
+                            "--config.engine-strict=true",
+                        ],
                     )
                     self.assertEqual(files, ["package.json"])
                     self.assertEqual(
@@ -355,13 +529,21 @@ class SkillStage4DocsTest(unittest.TestCase):
             "--package-json",
             "engines.node",
             "存在且非空",
-            "pnpm install --ignore-scripts --config.engine-strict=true",
+            "pnpm install --ignore-scripts --ignore-workspace --config.engine-strict=true",
             "pnpm install --frozen-lockfile --config.engine-strict=true",
+            "--ignore-workspace",
+            "TMPDIR 位于 pnpm workspace 内",
             "NODE_ENGINE_GATE=skip|pass|unsupported_engine|error",
             "ERR_PNPM_UNSUPPORTED_ENGINE",
+            "engines` 不满足（node/pnpm 等）",
             "退出 3",
             "退出 1",
             "Node 版本预检未能完成",
+            "30 秒超时",
+            "记录实际使用的 pnpm 版本",
+            "packageManager` 固定版本",
+            "PATH`",
+            "版本切换或网络",
             "build:prod",
             "不修改 `package.json`",
             ".nvmrc",
@@ -369,6 +551,7 @@ class SkillStage4DocsTest(unittest.TestCase):
             "不读取项目 `node_modules`",
         ):
             self.assertIn(text, skill)
+        self.assertNotIn("报告 Node 不满足 `engines.node` 及当前/要求版本", skill)
         self.assertNotIn("/Users/stars/", skill)
 
 

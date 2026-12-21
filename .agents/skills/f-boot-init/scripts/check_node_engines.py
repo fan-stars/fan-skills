@@ -11,7 +11,14 @@ from pathlib import Path
 
 PROBE_NAME = "fan-node-engine-probe"
 UNSUPPORTED_ENGINE_MARKER = "ERR_PNPM_UNSUPPORTED_ENGINE"
-PNPM_COMMAND = ["pnpm", "install", "--ignore-scripts", "--config.engine-strict=true"]
+PNPM_COMMAND = [
+    "pnpm",
+    "install",
+    "--ignore-scripts",
+    "--ignore-workspace",
+    "--config.engine-strict=true",
+]
+PNPM_TIMEOUT_SECONDS = 30
 
 
 class GateError(Exception):
@@ -60,17 +67,27 @@ def _build_probe(data):
     return probe
 
 
-def _summarize(result):
+def _text(value):
+    if value is None:
+        return ""
+    if isinstance(value, bytes):
+        return value.decode("utf-8", errors="replace")
+    return str(value)
+
+
+def _summarize(stdout, stderr):
     parts = []
-    for part in (result.stderr, result.stdout):
-        if part and part.strip():
-            parts.append(part.strip())
+    for part in (stderr, stdout):
+        text = _text(part).strip()
+        if text:
+            parts.append(text)
     return "\n".join(parts)
 
 
 def _run_probe(probe):
-    temp_dir = tempfile.mkdtemp(prefix="fan-node-engine-probe-")
+    temp_dir = None
     try:
+        temp_dir = tempfile.mkdtemp(prefix="fan-node-engine-probe-")
         probe_path = Path(temp_dir) / "package.json"
         probe_path.write_text(
             json.dumps(probe, indent=2, ensure_ascii=False) + "\n",
@@ -82,14 +99,25 @@ def _run_probe(probe):
                 cwd=temp_dir,
                 stdout=subprocess.PIPE,
                 stderr=subprocess.PIPE,
-                universal_newlines=True,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+                timeout=PNPM_TIMEOUT_SECONDS,
             )
         except FileNotFoundError as error:
             return 1, "error", "pnpm not found: {}".format(error)
+        except subprocess.TimeoutExpired as error:
+            summary = "pnpm timed out after {} seconds".format(PNPM_TIMEOUT_SECONDS)
+            partial = _summarize(error.output, error.stderr)
+            if partial:
+                summary = "{}\n{}".format(summary, partial)
+            return 1, "error", summary
         except OSError as error:
             return 1, "error", "pnpm failed to start: {}".format(error)
-        combined = "{}\n{}".format(result.stdout or "", result.stderr or "")
-        summary = _summarize(result)
+        stdout = _text(result.stdout)
+        stderr = _text(result.stderr)
+        combined = "{}\n{}".format(stdout, stderr)
+        summary = _summarize(stdout, stderr)
         if UNSUPPORTED_ENGINE_MARKER in combined:
             return 3, "unsupported_engine", summary
         if result.returncode != 0:
@@ -97,8 +125,11 @@ def _run_probe(probe):
                 summary = "pnpm exited with status {}".format(result.returncode)
             return 1, "error", summary
         return 0, "pass", ""
+    except Exception as error:
+        return 1, "error", "node engine precheck failed: {}".format(error)
     finally:
-        shutil.rmtree(temp_dir, ignore_errors=True)
+        if temp_dir is not None:
+            shutil.rmtree(temp_dir, ignore_errors=True)
 
 
 def main(argv=None):
@@ -108,14 +139,21 @@ def main(argv=None):
     try:
         data = _load_package(Path(args.package_json))
         probe = _build_probe(data)
-    except (GateError, OSError) as error:
+    except Exception as error:
         print("NODE_ENGINE_GATE=error")
         print("check_node_engines: {}".format(error), file=sys.stderr)
         return 1
     if probe is None:
         print("NODE_ENGINE_GATE=skip")
         return 0
-    code, status, summary = _run_probe(probe)
+    try:
+        code, status, summary = _run_probe(probe)
+    except Exception as error:
+        code, status, summary = (
+            1,
+            "error",
+            "node engine precheck failed: {}".format(error),
+        )
     print("NODE_ENGINE_GATE={}".format(status))
     if summary:
         print(summary, file=sys.stderr)
