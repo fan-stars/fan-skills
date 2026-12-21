@@ -326,11 +326,21 @@ def check_text(text, workspace):
 
 
 def pointer_is_regular_file(workspace, pointer, repo_path):
-    workspace_path = Path(workspace)
+    workspace_path = Path(workspace).resolve()
     candidates = [workspace_path / pointer]
     if isinstance(repo_path, str) and repo_path.strip():
         candidates.append(workspace_path / repo_path / pointer)
-    return any(path.is_file() for path in candidates)
+    for path in candidates:
+        if not path.is_file():
+            continue
+        resolved = path.resolve()
+        try:
+            resolved.relative_to(workspace_path)
+        except ValueError:
+            continue
+        if resolved.is_file():
+            return True
+    return False
 
 
 def pointer_file_errors(data, workspace):
