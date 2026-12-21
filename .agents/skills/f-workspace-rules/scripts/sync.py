@@ -1381,15 +1381,39 @@ def command_rows_of(agents):
     return rows[1:]
 
 
+def path_token_error(token, workspace):
+    raw = token.strip("`").strip("，。；")
+    if not raw or raw == "无":
+        return None
+    if not ("/" in raw or raw.endswith((".sh", ".py", ".ps1", ".bat", ".cmd"))):
+        return None
+    normalized = os.path.normpath(raw.replace("\\", "/"))
+    if os.path.isabs(normalized) or normalized == ".." or normalized.startswith("../"):
+        return "校验失败：安装路径越出工作区"
+    first = normalized.split("/", 1)[0]
+    if first == "reference":
+        return "校验失败：安装路径不得位于 reference"
+    if not (Path(workspace) / normalized).is_file():
+        return "校验失败：安装路径不存在"
+    return None
+
+
 def command_script_error(agents, workspace):
     workspace = Path(workspace)
+    for line in agents.splitlines():
+        if line.startswith("安装脚本其余："):
+            for token in line.split("：", 1)[1].replace("`", "").replace("、", " ").split():
+                problem = path_token_error(token, workspace)
+                if problem:
+                    return problem
     for cells in command_rows_of(agents):
         command = cells[-1]
         if command == "无":
             continue
         for token in command.replace("`", "").split():
-            if token.split("/", 1)[0] == "reference":
-                return "校验失败：安装路径不得位于 reference"
+            problem = path_token_error(token, workspace)
+            if problem:
+                return problem
         match = re.search(r"在 (\S+) 执行 (pnpm|npm|yarn) (.+)$", command)
         if not match:
             continue

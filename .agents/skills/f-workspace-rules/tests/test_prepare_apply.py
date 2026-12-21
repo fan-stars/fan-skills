@@ -559,3 +559,28 @@ class PrepareApplyTest(unittest.TestCase):
             )
             result = run_sync(["--apply", "--workspace", str(workspace)], stdin=wrap(agents))
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+    def test_apply_rejects_missing_and_dotted_reference_paths(self):
+        with tempfile.TemporaryDirectory() as raw:
+            workspace = Path(raw) / "path-apply"
+            workspace.mkdir()
+            missing = settle_agents(nine_agents()).replace(
+                "| 安装 | 无 |",
+                "| 安装 | scripts/missing.sh |",
+            )
+            dotted = settle_agents(nine_agents()).replace(
+                "| 安装 | 无 |",
+                "| 安装 | ./reference/caiwu/scripts/install_db.py |",
+            )
+            missing_result = run_sync(
+                ["--apply", "--workspace", str(workspace)],
+                stdin=wrap(missing),
+            )
+            dotted_result = run_sync(
+                ["--apply", "--workspace", str(workspace)],
+                stdin=wrap(dotted),
+            )
+            self.assertEqual(missing_result.returncode, 2, missing_result.stdout)
+            self.assertEqual(dotted_result.returncode, 2, dotted_result.stdout)
+            self.assertIn("校验失败", missing_result.stdout)
+            self.assertIn("校验失败", dotted_result.stdout)

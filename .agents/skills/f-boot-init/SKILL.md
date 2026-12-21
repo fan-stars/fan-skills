@@ -70,11 +70,11 @@ mvn -pl fan-server -am package -DskipTests
 3. 子智能体按 `f-workspace-rules` 的「合并执行」产出三段文本。父模型不改写三段。只读审计对照 `references/audit-prompt.md`。审计通过才进入下一步。
 4. 三段文本从标准输入交给 `f-workspace-rules` 的 `scripts/sync.py --apply --workspace ${工作区根} --database-name ${库名}`。不得省略。完成前检查填值槽不得残留，命令表里的前端构建 script 必须存在；`pnpm install`、`npm install`、`yarn install` 不要求出现在 `scripts` 里。
 5. 已有 `RED-CO-01` 后，才调用 `f-boot-rules` 的 `sync`，只追加缺失的 boot `RED-*`。没有 `RED-CO-01` 就停，不调用 `sync`，也不自己写入这五条。
-6. `--apply` 之后，`openspec/config.yaml` 已存在时运行下面的 `write_openspec.py`。文件已存在时只报告缺键，不改文件。本技能不创建该文件。标准输出只有一行：`没有缺键`，或 `缺键：` 接上缺失的名字，名字只在 `schema`、`context`、`rules`、`operations`、`BASE_PACKAGE` 之中。
+6. `--apply` 之后，`openspec/config.yaml` 已存在时运行下面的 `write_openspec.py`。文件已存在时只报告缺键，不改文件。本技能不创建该文件。标准输出只有一行：`没有缺键`，或 `缺键：` 接上缺失的名字。名字可以是 `schema`、`context`、`rules`、`operations`、`BASE_PACKAGE`，也可以是残留 token：`PROJECT_NAME`、`BACKEND_DIR`、`FRONTEND_DIR`、`MAVEN_GROUP_ID`、`MODULE_LIST`、`${名}`、`${scope}`、`{server}`、`{dependencies}`、`{common}`、`{frameworkGlob}`、`{mqModule}`。
 
 | 文件 | 缺失 | 已存在 |
 |---|---|---|
-| `AGENTS.md` | 不由本技能创建。`f-workspace-git` 整份写出模板 | 不覆盖。禁止 16 节顺序。按 `--prepare`、子智能体、`--apply` 合并。已有 `RED-CO-01` 后才 `sync` 追加缺失的 boot `RED-*`。不复制 `boundaries.md` |
+| `AGENTS.md` | 不由本技能创建。`f-workspace-git` 整份写出模板 | 不覆盖。禁止 16 节顺序。按 `--prepare`、子智能体、只读审计、`--apply` 合并。已有 `RED-CO-01` 后才 `sync` 追加缺失的 boot `RED-*`。不复制 `boundaries.md` |
 | `.fan-skills/f-boot/project.yaml` | 按 v2 契约写 | 整份不动。缺键就停并列出键名 |
 | `openspec/config.yaml` | 不由本技能创建。`f-workspace-git` 写出模板 | 文件已存在时只报告缺键，不追加 |
 | `constraints.md` | 不创建 | 不动 |
