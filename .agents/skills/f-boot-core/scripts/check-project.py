@@ -319,7 +319,17 @@ def check_text(text, workspace):
     walk_object(data, schema["nodes"], "", errors, workspace, schema)
     if not errors:
         errors.extend(check_frontends(data))
+    errors.extend(reference_directory_errors(data, workspace))
     return {"ok": not errors, "errors": errors}
+
+
+def reference_directory_errors(data, workspace):
+    if not (Path(workspace) / "reference").is_dir():
+        return []
+    reference = data.get("repositories", {}).get("reference") if isinstance(data.get("repositories"), dict) else None
+    if isinstance(reference, dict) and reference.get("readOnly") is True and str(reference.get("path", "")).strip():
+        return []
+    return [error("REFERENCE_INVALID", "repositories.reference")]
 
 
 def directory_segments(value):

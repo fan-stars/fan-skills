@@ -8,6 +8,9 @@ description: >-
 requires:
   - f-boot-core
   - f-boot-rules
+  - f-workspace-git
+  - f-workspace-rules
+  - f-project-runtime-manager
 ---
 
 # f-boot-init
@@ -31,7 +34,7 @@ requires:
 ```text
 - [ ] 1. 确认项目名与空目标目录
 - [ ] 2. 拉取并改名，origin 改名为 fan-base，解除上游；写工作区根 `.gitignore`
-- [ ] 3. 身份迁移（见 reference.md）
+- [ ] 3. 身份迁移（见 reference.md）。没有 `<parent>` 的 pom 只改自身 `groupId` 与根 artifact，不要求 parent 块
 - [ ] 4. 后端 mvn clean 与 package；前端 pnpm install --frozen-lockfile 与 pnpm build:prod
 - [ ] 5. 调用 f-project-runtime-manager
 - [ ] 6. 写 profile；项目事实交给 f-boot-core，骨架交给 f-workspace-rules，Boot 规则交给 f-boot-rules
@@ -60,12 +63,12 @@ mvn -pl fan-server -am package -DskipTests
 
 ## 骨架
 
-本技能不创建 `AGENTS.md` 和 `openspec/config.yaml`。阶段 6 的项目事实交给 `f-boot-core`。缺文件由 `f-workspace-git` 整份写出模板。已有文件按固定顺序合并：`f-workspace-rules` 的 `scripts/sync.py --prepare --workspace ${工作区根}`，然后子智能体合并，然后 `sync.py --apply --workspace ${工作区根}`，然后 `f-boot-rules` 的 sync 追加缺失的 boot `RED-*`。库名必须传 `--database-name`，值是项目名，短横线换成下划线，不得省略。第 10 节来自 `f-boot-rules` 的 `references/boundaries.md`，本技能不复制后三节正文。禁止用 16 节顺序合成并覆盖骨架。
+本技能不创建 `AGENTS.md` 和 `openspec/config.yaml`。阶段 6 的项目事实交给 `f-boot-core`。缺文件由 `f-workspace-git` 整份写出模板。已有文件按固定顺序合并：`f-workspace-rules` 的 `scripts/sync.py --prepare --workspace ${工作区根} --database-name ${库名}`，然后合并子智能体，然后只读审计，审计通过后 `sync.py --apply --workspace ${工作区根} --database-name ${库名}`，然后 `f-boot-rules` 的 sync 追加缺失的 boot `RED-*`。库名必须传 `--database-name`，值是项目名，短横线换成下划线，不得省略。审计失败或 `--apply` 失败后最多再调整 3 轮。第 10 节来自 `f-boot-rules` 的 `references/boundaries.md`，本技能不复制后三节正文。禁止用 16 节顺序合成并覆盖骨架。阶段 6 开始前，`reference/` 可以存在；其他阶段 1 之后新出现的不明目录停下来问。`docs/` 不存在不停。写 `project.yaml` 时，若 `reference/` 已存在，写入 `repositories.reference.path: reference` 与 `readOnly: true`。
 
 1. 缺 `AGENTS.md` 或 `openspec/config.yaml` 时，由 `f-workspace-git` 整份写出模板，写到判定出的工作区根，不写到祖先仓根。
-2. 调用 `f-workspace-rules` 的 `scripts/sync.py --prepare --workspace ${工作区根}`。带 Boot 材料时第 10 节是 `boundaries.md`。
-3. 子智能体按 `f-workspace-rules` 的「合并执行」产出三段文本。父模型不改写三段。
-4. 三段文本从标准输入交给 `f-workspace-rules` 的 `scripts/sync.py --apply --workspace ${工作区根}`。库名必须传 `--database-name`，不得省略。
+2. 调用 `f-workspace-rules` 的 `scripts/sync.py --prepare --workspace ${工作区根} --database-name ${库名}`。带 Boot 材料时第 10 节是 `boundaries.md`。
+3. 子智能体按 `f-workspace-rules` 的「合并执行」产出三段文本。父模型不改写三段。只读审计对照 `references/audit-prompt.md`。审计通过才进入下一步。
+4. 三段文本从标准输入交给 `f-workspace-rules` 的 `scripts/sync.py --apply --workspace ${工作区根} --database-name ${库名}`。不得省略。完成前检查填值槽不得残留，命令表里的前端构建 script 必须存在；`pnpm install`、`npm install`、`yarn install` 不要求出现在 `scripts` 里。
 5. 已有 `RED-CO-01` 后，才调用 `f-boot-rules` 的 `sync`，只追加缺失的 boot `RED-*`。没有 `RED-CO-01` 就停，不调用 `sync`，也不自己写入这五条。
 6. `--apply` 之后，`openspec/config.yaml` 已存在时运行下面的 `write_openspec.py`。文件已存在时只报告缺键，不改文件。本技能不创建该文件。标准输出只有一行：`没有缺键`，或 `缺键：` 接上缺失的名字，名字只在 `schema`、`context`、`rules`、`operations`、`BASE_PACKAGE` 之中。
 
@@ -96,7 +99,7 @@ python3 scripts/write_openspec.py --out openspec/config.yaml --dialect ${fan|yud
 
 根 `.gitignore` 按 reference 的「工作区 .gitignore」验证：存在 + 内容 + 来源 + 无 `160000` + add 干跑；不在 Git 仓内记跳过，父规则遮蔽记 SKIP。
 
-`status-all` 之后 `start-all`。后端默认 `run`。前端 `dev`。前端端口取运行时 env 的非空 `VITE_PORT`，否则取仓库 `.env`。运行脚本若因读不到数字端口立刻返回，不把这次返回当成就绪；自行探测该端口，最多 180 秒。后端读 `server.port`，同样最多 180 秒。
+`status-all` 之前先看后端 `server.port` 和前端 `VITE_PORT`。任一端口已被其他 PID 占用就停止验证，报告 PID 与命令行，不杀进程，不改仓库端口。空闲后再 `start-all`。后端默认 `run`。前端 `dev`。前端端口取运行时 env 的非空 `VITE_PORT`，否则取仓库 `.env`。运行脚本若因读不到数字端口立刻返回，不把这次返回当成就绪；自行探测该端口，最多 180 秒。后端读 `server.port`，同样最多 180 秒。
 
 接口按 reference.md 的三步。第 1 步失败不再登录。第 2 步不是成功码就记下 `code` 与 `msg`，跳过第 3 步。
 
