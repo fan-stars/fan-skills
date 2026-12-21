@@ -36,3 +36,6 @@ class WriterDocsTest(unittest.TestCase):
         self.assertIn("${...} 槽不填", git)
         for name in ("f-workspace-git", "f-workspace-rules", "f-project-runtime-manager"):
             self.assertIn(name, init.split("---", 2)[1])
+        self.assertIn("只读审计", init)
+        self.assertIn("{server}", init)
+        self.assertLess(init.index("子智能体"), init.index("只读审计"))
