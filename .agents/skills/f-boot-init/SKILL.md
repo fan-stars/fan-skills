@@ -42,7 +42,7 @@ requires:
 - [ ] 1. 确认项目名与空目标目录；收取 MySQL/Redis Docker 目录
 - [ ] 2. 拉取并改名，origin 改名为 fan-base，解除上游；按需为后端/前端写目标 origin（不设置 tracking、不 fetch、不 merge、不 push）；写工作区根 `.gitignore`
 - [ ] 3. 身份迁移（见 reference.md）；迁移后运行 `check_identity.py --scope repos`。没有 `<parent>` 的 pom 只改自身 `groupId` 与根 artifact，不要求 parent 块
-- [ ] 4. JDK 门禁后后端 mvn clean 与 package；前端 pnpm install --frozen-lockfile 与 pnpm build:prod
+- [ ] 4. JDK 门禁后后端 mvn clean 与 package；前端 `engines.node` 非空时先运行 `check_node_engines.py` 预检，通过后 pnpm install --frozen-lockfile --config.engine-strict=true 与 pnpm build:prod
 - [ ] 5. 调用 f-project-runtime-manager；返回后写空的 `JAVA_HOME` 与 `PORT_WAIT_SECONDS`，有 Docker 目录则写运行时 env
 - [ ] 6. 先写并校验 `.fan-skills/f-boot/project.yaml`；缺则 `f-workspace-git` 写出原始模板；`f-workspace-rules` 的 `--scaffold --database-name`；`f-boot-rules` 的 `sync`；`write_openspec.py` 共享校验；`f-boot-core` 的 `check-project.py` 复验；缺则写 `.fan-skills/f-boot/README.md`、`known-issues.md`；`check_identity.py --scope all`
 - [ ] 7. start-all，接口三步，有浏览器则三点界面；端口等待 360 秒
@@ -86,7 +86,13 @@ mvn clean
 mvn -pl fan-server -am package -DskipTests
 ```
 
-前端没有 pnpm 就停。`build:prod` 的产物目录读该 mode 的 `VITE_OUT_DIR`，当前模板是 `dist-prod`，目录非空才算过。
+前端没有 pnpm 就停。阶段 4 前端安装前，仅当前端 `package.json` 的 `engines.node` 存在且非空时运行独立 Node engines 预检：
+
+```bash
+python3 <skills-root>/f-boot-init/scripts/check_node_engines.py --package-json <FRONTEND_DIR>/package.json
+```
+
+预检不读取项目 `node_modules`，在系统临时目录只放一个探针 `package.json`（固定探针名、`private: true`、复制源 `engines` 与 `packageManager`），运行 `pnpm install --ignore-scripts --config.engine-strict=true`，结束即删除临时目录。stdout 单行 `NODE_ENGINE_GATE=skip|pass|unsupported_engine|error`：退出 0（`skip` 或 `pass`）才继续；任何非零立即停在阶段 4、前端 build:prod 之前：退出 3（`unsupported_engine`，pnpm 输出含 `ERR_PNPM_UNSUPPORTED_ENGINE`）报告 Node 不满足 `engines.node` 及当前/要求版本；退出 1（`error`，包文件无效、pnpm 不可用、版本切换/网络、权限等其它预检失败）报告“Node 版本预检未能完成”及 stderr 原错误摘要，不冒充 Node 版本不符。预检通过后，实际安装运行 `pnpm install --frozen-lockfile --config.engine-strict=true`。不修改 `package.json` 或 `.nvmrc`，不自行安装 Node。`build:prod` 的产物目录读该 mode 的 `VITE_OUT_DIR`，当前模板是 `dist-prod`，目录非空才算过。
 
 然后调用 `f-project-runtime-manager`。该技能不可用就停，不手写第二套脚本。不改 `f-project-runtime-manager`。脚本已存在且与探测不一致时，先给差异，确认前不覆盖。技能返回后，若 `scripts/runtime/${os}/config/${前端基名}.env` 没有非空 `VITE_PORT`，写入 `VITE_PORT=5173`。只有空值不算已配置。
 
