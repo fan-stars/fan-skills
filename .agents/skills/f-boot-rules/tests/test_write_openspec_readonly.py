@@ -78,3 +78,13 @@ class WriteOpenspecReadonlyTest(unittest.TestCase):
             self.assertEqual(proc.returncode, 2, proc.stdout)
             self.assertIn("先由 `f-workspace-rules` 写出骨架", proc.stdout)
             self.assertFalse(path.exists())
+
+    def test_existing_file_reports_residual_token_without_editing(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "config.yaml"
+            path.write_text(FULL.replace("基础包 cn.fanstars", "基础包 cn.fanstars BACKEND_DIR"), encoding="utf-8")
+            before = path.read_bytes()
+            proc = run(path)
+            self.assertEqual(proc.returncode, 0, proc.stderr)
+            self.assertEqual(path.read_bytes(), before)
+            self.assertIn("缺键：BACKEND_DIR", proc.stdout)
