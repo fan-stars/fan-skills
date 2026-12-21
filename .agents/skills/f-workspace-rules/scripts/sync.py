@@ -682,9 +682,10 @@ def project_sentence(existing, workspace):
             continue
         if stripped in FIXED_OVERVIEW:
             continue
-        if stripped == "无":
+        sentence = usable_sentence(stripped)
+        if not sentence:
             continue
-        return stripped
+        return sentence
     readme = Path(workspace) / "README.md"
     if readme.is_file():
         for line in readme.read_text(encoding="utf-8").splitlines():
@@ -1319,7 +1320,7 @@ def validate_agents(agents, config, workspace, existing, boot, database_name):
         stripped = line.strip()
         if not stripped:
             continue
-        if stripped == "无":
+        if usable_sentence(stripped) is None:
             return "校验失败：项目一句话不能为无"
         break
     if planning_root_is_not_openspec(workspace) and config.strip() != "无":

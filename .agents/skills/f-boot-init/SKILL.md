@@ -30,7 +30,7 @@ requires:
 - 用户只给了 MySQL 或 Redis 的端口或口令、没给 Docker 目录：停在阶段 1，要求补目录，不把端口口令直接写进 env。
 - 给出的 Docker 目录路径不存在或不是目录：停在阶段 1，报告该路径。
 - 读不到后端根 `pom.xml` 的 `java.version`，或找不到主版本足够的 JDK：停在阶段 4 前，不跑 `package`。
-- compose 文件不存在、端口映射读不到、口令读不到：停止并报告缺哪一项，不写半套 env，不改仓库配置。
+- compose 文件不存在、端口映射读不到：停止并报告缺哪一项，不写半套 env，不改仓库配置。MySQL 口令读不到：停止。Redis 没有 `--requirepass`：写空 `FAN_REDIS_PASSWORD`，继续。
 - 用户给出 Docker 目录但容器未运行且未授权启动，或拒绝启动、未答复：停在阶段 5 之后，不进入阶段 6。
 - 前一阶段失败就不进入下一阶段。
 
@@ -78,11 +78,11 @@ mvn -pl fan-server -am package -DskipTests
 
 仅当阶段 1 记下了 MySQL 目录或 Redis 目录时，才根据 Docker 目录解析 compose 与口令，写入后端运行时 env。口令只写入已忽略的运行时 env，不写仓库 `.env`、`application*.yaml`、`AGENTS.md`、`config.yaml`。example 口令位保持运行时技能的 `change-me`。用户没给 Docker 目录时，保持运行时技能刚写出的 env，不猜测本机容器。
 
-MySQL 目录：读该目录下的 `docker-compose.yml`、`docker-compose.yaml` 或 `compose.yaml`。宿主机端口取映射到容器 `3306` 的左侧端口。用户名缺省 `root`。口令优先读该目录 `.env` 的 `MYSQL_ROOT_PASSWORD`，否则读 compose 里的同名变量。写入后端运行时 env：`FAN_DB_HOST=127.0.0.1`、`FAN_DB_PORT`、`FAN_DB_USERNAME`、`FAN_DB_PASSWORD`、`FAN_DB_NAME`（库名仍是项目名，短横线换下划线）。
+MySQL 目录：读该目录下的 `docker-compose.yml`、`docker-compose.yaml` 或 `compose.yaml`。宿主机端口取映射到容器 `3306` 的左侧端口。用户名缺省 `root`。口令优先读该目录 `.env` 的 `MYSQL_ROOT_PASSWORD`，否则读 compose 里的同名变量。MySQL 口令读不到：停止。写入后端运行时 env：`FAN_DB_HOST=127.0.0.1`、`FAN_DB_PORT`、`FAN_DB_USERNAME`、`FAN_DB_PASSWORD`、`FAN_DB_NAME`（库名仍是项目名，短横线换下划线）。
 
-Redis 目录：同样读 compose。宿主机端口取映射到容器 `6379` 的左侧端口。口令从 compose `command` 的 `--requirepass` 读取；没有则写空，表示无密码。写入：`FAN_REDIS_HOST=127.0.0.1`、`FAN_REDIS_PORT`、`FAN_REDIS_PASSWORD`。`FAN_REDIS_DATABASE` 保持 `0`，除非用户另行指定。
+Redis 目录：同样读 compose。宿主机端口取映射到容器 `6379` 的左侧端口。口令从 compose `command` 的 `--requirepass` 读取；没有 `--requirepass` 则写空，表示无密码，继续。写入：`FAN_REDIS_HOST=127.0.0.1`、`FAN_REDIS_PORT`、`FAN_REDIS_PASSWORD`。`FAN_REDIS_DATABASE` 保持 `0`，除非用户另行指定。
 
-compose 文件不存在、端口映射读不到、口令读不到：停止并报告缺哪一项，不写半套 env，不改仓库配置。
+compose 文件不存在、端口映射读不到：停止并报告缺哪一项，不写半套 env，不改仓库配置。MySQL 口令读不到：停止。Redis 没有 `--requirepass`：写空 `FAN_REDIS_PASSWORD`，继续。
 
 容器是否在运行：用 compose 里的 `container_name`，没有则用服务名，再查 `docker ps`。容器未在运行：报告容器名与目录，询问是否启动。未授权不执行 `docker-compose up`，也不执行 `docker compose up`。用户拒绝启动或未答复：停在本步，不进入阶段 6。
 
