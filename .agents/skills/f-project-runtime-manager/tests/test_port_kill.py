@@ -12,7 +12,18 @@ LINUX_TEMPLATE = ROOT / "templates" / "linux" / "common.sh"
 TEMPLATES = (("macos", MAC_TEMPLATE), ("linux", LINUX_TEMPLATE))
 SKILL = ROOT / "SKILL.md"
 REFERENCE = ROOT / "reference.md"
+EXAMPLES = ROOT / "examples.md"
 BASH = shutil.which("bash") or "/bin/bash"
+
+STOP_PID_STUB = """stop_pid() {
+  local pid="$1" rc=0
+  printf '%s\\n' "$pid" >> "$STUB/stop_calls"
+  if [[ -f "$STUB/stop_rc_$pid" ]]; then
+    rc="$(cat "$STUB/stop_rc_$pid")"
+  fi
+  return "$rc"
+}
+"""
 
 HARNESS = """#!/usr/bin/env bash
 set -euo pipefail
@@ -27,6 +38,14 @@ export PATH="$STUB/bin:$PATH"
 
 kill() {
   printf '%s\\n' "$*" >> "$STUB/kill_calls"
+  if [[ "${1:-}" == "-KILL" && -n "${2:-}" ]]; then
+    printf '%s\\n' "$2" >> "$STUB/dead"
+  fi
+  return 0
+}
+
+sleep() {
+  printf '%s\\n' "$*" >> "$STUB/sleep_calls"
   return 0
 }
 
@@ -67,14 +86,7 @@ process_cmd() {
   return 0
 }
 
-stop_pid() {
-  local pid="$1" rc=0
-  printf '%s\\n' "$pid" >> "$STUB/stop_calls"
-  if [[ -f "$STUB/stop_rc_$pid" ]]; then
-    rc="$(cat "$STUB/stop_rc_$pid")"
-  fi
-  return "$rc"
-}
+__STOP_PID__
 
 port_pids() {
   cat "$STUB/listen_pids" 2>/dev/null || true
@@ -120,7 +132,7 @@ PROBE_HARNESS = """#!/usr/bin/env bash
 set -euo pipefail
 . __TEMPLATE__
 __EXTRA__
-port_probe 8080
+port_probe __PORT__
 printf '%s|%s|%s\\n' "$PORT_OCCUPIED" "$PORT_UNREADABLE" "$PORT_PIDS"
 """
 
@@ -178,6 +190,7 @@ class PortKillTestBase(unittest.TestCase):
         self.write_text(stub / "probes", "\n".join(probes) + "\n")
         self.write_text(stub / "stop_calls", "")
         self.write_text(stub / "kill_calls", "")
+        self.write_text(stub / "sleep_calls", "")
         self.write_text(stub / "own", " ".join(str(pid) for pid in own) + "\n")
         self.write_text(stub / "dead", " ".join(str(pid) for pid in dead) + "\n")
         self.write_text(stub / "listen_pids", listen_pids)
@@ -342,6 +355,7 @@ class DefaultRefusalTests(PortKillTestBase):
                     script = HARNESS.replace("__STUB__", shlex.quote(str(stub)))
                     script = script.replace("__ENV_FILE__", shlex.quote(str(env_file)))
                     script = script.replace("__TEMPLATE__", shlex.quote(str(template)))
+                    script = script.replace("__STOP_PID__", STOP_PID_STUB)
                     result = self.run_bash(script, env_extra={"ALLOW_KILL_PORT": shell_value})
                     self.assertNotEqual(result.returncode, 0, result.stdout)
                     self.assertIn("端口 8080 已被其他 PID 占用: 111 222", result.stderr)
@@ -375,6 +389,7 @@ class CleanupEnabledTests(PortKillTestBase):
         script = HARNESS.replace("__STUB__", shlex.quote(str(stub)))
         script = script.replace("__ENV_FILE__", shlex.quote(str(env_file)))
         script = script.replace("__TEMPLATE__", shlex.quote(str(template)))
+        script = script.replace("__STOP_PID__", STOP_PID_STUB)
         result = self.run_bash(script)
         stops = self.list_lines(stub / "stop_calls")
         kills = self.list_lines(stub / "kill_calls")
@@ -627,11 +642,163 @@ class CleanupEnabledTests(PortKillTestBase):
                 self.assertEqual(stops, [])
                 self.assertEqual(kills, [])
 
+    def run_cleanup_real_stop(self, platform, template, probes, cmds):
+        case_dir = self.next_path("%s-real-stop" % platform)
+        stub = self.write_cleanup_state(case_dir, probes=probes, cmds=cmds)
+        env_file = case_dir / "ledger.env"
+        self.write_text(env_file, "ALLOW_KILL_PORT=1\n")
+        script = HARNESS.replace("__STUB__", shlex.quote(str(stub)))
+        script = script.replace("__ENV_FILE__", shlex.quote(str(env_file)))
+        script = script.replace("__TEMPLATE__", shlex.quote(str(template)))
+        script = script.replace("__STOP_PID__", "")
+        result = self.run_bash(script)
+        return (
+            result,
+            self.list_lines(stub / "kill_calls"),
+            self.list_lines(stub / "sleep_calls"),
+        )
+
+    def test_real_stop_revalidates_before_kill_during_grace(self):
+        for platform, template in TEMPLATES:
+            with self.subTest(platform=platform):
+                result, kills, sleeps = self.run_cleanup_real_stop(
+                    platform,
+                    template,
+                    probes=[
+                        "1|0|111",
+                        "1|0|111",
+                        "1|0|111",
+                        "1|0|111",
+                        "0|0|",
+                        "0|0|",
+                    ],
+                    cmds={
+                        111: [
+                            "java -jar old.jar",
+                            "java -jar old.jar",
+                            "java -jar old.jar",
+                            "java -jar new.jar",
+                        ]
+                    },
+                )
+                self.assertNotEqual(result.returncode, 0)
+                self.assertEqual(kills, ["-TERM 111"])
+                self.assertEqual(len(sleeps), 25)
+                self.assertIn("终止失败", result.stderr)
+                self.assertIn("java -jar old.jar", result.stderr)
+
+    def test_real_stop_revalidates_then_kills_after_grace(self):
+        for platform, template in TEMPLATES:
+            with self.subTest(platform=platform):
+                result, kills, sleeps = self.run_cleanup_real_stop(
+                    platform,
+                    template,
+                    probes=[
+                        "1|0|111",
+                        "1|0|111",
+                        "1|0|111",
+                        "1|0|111",
+                        "0|0|",
+                        "0|0|",
+                    ],
+                    cmds={
+                        111: [
+                            "java -jar old.jar",
+                            "java -jar old.jar",
+                            "java -jar old.jar",
+                            "java -jar old.jar",
+                        ]
+                    },
+                )
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(kills, ["-TERM 111", "-KILL 111"])
+                self.assertEqual(len(sleeps), 26)
+                self.assertIn("终止成功", result.stderr)
+
+
+class StopPidRevalidationTests(PortKillTestBase):
+    def run_stop_pid(self, platform, template, probes, cmds):
+        case_dir = self.next_path("%s-stop-pid" % platform)
+        stub = self.write_cleanup_state(case_dir, probes=probes, cmds=cmds)
+        env_file = case_dir / "ledger.env"
+        self.write_text(env_file, "")
+        script = HARNESS.replace("__STUB__", shlex.quote(str(stub)))
+        script = script.replace("__ENV_FILE__", shlex.quote(str(env_file)))
+        script = script.replace("__TEMPLATE__", shlex.quote(str(template)))
+        script = script.replace("__STOP_PID__", "")
+        script = script.replace(
+            "refuse_port_conflict\n",
+            'if stop_pid 111 8080 "java -jar old.jar"; then\n'
+            "  echo STOP_OK\n"
+            "else\n"
+            "  echo STOP_FAIL\n"
+            "fi\n",
+        )
+        result = self.run_bash(script)
+        return (
+            result,
+            self.list_lines(stub / "kill_calls"),
+            self.list_lines(stub / "sleep_calls"),
+        )
+
+    def test_stop_pid_validates_before_term(self):
+        cases = [
+            ("changed command", ["1|0|111"], {111: "java -jar new.jar"}),
+            ("not listening", ["0|0|"], {111: "java -jar old.jar"}),
+            ("unreadable", ["1|1|111"], {111: "java -jar old.jar"}),
+            ("different pid", ["1|0|222"], {111: "java -jar old.jar"}),
+        ]
+        for platform, template in TEMPLATES:
+            for label, probes, cmds in cases:
+                with self.subTest(platform=platform, case=label):
+                    result, kills, sleeps = self.run_stop_pid(
+                        platform, template, probes, cmds
+                    )
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    self.assertEqual(result.stdout.strip(), "STOP_FAIL")
+                    self.assertEqual(kills, [])
+                    self.assertEqual(sleeps, [])
+
+    def test_stop_pid_rechecks_identity_and_listener_before_kill(self):
+        cases = [
+            ("replaced command", ["1|0|111", "1|0|111"], {
+                111: ["java -jar old.jar", "java -jar new.jar"]
+            }),
+            ("listener gone", ["1|0|111", "0|0|"], {111: "java -jar old.jar"}),
+            ("different listener pid", ["1|0|111", "1|0|222"], {111: "java -jar old.jar"}),
+            ("unreadable", ["1|0|111", "1|1|111"], {111: "java -jar old.jar"}),
+        ]
+        for platform, template in TEMPLATES:
+            for label, probes, cmds in cases:
+                with self.subTest(platform=platform, case=label):
+                    result, kills, sleeps = self.run_stop_pid(
+                        platform, template, probes, cmds
+                    )
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    self.assertEqual(result.stdout.strip(), "STOP_FAIL")
+                    self.assertEqual(kills, ["-TERM 111"])
+                    self.assertEqual(len(sleeps), 25)
+
+    def test_stop_pid_waits_then_kills_same_revalidated_pid(self):
+        for platform, template in TEMPLATES:
+            with self.subTest(platform=platform):
+                result, kills, sleeps = self.run_stop_pid(
+                    platform,
+                    template,
+                    ["1|0|111", "1|0|111"],
+                    {111: "java -jar old.jar"},
+                )
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(result.stdout.strip(), "STOP_OK")
+                self.assertEqual(kills, ["-TERM 111", "-KILL 111"])
+                self.assertEqual(len(sleeps), 26)
+
 
 class PortProbeTests(PortKillTestBase):
-    def run_probe(self, platform, template, path=None, extra="", env_extra=None):
+    def run_probe(self, platform, template, path=None, extra="", env_extra=None, port="8080"):
         script = PROBE_HARNESS.replace("__TEMPLATE__", shlex.quote(str(template)))
         script = script.replace("__EXTRA__", extra)
+        script = script.replace("__PORT__", shlex.quote(str(port)))
         if path is None:
             return self.run_bash(script, env_extra=env_extra)
         env = os.environ.copy()
@@ -652,27 +819,33 @@ class PortProbeTests(PortKillTestBase):
             check=False,
         )
 
-    def make_lsof(self, out_text, status):
+    def make_lsof(self, out_text, status, err_text=""):
         case_dir = self.next_path("lsof")
         bin_dir = case_dir / "bin"
         bin_dir.mkdir(parents=True)
         out_file = case_dir / "out"
+        err_file = case_dir / "err"
         status_file = case_dir / "status"
         out_file.write_text(out_text, encoding="utf-8")
+        err_file.write_text(err_text, encoding="utf-8")
         status_file.write_text(str(status), encoding="utf-8")
         lsof = bin_dir / "lsof"
         lsof.write_text(
-            "#!/bin/sh\ncat \"$LSOF_OUT\"\nexit \"$(cat \"$LSOF_STATUS\")\"\n",
+            "#!/bin/sh\ncat \"$LSOF_OUT\"\ncat \"$LSOF_ERR\" >&2\nexit \"$(cat \"$LSOF_STATUS\")\"\n",
             encoding="utf-8",
         )
         lsof.chmod(0o755)
         base_path = os.environ.get("PATH", "")
         path = "%s%s%s" % (bin_dir, os.pathsep, base_path)
-        return path, {"LSOF_OUT": str(out_file), "LSOF_STATUS": str(status_file)}
+        return path, {
+            "LSOF_OUT": str(out_file),
+            "LSOF_ERR": str(err_file),
+            "LSOF_STATUS": str(status_file),
+        }
 
-    def run_mac_probe(self, out_text, status):
-        path, env = self.make_lsof(out_text, status)
-        return self.run_probe("macos", MAC_TEMPLATE, path=path, env_extra=env)
+    def run_mac_probe(self, out_text, status, err_text="", port="8080"):
+        path, env = self.make_lsof(out_text, status, err_text=err_text)
+        return self.run_probe("macos", MAC_TEMPLATE, path=path, env_extra=env, port=port)
 
     def test_macos_uses_lsof_exit_status_and_pids(self):
         cases = [
@@ -695,6 +868,27 @@ class PortProbeTests(PortKillTestBase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(result.stdout.strip(), "0|1|")
 
+    def test_macos_invalid_ports_are_unreadable(self):
+        for port in ("abc", "0", "65536", "-1"):
+            with self.subTest(port=port):
+                result = self.run_mac_probe("111\n", 0, port=port)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(result.stdout.strip(), "0|1|")
+
+    def test_macos_lsof_exit1_with_stderr_is_unreadable(self):
+        result = self.run_mac_probe(
+            "",
+            1,
+            err_text="lsof: WARNING: can't stat() fuse file system\n",
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout.strip(), "0|1|")
+
+    def test_macos_genuine_no_listener_is_idle(self):
+        result = self.run_mac_probe("", 1, err_text="")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout.strip(), "0|0|")
+
     def make_ss(self, out_text, status):
         case_dir = self.next_path("ss")
         bin_dir = case_dir / "bin"
@@ -713,14 +907,16 @@ class PortProbeTests(PortKillTestBase):
         path = "%s%s%s" % (bin_dir, os.pathsep, base_path)
         return path, {"SS_OUT": str(out_file), "SS_STATUS": str(status_file)}
 
-    def run_linux_probe(self, ss_text, ss_status, inodes):
+    def run_linux_probe(self, ss_text, ss_status, inodes, port="8080"):
         case_dir = self.next_path("linux-probe")
         case_dir.mkdir(parents=True, exist_ok=True)
         inodes_file = case_dir / "inodes"
         inodes_file.write_text(inodes, encoding="utf-8")
         path, env = self.make_ss(ss_text, ss_status)
         extra = "port_listen_inodes() { cat %s; }\n" % shlex.quote(str(inodes_file))
-        return self.run_probe("linux", LINUX_TEMPLATE, path=path, extra=extra, env_extra=env)
+        return self.run_probe(
+            "linux", LINUX_TEMPLATE, path=path, extra=extra, env_extra=env, port=port
+        )
 
     def test_linux_combines_inodes_and_ss_pids(self):
         line_one = 'LISTEN 0 511 *:8080 *:* users:(("java",pid=222,fd=6))\n'
@@ -759,6 +955,59 @@ class PortProbeTests(PortKillTestBase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(result.stdout.strip(), "0|1|")
 
+    def test_linux_invalid_ports_are_unreadable(self):
+        for port in ("abc", "0", "65536", "-1"):
+            with self.subTest(port=port):
+                result = self.run_linux_probe("", 0, "12345\n", port=port)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(result.stdout.strip(), "0|1|")
+
+    def make_proc_dir(self, tcp_text=None, tcp6_text=None):
+        proc_dir = self.next_path("proc-net")
+        proc_dir.mkdir(parents=True)
+        if tcp_text is not None:
+            (proc_dir / "tcp").write_text(tcp_text, encoding="utf-8")
+        if tcp6_text is not None:
+            (proc_dir / "tcp6").write_text(tcp6_text, encoding="utf-8")
+        return proc_dir
+
+    def run_linux_real_inodes_probe(self, ss_text, ss_status, proc_dir):
+        path, env = self.make_ss(ss_text, ss_status)
+        env["PROC_NET_DIR"] = str(proc_dir)
+        return self.run_probe("linux", LINUX_TEMPLATE, path=path, env_extra=env)
+
+    def test_linux_missing_proc_net_tcp_files_are_unreadable(self):
+        proc_dir = self.make_proc_dir()
+        result = self.run_linux_real_inodes_probe("", 0, proc_dir)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout.strip(), "0|1|")
+
+    def test_linux_readable_empty_proc_is_idle(self):
+        proc_dir = self.make_proc_dir(tcp_text="", tcp6_text="")
+        result = self.run_linux_real_inodes_probe("", 0, proc_dir)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout.strip(), "0|0|")
+
+    def test_linux_unreadable_proc_file_is_unreadable(self):
+        if os.geteuid() == 0:
+            self.skipTest("root can still read a chmod 000 file")
+        proc_dir = self.make_proc_dir(tcp_text="", tcp6_text="")
+        os.chmod(proc_dir / "tcp6", 0)
+        result = self.run_linux_real_inodes_probe("", 0, proc_dir)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout.strip(), "0|1|")
+
+    def test_linux_readable_proc_listener_and_ss_pid_is_busy(self):
+        proc_line = (
+            "  sl  local_address rem_address   st tx_queue rx_queue tr tm->when retrnsmt   uid  timeout inode\n"
+            "   0: 0100007F:1F90 00000000:0000 0A 00000000:00000000 00:00000000 00000000  1000        0 12345 1\n"
+        )
+        proc_dir = self.make_proc_dir(tcp_text=proc_line, tcp6_text="")
+        ss_line = 'LISTEN 0 511 *:8080 *:* users:(("java",pid=111,fd=6))\n'
+        result = self.run_linux_real_inodes_probe(ss_line, 0, proc_dir)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout.strip(), "1|0|111")
+
 
 class TemplateAndDocTests(PortKillTestBase):
     def test_templates_parse_with_bash_n(self):
@@ -783,10 +1032,18 @@ class TemplateAndDocTests(PortKillTestBase):
     def test_docs_describe_switch_and_default_behavior(self):
         skill = SKILL.read_text(encoding="utf-8")
         reference = REFERENCE.read_text(encoding="utf-8")
-        for name, text in (("SKILL.md", skill), ("reference.md", reference)):
+        examples = EXAMPLES.read_text(encoding="utf-8")
+        for name, text in (
+            ("SKILL.md", skill),
+            ("reference.md", reference),
+            ("examples.md", examples),
+        ):
             with self.subTest(doc=name):
                 self.assertIn("ALLOW_KILL_PORT", text)
                 self.assertIn("ALLOW_KILL_PORT=", text)
+        self.assertIn("PORT_WAIT_SECONDS=\nALLOW_KILL_PORT=\n", examples)
+        self.assertIn("ALLOW_KILL_PORT=", skill)
+        self.assertIn("ALLOW_KILL_PORT=", reference)
         for token in (
             "PORT_OCCUPIED",
             "PORT_UNREADABLE",
@@ -794,6 +1051,10 @@ class TemplateAndDocTests(PortKillTestBase):
             "默认",
             "命令行",
             "逐个",
+            "65535",
+            "stderr",
+            "/proc/net/tcp",
+            "发 KILL 前",
         ):
             with self.subTest(token=token):
                 self.assertIn(token, reference)

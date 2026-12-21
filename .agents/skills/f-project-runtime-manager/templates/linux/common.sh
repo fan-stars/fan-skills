@@ -252,9 +252,25 @@ word_count() {
   echo $#
 }
 
+port_pid_matches() {
+  local pid="$1" port="$2" expected="$3" current=""
+  [[ -n "$pid" && -n "$port" && -n "$expected" ]] || return 1
+  pid_alive "$pid" || return 1
+  port_probe "$port"
+  if [[ "$PORT_UNREADABLE" -eq 1 || "$PORT_OCCUPIED" -ne 1 || -z "$PORT_PIDS" ]]; then
+    return 1
+  fi
+  pid_list_contains "$pid" "$PORT_PIDS" || return 1
+  current="$(process_cmd "$pid" 2>/dev/null || true)"
+  [[ -n "$current" && "$current" == "$expected" ]]
+}
+
 stop_pid() {
-  local pid="$1" waited=0
+  local pid="$1" port="${2:-}" expected_cmd="${3:-}" waited=0
   pid_alive "$pid" || return 0
+  if [[ -n "$port" || -n "$expected_cmd" ]]; then
+    port_pid_matches "$pid" "$port" "$expected_cmd" || return 1
+  fi
   echo "stopping pid $pid" >&2
   kill -TERM "$pid" 2>/dev/null || true
   while [[ "$waited" -lt 25 ]]; do
@@ -262,6 +278,9 @@ stop_pid() {
     sleep 1
     waited=$((waited + 1))
   done
+  if [[ -n "$port" || -n "$expected_cmd" ]]; then
+    port_pid_matches "$pid" "$port" "$expected_cmd" || return 1
+  fi
   kill -KILL "$pid" 2>/dev/null || true
   sleep 1
   if pid_alive "$pid"; then
@@ -320,8 +339,8 @@ runtime_stop() {
 }
 
 port_probe() {
-  local port="${1:-}" output="" status=0 inodes="" line="" rest="" pid=""
-  local pids="" list="" line_count=0 pid_lines=0 invalid=0
+  local port="${1:-}" output="" status=0 inodes="" raw_inodes="" line="" rest="" pid=""
+  local pids="" list="" line_count=0 pid_lines=0 invalid=0 proc_unreadable=0
   PORT_PIDS=""
   PORT_OCCUPIED=0
   PORT_UNREADABLE=0
@@ -333,7 +352,20 @@ port_probe() {
       return 0
       ;;
   esac
-  inodes="$(port_listen_inodes "$port" 2>/dev/null || true)"
+  if (( 10#$port < 1 || 10#$port > 65535 )); then
+    PORT_UNREADABLE=1
+    return 0
+  fi
+  raw_inodes="$(PORT_PROBE_INODES=1 port_listen_inodes "$port" 2>/dev/null || true)"
+  inodes=""
+  while IFS= read -r line; do
+    [[ -n "$line" ]] || continue
+    if [[ "$line" == "__UNREADABLE__" ]]; then
+      proc_unreadable=1
+      continue
+    fi
+    inodes="$inodes $line"
+  done <<< "$raw_inodes"
   if [[ -n "$inodes" ]]; then
     PORT_OCCUPIED=1
   fi
@@ -387,11 +419,15 @@ port_probe() {
       PORT_UNREADABLE=1
     fi
   fi
+  if [[ "$proc_unreadable" -eq 1 ]]; then
+    PORT_UNREADABLE=1
+  fi
   return 0
 }
 
 port_listen_inodes() {
-  local port="$1" hex="" file="" local_addr="" state="" line_inode=""
+  local port="${1:-}" hex="" file="" local_addr="" state="" line_inode=""
+  local proc_dir="${PROC_NET_DIR:-/proc/net}" readable=0 unreadable=0
   case "$port" in
     ''|*[!0-9]*)
       return 0
@@ -399,8 +435,13 @@ port_listen_inodes() {
   esac
   hex="$(printf '%04X' "$port" 2>/dev/null || true)"
   [[ -n "$hex" ]] || return 0
-  for file in /proc/net/tcp /proc/net/tcp6; do
-    [[ -r "$file" ]] || continue
+  for file in "$proc_dir/tcp" "$proc_dir/tcp6"; do
+    [[ -e "$file" ]] || continue
+    if [[ ! -r "$file" ]]; then
+      unreadable=1
+      continue
+    fi
+    readable=$((readable + 1))
     while read -r _ local_addr _ state _ _ _ _ _ line_inode _; do
       [[ "$state" == "0A" ]] || continue
       [[ -n "$line_inode" && "$line_inode" != "0" ]] || continue
@@ -411,6 +452,12 @@ port_listen_inodes() {
       esac
     done < "$file"
   done
+  if [[ "$readable" -eq 0 ]]; then
+    unreadable=1
+  fi
+  if [[ "$unreadable" -eq 1 && "${PORT_PROBE_INODES:-0}" == "1" ]]; then
+    printf '%s\n' "__UNREADABLE__"
+  fi
   return 0
 }
 
@@ -546,7 +593,7 @@ cleanup_port_conflicts() {
         done
       fi
     done
-    if ! stop_pid "$pid"; then
+    if ! stop_pid "$pid" "$port" "$cmd"; then
       die "端口 $port 的占用进程 pid $pid 终止失败: $cmd"
     fi
     echo "端口 $port 的占用进程 pid $pid 终止成功: $cmd" >&2

@@ -285,12 +285,12 @@ Java `run` 用全限定主类名。`jar` 用 `target/<finalName>.jar`，工作�
 
 `refuse_port_conflict` 在开关关闭时保持原拒绝文案和流程：发现占用端口的外来 PID 就列出并失败，不杀它们。开关开启时先取端口探测结果，再进入 `cleanup_port_conflicts`。
 
-- `port_probe <port>` 只设置三个全局量（不打印）：`PORT_PIDS` 为去重排序后的监听 PID；`PORT_OCCUPIED` 为 `0|1` 表示端口确有监听；`PORT_UNREADABLE` 为 `0|1` 表示探测工具缺失/失败，或 `PORT_OCCUPIED=1` 但读不到完整 PID 集合。任何 `PORT_UNREADABLE=1`，或 `PORT_OCCUPIED=1` 且 `PORT_PIDS` 为空，都直接失败，不开始清理。
-  - macOS 用 `lsof -nP -iTCP:<port> -sTCP:LISTEN -t` 的退出码区分：`0` 有监听并解析 PID，`1` 无监听，其它或命令缺失是不可读。`0` 但输出为空、含非数字或没有有效 PID 也记不可读，不能把空输出当成空闲。
-  - Linux 合并 `port_listen_inodes` 与 `ss -H -ltnp "sport = :<port>"`：`ss` 缺失、退出非 0，或任一监听行缺少 `pid=`、PID 格式非法、有监听却无 PID，都记不可读；`/proc` 确认有监听但 `ss` 无输出也记不可读。探测工具失败不能当作空闲。
+- `port_probe <port>` 只设置三个全局量（不打印）：`PORT_PIDS` 为去重排序后的监听 PID；`PORT_OCCUPIED` 为 `0|1` 表示端口确有监听；`PORT_UNREADABLE` 为 `0|1` 表示探测工具缺失/失败，或 `PORT_OCCUPIED=1` 但读不到完整 PID 集合。两个平台都先校验端口为 `1`–`65535` 的十进制整数，非数字、`0` 或超范围记为不可读。任何 `PORT_UNREADABLE=1`，或 `PORT_OCCUPIED=1` 且 `PORT_PIDS` 为空，都直接失败，不开始清理。
+  - macOS 用 `lsof -nP -iTCP:<port> -sTCP:LISTEN -t`，并合并它的 stderr（标准错误输出）：退出码 `0` 有监听并解析 PID；退出码 `1` 且标准输出与标准错误都为空才是无监听；退出码 `1` 但带任何警告/错误输出，或其它退出码、命令缺失，都记不可读。`0` 但输出为空、含非数字或没有有效 PID 也记不可读，不能把空输出当成空闲。
+  - Linux 合并 `port_listen_inodes` 与 `ss -H -ltnp "sport = :<port>"`：`/proc/net/tcp` 与 `/proc/net/tcp6` 都读不到、存在但不可读，或没有任何可读的 `/proc/net/tcp*`，记不可读；`ss` 缺失、退出非 0，或任一监听行缺少 `pid=`、PID 格式非法、有监听却无 PID，都记不可读；`/proc` 确认有监听但 `ss` 无输出也记不可读。探测工具失败不能当作空闲。
 - 开启后先用 `process_matches` 过滤掉本应用的监听 PID；对外部 PID 逐个读取非空命令行并写到标准错误审计（端口、PID、命令行）。读不到命令行就失败，不杀。
 - 对每个外部 PID 按顺序处理：发信号前重新 `port_probe` 同一端口，复核该 PID 仍存活、仍在 `PORT_PIDS`、命令行仍与最初记录完全一致且仍未匹配本应用。若出现不属于最初外部集合的新监听 PID，或已停止的 PID 又出现，立即失败。任何一项不满足都不对该 PID 发信号并退出非零。读取命令行与发信号之间无法消除操作系统级 PID 复用窗口，因此用紧邻发信号前的复核加只操作这个 PID 来缩小，不扩大到父进程、其它端口或同名进程。
-- 只通过 `stop_pid <pid>` 逐个 PID 终止（TERM，等待现有宽限，必要时仅对同一 PID 发 KILL），输出终止成功或失败的审计文本（含端口、PID、记录的命令行）。停止失败立即非零退出，不继续后续 PID。
+- 只通过 `stop_pid <pid> <port> <cmd>` 逐个 PID 终止（TERM，等待现有宽限，必要时仅对同一 PID 发 KILL）。发 TERM 前和宽限期结束发 KILL 前都重新校验同一端口可读、该 PID 仍存活且在监听者集合里、命令行仍等于最初记录；任何一项变化或探测不可读都中止并返回失败，不发 TERM/KILL。输出终止成功或失败的审计文本（含端口、PID、记录的命令行）。停止失败立即非零退出，不继续后续 PID。
 - 每停一个 PID 后以及全部结束后重新探测：不可读、该 PID 仍监听、已停止 PID 残留、出现新监听 PID 或端口仍有监听都立即非零退出。全程不杀本应用 PID、不沿父进程上溯、不操作其它端口；不打印 env 内容或口令。
 
 ## 7. 生成前复查

@@ -250,9 +250,25 @@ word_count() {
   echo $#
 }
 
+port_pid_matches() {
+  local pid="$1" port="$2" expected="$3" current=""
+  [[ -n "$pid" && -n "$port" && -n "$expected" ]] || return 1
+  pid_alive "$pid" || return 1
+  port_probe "$port"
+  if [[ "$PORT_UNREADABLE" -eq 1 || "$PORT_OCCUPIED" -ne 1 || -z "$PORT_PIDS" ]]; then
+    return 1
+  fi
+  pid_list_contains "$pid" "$PORT_PIDS" || return 1
+  current="$(process_cmd "$pid" 2>/dev/null || true)"
+  [[ -n "$current" && "$current" == "$expected" ]]
+}
+
 stop_pid() {
-  local pid="$1" waited=0
+  local pid="$1" port="${2:-}" expected_cmd="${3:-}" waited=0
   pid_alive "$pid" || return 0
+  if [[ -n "$port" || -n "$expected_cmd" ]]; then
+    port_pid_matches "$pid" "$port" "$expected_cmd" || return 1
+  fi
   echo "stopping pid $pid" >&2
   kill -TERM "$pid" 2>/dev/null || true
   while [[ "$waited" -lt 25 ]]; do
@@ -260,6 +276,9 @@ stop_pid() {
     sleep 1
     waited=$((waited + 1))
   done
+  if [[ -n "$port" || -n "$expected_cmd" ]]; then
+    port_pid_matches "$pid" "$port" "$expected_cmd" || return 1
+  fi
   kill -KILL "$pid" 2>/dev/null || true
   sleep 1
   if pid_alive "$pid"; then
@@ -324,11 +343,22 @@ port_probe() {
   PORT_UNREADABLE=0
   [[ -n "$port" ]] || port="$(app_port)"
   [[ -n "$port" ]] || return 0
+  case "$port" in
+    ''|*[!0-9]*)
+      PORT_UNREADABLE=1
+      return 0
+      ;;
+  esac
+  if (( 10#$port < 1 || 10#$port > 65535 )); then
+    PORT_UNREADABLE=1
+    return 0
+  fi
   if ! command -v lsof >/dev/null 2>&1; then
     PORT_UNREADABLE=1
     return 0
   fi
-  output="$(lsof -nP -iTCP:"$port" -sTCP:LISTEN -t 2>/dev/null)" || status=$?
+  # 合并 stderr：exit 1 且输出为空才是真正无监听，带警告/错误输出按不可读处理。
+  output="$(lsof -nP -iTCP:"$port" -sTCP:LISTEN -t 2>&1)" || status=$?
   case "$status" in
     0)
       PORT_OCCUPIED=1
@@ -484,7 +514,7 @@ cleanup_port_conflicts() {
         done
       fi
     done
-    if ! stop_pid "$pid"; then
+    if ! stop_pid "$pid" "$port" "$cmd"; then
       die "端口 $port 的占用进程 pid $pid 终止失败: $cmd"
     fi
     echo "端口 $port 的占用进程 pid $pid 终止成功: $cmd" >&2
