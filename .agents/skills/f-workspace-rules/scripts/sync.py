@@ -665,7 +665,7 @@ def lines_under(text, titles):
 def project_sentence(existing, workspace):
     for line in lines_under(existing, OVERVIEW_TITLES):
         stripped = line.strip()
-        if not stripped or stripped.startswith(("#", "|", "-", "<")):
+        if not stripped or stripped.startswith(("#", "|", "-", "<", "${")):
             continue
         if stripped in FIXED_OVERVIEW:
             continue

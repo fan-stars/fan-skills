@@ -413,3 +413,14 @@ class PrepareApplyTest(unittest.TestCase):
             self.assertIn("| 由 f-boot-init 生成 |", written)
             self.assertNotIn("写出骨架", written)
             self.assertNotIn("按模板合并", written)
+
+    def test_project_sentence_placeholder_is_not_a_fact(self):
+        with tempfile.TemporaryDirectory() as raw:
+            workspace = Path(raw) / "slot-sentence"
+            workspace.mkdir()
+            (workspace / "AGENTS.md").write_text(nine_agents(), encoding="utf-8")
+            result = run_sync(["--prepare", "--workspace", str(workspace)])
+            self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+            facts = facts_of(result.stdout)
+            self.assertIn("${项目一句话}：无", facts)
+            self.assertNotIn("${项目一句话}：${项目一句话}", facts)
