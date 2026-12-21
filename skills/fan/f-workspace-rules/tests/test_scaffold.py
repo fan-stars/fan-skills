@@ -415,6 +415,43 @@ class ScaffoldTest(unittest.TestCase):
             self.assertEqual(agents_path.read_bytes(), first_agents)
             self.assertEqual(config_path.read_bytes(), first_config)
 
+    def test_scaffold_missing_workspace_returns_one_and_usage_errors_stay_two(self):
+        with tempfile.TemporaryDirectory() as raw:
+            missing = Path(raw) / "does-not-exist"
+            result = run_sync(
+                ["--scaffold", "--workspace", str(missing), "--database-name", "fan_idc"]
+            )
+            self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+            self.assertIn("工作区不存在", result.stdout)
+            self.assertNotIn("Traceback", result.stdout + result.stderr)
+            self.assertFalse(missing.exists())
+
+            usage = run_sync(["--scaffold"])
+            self.assertEqual(usage.returncode, 2, usage.stdout + usage.stderr)
+            combined = run_sync(
+                [
+                    "--scaffold",
+                    "--prepare",
+                    "--workspace",
+                    str(missing),
+                    "--database-name",
+                    "fan_idc",
+                ]
+            )
+            self.assertEqual(combined.returncode, 2, combined.stdout + combined.stderr)
+
+            for mode in ("--prepare", "--apply"):
+                with self.subTest(mode=mode):
+                    missing_mode = run_sync(
+                        [mode, "--workspace", str(missing)],
+                        stdin="",
+                    )
+                    self.assertEqual(
+                        missing_mode.returncode,
+                        2,
+                        missing_mode.stdout + missing_mode.stderr,
+                    )
+
     def test_scaffold_rejects_missing_or_invalid_boot_profile(self):
         for mutation in ("missing", "dialect"):
             with self.subTest(mutation=mutation):

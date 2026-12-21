@@ -158,7 +158,7 @@
 
 #### 核心能力
 
-克隆并改名后端与 Vue3 前端模板，按需为后端、前端写独立目标 origin 并完成身份迁移；阶段 4 前按 Maven 将使用的 JDK 核对 java.version，前端 engines.node 非空时先在隔离临时目录执行 pnpm 预检，通过后再带 engine-strict 安装与 build:prod。阶段 5 之后写运行时 env（JAVA_HOME、PORT_WAIT_SECONDS、按授权写 ALLOW_KILL_PORT=1），并按 Docker 目录写数据库与 Redis 连接键。阶段 6 以 f-workspace-rules --scaffold、f-boot-rules sync、write_openspec 共享校验与 check-project 复验生成确定性骨架，写 README/known-issues 后运行 check_identity 完整扫描。阶段 7 按各应用 env 字面规则决定是否交给运行时清理端口，登录失败只读请求后新增日志并按四类分类。
+克隆并改名后端与 Vue3 前端模板，按需为后端、前端写独立目标 origin 并完成身份迁移；阶段 4 前按 Maven 将使用的 JDK 核对 java.version，前端 engines.node 存在且非空时先用隔离临时目录执行 pnpm 预检，通过后再带 engine-strict 安装与 build:prod；engines.node 缺失或为空时跳过预检，保持原 pnpm install --frozen-lockfile 且不带严格引擎开关。阶段 5 之后写运行时 env（JAVA_HOME、PORT_WAIT_SECONDS、按授权写 ALLOW_KILL_PORT=1），并按 Docker 目录写数据库与 Redis 连接键。阶段 6 以 f-workspace-rules --scaffold、f-boot-rules sync、write_openspec 共享校验与 check-project 复验生成确定性骨架，写 README/known-issues 后运行 check_identity 完整扫描。阶段 7 按各应用 env 字面规则决定是否交给运行时清理端口，登录失败只读请求后新增日志并按四类分类。
 
 #### 适用场景
 
@@ -170,7 +170,7 @@
 
 #### 注意事项
 
-目标非空即停。骨架模式只接受未改过的原始模板，返回 1 或 3 都停；不调用合并或审计子智能体。Docker 输入只接受目录；MySQL 口令读不到则停，Redis 没有 --requirepass 时写空 FAN_REDIS_PASSWORD。端口清理默认关闭：只有请求明确授权时才在后端、前端两份真实运行时 env 写入 ALLOW_KILL_PORT=1，已有非空值不覆盖；实际清理由运行时按各应用 env 未注释单行精确 1 的规则执行，不手工杀 PID。登录分类只依据响应与本次请求后的新增日志，fan-dev 可能没有 SQL 日志；不自动建库、不改口令、不推送。Windows PowerShell 模板仅静态核对，未实机运行。
+目标非空即停。骨架模式只接受未改过的原始模板，返回 1 或 3 都停；不调用合并或审计子智能体。Docker 输入只接受目录；MySQL 口令读不到则停，Redis 没有 --requirepass 时写空 FAN_REDIS_PASSWORD。前端 engines.node 缺失或为空时跳过独立预检，使用不带 --config.engine-strict=true 的原 pnpm install --frozen-lockfile；存在且非空时严格执行门禁。端口清理默认关闭：只有请求明确授权时才在后端、前端两份真实运行时 env 写入 ALLOW_KILL_PORT=1，已有非空值不覆盖；实际清理由运行时按各应用 env 未注释单行精确 1 的规则执行，不手工杀 PID。登录分类只依据响应与本次请求后的新增日志，fan-dev 可能没有 SQL 日志；不自动建库、不改口令、不推送。Windows PowerShell 模板仅静态核对，未实机运行。
 
 ### `f-boot-rules`
 
@@ -270,7 +270,7 @@
 
 #### 注意事项
 
-只有 project.yaml 可解析且为有效 Boot profile、--database-name 非空、AGENTS.md 与 openspec/config.yaml 非符号链接且逐字节等于原始模板时，--scaffold 才返回 0；profile、渲染、结构校验或写入失败返回 1，目标缺失或已改返回 3，参数错误返回 2，非零一律不覆盖。骨架模式不调用合并或审计子智能体，也不产生 REPORT 段。合并路径里 REPORT 仅是人类说明，不因措辞重试；审计对象是最终 AGENTS 与 config。检出判断在 f-workspace-git。
+只有 project.yaml 可解析且为有效 Boot profile、--database-name 非空、AGENTS.md 与 openspec/config.yaml 非符号链接且逐字节等于原始模板时，--scaffold 才返回 0；profile、渲染、结构校验、工作区缺失或写入失败返回 1，目标缺失或已改返回 3，参数用法错误返回 2，非零一律不覆盖。共享 OpenSpec 校验器只在 Boot 配置校验/骨架路径延迟加载；仅复制 f-workspace-rules 时 --help 与非 Boot 的 --prepare/--apply 不依赖 f-boot-rules。骨架模式不调用合并或审计子智能体，也不产生 REPORT 段。合并路径里 REPORT 仅是人类说明，不因措辞重试；审计对象是最终 AGENTS 与 config。检出判断在 f-workspace-git。
 
 ### `find-skills`
 

@@ -38,7 +38,15 @@ def _load_shared_checker():
     return module.check_openspec_config
 
 
-check_openspec_config = _load_shared_checker()
+_SHARED_CHECK_OPENSPEC_CONFIG = None
+
+
+def check_openspec_config(*args, **kwargs):
+    """延迟加载共享纯校验器：只有 Boot 配置校验/骨架路径需要 f-boot-rules。"""
+    global _SHARED_CHECK_OPENSPEC_CONFIG
+    if _SHARED_CHECK_OPENSPEC_CONFIG is None:
+        _SHARED_CHECK_OPENSPEC_CONFIG = _load_shared_checker()
+    return _SHARED_CHECK_OPENSPEC_CONFIG(*args, **kwargs)
 
 
 @dataclass(frozen=True)
@@ -2083,16 +2091,16 @@ def main():
     parser.add_argument("--database-name", default=None)
     args = parser.parse_args()
     given = Path(args.workspace)
-    if not given.is_dir():
-        print(f"workspace not found: {given}", file=sys.stderr)
-        return 2
-    workspace = given.resolve()
     if args.prepare and args.apply:
         print("校验失败：--prepare 与 --apply 不能同时使用")
         return 2
     if args.scaffold and (args.prepare or args.apply):
         print("校验失败：--scaffold 不能与 --prepare 或 --apply 同时使用")
         return 2
+    if not given.is_dir() and not args.scaffold:
+        print(f"workspace not found: {given}", file=sys.stderr)
+        return 2
+    workspace = given.resolve()
     if args.scaffold:
         return scaffold(workspace, args.database_name)
     if args.prepare:

@@ -549,6 +549,8 @@ class SkillStage4DocsTest(unittest.TestCase):
             ".nvmrc",
             "不自行安装 Node",
             "不读取项目 `node_modules`",
+            "`engines.node` 缺失或为空时跳过预检",
+            "`pnpm install --frozen-lockfile`，不带 `--config.engine-strict=true`",
         ):
             self.assertIn(text, skill)
         self.assertNotIn("报告 Node 不满足 `engines.node` 及当前/要求版本", skill)
