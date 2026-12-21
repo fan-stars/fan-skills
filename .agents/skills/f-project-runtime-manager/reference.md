@@ -246,7 +246,7 @@ example 按第 5 节收集。加载时跳过空值和 `change-me`。
 
 启动分三段：先停命令行和工作目录都核对得上的本应用进程；开关关闭（默认）时端口上还有其他 PID 就列出并失败，不杀它们，已开启 `ALLOW_KILL_PORT` 时按 6.8 只清理外来 PID；60 秒内在启动器子孙里找到恰好一个应用进程；探测到端口后的等待与 6.5 第 3 段相同。没有探测到端口则跳过等待。Java `run` 要有全限定主类名，且工作目录在可执行单元目录下。`jar` 用 `target/<finalName>.jar` 识别，工作目录是 reactor 根或该单元目录。Node 用 `APP_CMD_MARKER`；Vite 填 `vite/bin/vite`。停完再扫一次，仍有匹配进程就列出 PID 并失败。父进程只沿本次的 pnpm、npm 或 yarn 上溯，遇到 PID 1 或不属于该应用就停止。已设置且主版本符合的 `JAVA_HOME` 直接使用，不用更高版本替换。找不到要求的 JDK 就失败。
 
-和 macOS 的差别只有读取进程和查找 JDK。工作目录读 `/proc/<pid>/cwd`，命令行读 `/proc/<pid>/cmdline`。不要依赖 lsof，也不要调用 `/usr/libexec/java_home`。监听 PID 用 `ss -ltnp` 按本地端口读取。`ss` 没有给出 PID 时，再用 `/proc/net/tcp` 与 `/proc/net/tcp6` 确认端口是否已在监听；确认被占用但读不到 PID 就失败，不要去杀进程。候选进程可以用 `pgrep -f`，但必须再用 `/proc` 里的完整命令行复核，并跳过 pgrep 自己。JDK 只查已设置的 `JAVA_HOME`、当前 `java`，以及 `/usr/lib/jvm` 这类系统约定位置。不要写死家目录或某一台机器上的安装路径。
+和 macOS 的差别只有读取进程和查找 JDK。工作目录读 `/proc/<pid>/cwd`，命令行读 `/proc/<pid>/cmdline`。不要依赖 lsof，也不要调用 `/usr/libexec/java_home`。监听 PID 只从 `/proc/net/tcp` 与 `/proc/net/tcp6` 的监听套接字 inode 映射到 `/proc/<pid>/fd` 的 `socket:[inode]` 链接，不解析 `ss -ltnp` 等自由文本里的进程名或 `pid=`；任何 inode 读不到、对应 PID 找不到或 `/proc/<pid>/fd` 不可读都按探测不完整失败，不猜测也不杀进程。候选进程可以用 `pgrep -f`，但必须再用 `/proc` 里的完整命令行复核，并跳过 pgrep 自己。JDK 只查已设置的 `JAVA_HOME`、当前 `java`，以及 `/usr/lib/jvm` 这类系统约定位置。不要写死家目录或某一台机器上的安装路径。
 
 ### 6.7 Windows 模板
 
@@ -285,12 +285,12 @@ Java `run` 用全限定主类名。`jar` 用 `target/<finalName>.jar`，工作�
 
 开关只从当前应用的 `config/<app>.env` 字面读取：跳过空行和以 `#` 开头的注释行，只看未注释赋值里键去首尾空白后等于 `ALLOW_KILL_PORT` 的行。仅当恰有一行且值去首尾空白后精确等于字符串 `1` 才开启；缺失、空值、`0`、`change-me`、两行以上（即使都是 `1`）或其它值一律关闭。不得从调用 shell 或进程环境继承同名变量；`load_env_file` 跳过空值不代表开关读取环境变量。macOS/Linux 由 `allow_kill_port_from_env_file` 实现，Windows 由 `Test-AllowKillPortFromEnvFile` 实现，都只读传入的真实 env 文件路径。
 
-`refuse_port_conflict` 在开关关闭时保持原拒绝文案和流程：发现占用端口的外来 PID 就列出并失败，不杀它们；macOS/Linux 与 Windows 的默认分支都不调用终止函数或 `Stop-Process`。开关开启时先取端口探测结果，再进入 `cleanup_port_conflicts`。
+`refuse_port_conflict` 在分支前统一调用 `port_probe`：任何 `PORT_UNREADABLE=1`，或 `PORT_OCCUPIED=1` 且 `PORT_PIDS` 为空，都直接失败，开关关闭时也绝不把探测失败当成空闲。探测完成后用 `process_matches` 过滤掉本应用 PID 得到外来 PID；开关关闭（或 env 字面未开启）时发现外来 PID 就列出并失败，不杀它们，macOS/Linux 与 Windows 的默认分支都不调用终止函数或 `Stop-Process`；开关开启时把已探测的端口交给 `cleanup_port_conflicts`。
 
 - `port_probe <port>` 只设置三个全局量（不打印）：`PORT_PIDS` 为去重排序后的监听 PID；`PORT_OCCUPIED` 为 `0|1` 表示端口确有监听；`PORT_UNREADABLE` 为 `0|1` 表示探测工具缺失/失败，或 `PORT_OCCUPIED=1` 但读不到完整 PID 集合。两个平台都先校验端口为 `1`–`65535` 的十进制整数，非数字、`0` 或超范围记为不可读。任何 `PORT_UNREADABLE=1`，或 `PORT_OCCUPIED=1` 且 `PORT_PIDS` 为空，都直接失败，不开始清理。
   - Windows 的 `Get-ListenInfo` 返回 `Pids`、`Occupied`、`Unreadable`。端口不是 `1`–`65535` 的十进制整数、`Get-NetTCPConnection` 失败（除明确无匹配对象外）、读到监听却没有可用 PID，或 `Occupied=1` 且 `Pids` 为空，都记 `Unreadable=1`；`Unreadable=1` 或 `Occupied=1` 且 `Pids` 为空时直接失败，不开始清理，也不能当作空闲。
   - macOS 用 `lsof -nP -iTCP:<port> -sTCP:LISTEN -t`，并合并它的 stderr（标准错误输出）：退出码 `0` 有监听并解析 PID；退出码 `1` 且标准输出与标准错误都为空才是无监听；退出码 `1` 但带任何警告/错误输出，或其它退出码、命令缺失，都记不可读。`0` 但输出为空、含非数字或没有有效 PID 也记不可读，不能把空输出当成空闲。
-  - Linux 合并 `port_listen_inodes` 与 `ss -H -ltnp "sport = :<port>"`：`/proc/net/tcp` 与 `/proc/net/tcp6` 都读不到、存在但不可读，或没有任何可读的 `/proc/net/tcp*`，记不可读；`ss` 缺失、退出非 0，或任一监听行缺少 `pid=`、PID 格式非法、有监听却无 PID，都记不可读；`/proc` 确认有监听但 `ss` 无输出也记不可读。探测工具失败不能当作空闲。
+  - Linux 只读 `/proc/net/tcp` 与 `/proc/net/tcp6`：任一存在但不可读、两个都缺失/读不到，记不可读；只看状态 `0A` 且本地端口匹配的 IPv4/IPv6 监听 inode，从 `/proc/<pid>/fd` 的 `socket:[inode]` 链接映射 PID 并去重排序。监听 inode 存在但没有任何可读 `/proc/<pid>/fd` 持有它、映射扫描遇到不可读的 fd 目录或无法读取的 fd 链接，都记不可读；不解析进程名或自由文本 `pid=`，避免被进程名中的 `pid=<数字>` 欺骗。映射失败不能当作空闲，也不能清理。
 - 开启后先用 `process_matches`（Windows 为 `Test-ProcessMatch`）过滤掉本应用的监听 PID；对外部 PID 逐个读取非空命令行并写到标准错误审计（端口、PID、命令行）。读不到命令行就失败，不杀。
 - 对每个外部 PID 按顺序处理：发信号前重新 `port_probe`（Windows 为 `Get-ListenInfo`）同一端口，复核该 PID 仍存活、仍在监听 PID 集合、命令行仍与最初记录完全一致且仍未匹配本应用。Windows 用 `Get-ProcessCommandLine` 复核命令行，任何 `Unreadable`、端口不匹配或命令行变化都不调用 `Stop-Process -Id`。若出现不属于最初外部集合的新监听 PID，或已停止的 PID 又出现，立即失败。任何一项不满足都不对该 PID 发信号并退出非零。读取命令行与发信号之间无法消除操作系统级 PID 复用窗口，因此用紧邻发信号前的复核加只操作这个 PID 来缩小，不扩大到父进程、其它端口或同名进程。
 - 只通过 `stop_pid <pid> <port> <cmd>`（Windows 为 `Stop-PortPid`）逐个 PID 终止（TERM，等待现有宽限，必要时仅对同一 PID 发 KILL；Windows 用 `Stop-Process -Id`，等待 25 秒后仅在复核通过时对同一 PID 用 `Stop-Process -Id -Force`）。发 TERM 前和宽限期结束发 KILL 前都重新校验同一端口可读、该 PID 仍存活且在监听者集合里、命令行仍等于最初记录；任何一项变化或探测不可读都中止并返回失败，不发 TERM/KILL。输出终止成功或失败的审计文本（含端口、PID、记录的命令行）。停止失败立即非零退出，不继续后续 PID。
