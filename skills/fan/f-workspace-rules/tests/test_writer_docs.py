@@ -21,6 +21,11 @@ class WriterDocsTest(unittest.TestCase):
         assert "python3 scripts/write_openspec.py" in init
         assert ".agents/skills/f-boot-rules/scripts/write_openspec.py" not in init
         assert "缺键：" in init
+        assert "write_templates.py" in git
+        assert "--workspace <工作区根>" in git
+        assert "只写缺失的" in git
+        assert "已有文件不覆盖" in git
+        assert "不写规则文件" in git
 
     def test_merge_audit_round_is_documented(self):
         rules = (SKILLS / "f-workspace-rules" / "SKILL.md").read_text(encoding="utf-8")

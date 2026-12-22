@@ -114,6 +114,7 @@ scripts/runtime/*/logs/
 
 ### Step 7：校验与交付
 
+先按 [reference.md](reference.md) 的 `## 7. 生成前复查` 清单核对：完成全部静态项（目标系统目录、主入口四脚本与汇总脚本、example 键与 `change-me`、`JAVA_HOME=` 仅在 `JAVA_REQUIRED` 非空时出现、`lib/common.{sh,ps1}` 与模板逐字节一致、bash `bash -n`、Windows PowerShell 5.1 的 `Parser.ParseFile`），再逐个空跑 `*-status`。静态项未完成不空跑；`*-status` 只报告状态，确认不启动进程。本机没有 PowerShell 时静态核对并在交付说明写明未实机验证。
 - `macos` 与 `linux`：对每个生成的 `.sh` 执行 `bash -n`。
 - `linux` 的 `lib/common.sh` 必须与 `templates/linux/common.sh` 一致，没有改写。
 - `windows`：用 Windows PowerShell 5.1 的 `Parser.ParseFile` 检查每个 `.ps1`。`lib/common.ps1` 必须与 `templates/windows/common.ps1` 一致，没有改写。

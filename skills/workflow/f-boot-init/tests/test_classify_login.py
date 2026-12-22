@@ -509,6 +509,11 @@ class ClassifierCliTest(unittest.TestCase):
             text=True,
         )
 
+    def test_cli_reports_success_for_http_200_code_zero(self):
+        proc = self.run_cli("--http-status", "200", "--code", "0")
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertEqual(proc.stdout, "success\n")
+
     def test_cli_outputs_category_and_leaves_log_untouched(self):
         old = sql_block(1)
         new = sql_block(1)
@@ -668,6 +673,9 @@ class SkillStage7DocsTest(unittest.TestCase):
             "仅凭 offset 无法识别大小未缩小的轮转或替换",
             "命令行只打印类别",
             "证据摘要取自分类器返回的 `evidence`",
+            "成功不跑分类器",
+            "不写 `unclassified`",
+            "success",
         ):
             self.assertIn(text, skill, text)
 

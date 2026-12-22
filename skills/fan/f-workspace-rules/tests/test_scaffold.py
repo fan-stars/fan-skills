@@ -131,7 +131,6 @@ class ScaffoldTest(unittest.TestCase):
             self.assertEqual(facts.project_name, "fan-idc")
             self.assertEqual(facts.dialect, "fan")
             self.assertEqual(facts.children, ("fan-idc", "fan-idc-vue3"))
-            self.assertEqual(facts.runtime_os, "macos")
             self.assertEqual(facts.module_list, ("fan-server", "fan-module-demo"))
             self.assertEqual(facts.database_name, "fan_idc")
             self.assertEqual(facts.executable_module, "fan-server")
@@ -140,7 +139,9 @@ class ScaffoldTest(unittest.TestCase):
             self.assertEqual(facts.frontend_dir, "fan-idc-vue3")
             self.assertEqual(facts.readonly, "reference")
             self.assertEqual(facts.today, sync.datetime.date.today().isoformat())
-            self.assertIn(("启动", "scripts/runtime/macos/start-all.sh"), facts.command_rows)
+            self.assertIn(
+                ("启动", "scripts/runtime/${os}/start-all.sh"), facts.command_rows
+            )
             self.assertEqual(
                 facts.module_chain,
                 "fan-server → fan-module-* → fan-framework-* → fan-common",
@@ -177,6 +178,74 @@ class ScaffoldTest(unittest.TestCase):
             with self.assertRaises(sync.PrepareRejected):
                 sync.collect_scaffold_facts(workspace, "fan_idc")
 
+    def test_non_boot_prepare_without_runtime_scripts_still_succeeds(self):
+        sync = load_sync()
+        with tempfile.TemporaryDirectory() as raw:
+            workspace = Path(raw) / "plain-ws"
+            workspace.mkdir()
+            nest = workspace / ".fan-skills" / "f-boot"
+            nest.mkdir(parents=True)
+            (nest / "project.yaml").write_text(
+                "project:\n  name: plain\n  dialect: other\n",
+                encoding="utf-8",
+            )
+            self.assertFalse((workspace / "scripts" / "runtime").exists())
+            text = sync.prepare(workspace)
+            self.assertIn("<facts>", text)
+            self.assertNotIn("scripts/runtime/", text)
+
+    def test_path_token_error_accepts_os_slot_only_in_boot_with_runtime_scripts(self):
+        sync = load_sync()
+        with tempfile.TemporaryDirectory() as raw:
+            workspace = build_workspace(raw)
+            self.assertIsNone(
+                sync.path_token_error(
+                    "scripts/runtime/${os}/start-all.sh。", workspace, True
+                )
+            )
+            self.assertIsNone(
+                sync.path_token_error(
+                    "scripts/runtime/${os}/start-all.ps1", workspace, True
+                )
+            )
+            self.assertIsNotNone(
+                sync.path_token_error(
+                    "scripts/runtime/${os}/other.sh", workspace, True
+                )
+            )
+            self.assertIsNotNone(
+                sync.path_token_error(
+                    "scripts/runtime/${os}/../x/start-all.sh", workspace, True
+                )
+            )
+            self.assertIsNotNone(
+                sync.path_token_error(
+                    "reference/scripts/runtime/${os}/start-all.sh", workspace, True
+                )
+            )
+            self.assertIsNotNone(
+                sync.path_token_error(
+                    "/abs/scripts/runtime/${os}/start-all.sh", workspace, True
+                )
+            )
+            self.assertIsNotNone(
+                sync.path_token_error(
+                    "scripts/runtime/${os}/start-all.sh", workspace, False
+                )
+            )
+
+    def test_scaffold_keeps_os_slot_and_windows_note(self):
+        sync = load_sync()
+        with tempfile.TemporaryDirectory() as raw:
+            workspace = build_workspace(raw)
+            facts = sync.collect_scaffold_facts(workspace, "fan_idc")
+            agents = sync.render_scaffold_agents(facts)
+            self.assertIn("scripts/runtime/${os}/start-all.sh", agents)
+            self.assertIn("scripts/runtime/${os}/start-all.ps1", agents)
+            self.assertNotIn("scripts/runtime/macos/", agents)
+            self.assertNotIn("scripts/runtime/linux/", agents)
+            self.assertNotIn("scripts/runtime/windows/", agents)
+
     def test_render_scaffold_agents_sections_slots_redlines_revision(self):
         sync = load_sync()
         with tempfile.TemporaryDirectory() as raw:
@@ -186,9 +255,8 @@ class ScaffoldTest(unittest.TestCase):
             self.assertEqual(re.findall(r"^## .*$", agents, re.M), AGENTS_TITLES)
             self.assertIn("## 包结构地图", agents)
             self.assertIn("## 模板、数据库与运行边界", agents)
-            self.assertIn("scripts/runtime/macos/", agents)
+            self.assertIn("scripts/runtime/${os}/", agents)
             for slot in (
-                "${os}",
                 "${库名}",
                 "${项目一句话}",
                 "${规范版本}",
@@ -254,7 +322,8 @@ class ScaffoldTest(unittest.TestCase):
             self.assertIn("mvn -f", install_back)
             self.assertIn("package", install_back)
             self.assertNotIn("| 安装后端 | 无 |", agents)
-            self.assertIn("| 启动 | scripts/runtime/macos/start-all.sh |", agents)
+            self.assertIn("| 启动 | scripts/runtime/${os}/start-all.sh |", agents)
+            self.assertIn("Windows 当前系统使用 scripts/runtime/${os}/start-all.ps1。", agents)
             self.assertIn("| 单个测试 | mvn -f fan-idc/pom.xml -pl fan-server test -Dtest=类名 |", agents)
             self.assertIn(
                 "| 构建 | mvn -f fan-idc/pom.xml -DskipTests package; "
@@ -400,9 +469,9 @@ class ScaffoldTest(unittest.TestCase):
             self.assertNotEqual(agents_path.read_bytes(), before_agents)
             self.assertNotEqual(config_path.read_bytes(), before_config)
             self.assertEqual(re.findall(r"^## .*$", agents, re.M), AGENTS_TITLES)
-            self.assertNotIn("${os}", agents)
+            self.assertIn("scripts/runtime/${os}/start-all.sh", agents)
+            self.assertNotIn("scripts/runtime/macos/", agents)
             self.assertNotIn("${库名}", agents)
-            self.assertIn("scripts/runtime/macos/", agents)
             self.assertIn("fan_idc", agents)
             self.assertNotIn("${os}", config_text)
             self.assertNotIn("${库名}", config_text)
@@ -618,18 +687,18 @@ class ScaffoldTest(unittest.TestCase):
             good_config = sync.render_scaffold_config(facts)
             cases = (
                 (
-                    "agents_os_slot",
+                    "agents_db_slot",
                     "render_scaffold_agents",
                     good_agents.replace(
                         "## 模板、数据库与运行边界",
-                        "${os}\n\n## 模板、数据库与运行边界",
+                        "${库名}\n\n## 模板、数据库与运行边界",
                         1,
                     ),
                 ),
                 (
-                    "config_os_slot",
+                    "config_db_slot",
                     "render_scaffold_config",
-                    good_config + "\n# ${os}\n",
+                    good_config + "\n# ${库名}\n",
                 ),
                 (
                     "config_invalid_structure",
@@ -681,10 +750,10 @@ class ScaffoldTest(unittest.TestCase):
             self.assertIn(anchor, sync.AGENTS_TEMPLATE)
             cases = (
                 (
-                    "agents_template_os_slot",
+                    "agents_template_db_slot",
                     "AGENTS_TEMPLATE",
                     sync.AGENTS_TEMPLATE.replace(
-                        anchor, anchor + "\n- 运行系统：${os}", 1
+                        anchor, anchor + "\n- 数据库：${库名}", 1
                     ),
                 ),
                 (

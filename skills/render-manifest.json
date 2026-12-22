@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "generatedAt": "2026-12-22T06:09:00Z",
+  "generatedAt": "2026-12-22T14:02:32Z",
   "skills": {
     "agent-browser": {
       "contentHash": "ecc7641aea05f85ca3b11e7759d32aaf52fe05946ab4b63739c7bf78a41237a2",
@@ -75,7 +75,7 @@
       "copyCount": 2
     },
     "f-boot-init": {
-      "contentHash": "ddcc2af5c0c7998d8aca8be5137c8a83aa143d78210d234efdb9113ee37aabfe",
+      "contentHash": "96e450ff2a435c42f06b47537efc519137d3deb52472fa2bdab0532a8e852174",
       "copyCount": 2
     },
     "f-boot-java": {
@@ -111,7 +111,7 @@
       "copyCount": 2
     },
     "f-project-runtime-manager": {
-      "contentHash": "c70a44d381313a6c3c86a1c7b5fe9fd90fe2766cfc44bb6eabd3357233fe72a9",
+      "contentHash": "a9924406fa81108bc2fadcc62f272ae450de5be7115f2f6d1fbdf1d7b86fa2a2",
       "copyCount": 2
     },
     "f-site-rewrite-implement": {
@@ -127,11 +127,11 @@
       "copyCount": 2
     },
     "f-workspace-git": {
-      "contentHash": "dd782708ffc449e97524f616c73cbbf834bca43fc6085113f256566079df9935",
+      "contentHash": "060d8f60966d4b07a556f46dc5fa95cae541597f3d22507bed8c890d2c4ae2fa",
       "copyCount": 2
     },
     "f-workspace-rules": {
-      "contentHash": "28dc4d8b38dc1474d150f85d5b11cefbc190963896f18b437bb8fd3fa1687564",
+      "contentHash": "7f4fc5fc1178e11e8809c0f4999382a00038a791f7dc1d1d5935b80b1c91b190",
       "copyCount": 2
     },
     "f-yudao-boot-mini-graalvm": {
