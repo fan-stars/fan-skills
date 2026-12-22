@@ -121,11 +121,11 @@ example 从可执行模块 `src/main/resources` 的基础配置收集占位符�
 
 名字含 `PASSWORD`、`SECRET`、`TOKEN`、`ACCESS_KEY`、`PRIVATE_KEY` 或 `_KEY` 的，值写 `change-me`。注释只说明配置里有缺省，不抄缺省口令。其余键值留空，注释写配置缺省。
 
-example 始终包含空的 `PORT_WAIT_SECONDS=` 与空的 `ALLOW_KILL_PORT=`。后者默认关闭，生成器不写 `1`；已有真实 env 没有该键等价关闭。`JAVA_REQUIRED` 非空时另写空的 `JAVA_HOME=`，注释只写要求的主版本。不导出 `SERVER_PORT`。脚本加载 env 时跳过空值和 `change-me`，避免覆盖项目自带配置。真实 env 不存在时复制 example，已存在则不覆盖。
+example 始终包含空的 `PORT_WAIT_SECONDS=` 与空的 `ALLOW_KILL_PORT=`。后者默认关闭，生成器不写 `1`；已有真实 env 没有该键等价关闭。`JAVA_REQUIRED` 非空时另写空的 `JAVA_HOME=`，注释只写要求的主版本。Java 应用另写空的 `SERVER_PORT=`，注释写明这是运行时覆盖，不改仓库 yaml。Node 应用另写空的 `VITE_PORT=` 与空的 `VITE_PROXY_TARGET=`。脚本加载 env 时跳过空值和 `change-me`，避免覆盖项目自带配置；键名为 `FAN_DB_PASSWORD` 且值为空时仍导出空字符串，覆盖 yaml 缺省口令，不得写成 `change-me`。非空 `SERVER_PORT`、`VITE_PORT`、`VITE_PROXY_TARGET` 会被导出；导出后的 `VITE_PROXY_TARGET` 覆盖仓库 `.env.local` 的同名值。真实 env 不存在时复制 example，已存在则不覆盖。
 
 `ALLOW_KILL_PORT` 只从当前应用真实 env 文件字面读取，不从调用 shell 继承，也不因其他应用的 env 开启；后端 env 只影响后端端口，前端 env 只影响前端端口。开启条件、探测三态与清理边界见 6.8。
 
-端口只读：Java 读生效配置里的 `server.port`；Vite 读 `server.port`；Next 读脚本中的 `-p` 或 `PORT`。status 在读到端口时打印它。
+端口只读：Java 端口先读运行时 env 的非空 `SERVER_PORT`，否则读生效配置里的 `server.port`；Vite 先读运行时 env 的非空 `VITE_PORT`，否则读 `server.port`；Next 读脚本中的 `-p` 或 `PORT`。status 在读到端口时打印它。`app_port` 在 env 中非空 `SERVER_PORT` 或 `VITE_PORT` 时用该值，否则用 `APP_PORT_DEFAULT`。
 
 工作区根 `.gitignore` 追加：
 
@@ -236,7 +236,7 @@ Node 的应用进程是 dev server 本身，不是包管理器包装进程。Vit
 
 Java 的 JAVA_REQUIRED 来自构建文件里的 java.version 或 release，没有则留空。已设置的 JAVA_HOME 满足该主版本就用它，不用更高版本替换。不满足时再用 `/usr/libexec/java_home`，然后才查找常见安装位置。找不到就失败，并提示写到 `config/<app>.env`。
 
-example 按第 5 节收集。加载时跳过空值和 `change-me`。
+example 按第 5 节收集。加载时跳过空值和 `change-me`；`FAN_DB_PASSWORD` 值为空时仍导出空字符串。
 
 ### 6.6 Linux 模板
 
@@ -268,7 +268,7 @@ Java `run` 用全限定主类名。`jar` 用 `target/<finalName>.jar`，工作�
 
 停止使用 `Stop-Process -Id`。等待使用 `Wait-Process -Id -Timeout 25`。超时后只对这个 ID 执行 `Stop-Process -Id -Force`。停完再扫一次，仍有匹配进程就列出 PID 并失败。父进程只沿本次的 pnpm、npm 或 yarn 上溯；Java 启动器仍按 mvn、gradle、classworlds 核对。遇到 PID 0、PID 4，或不属于该应用，就停止上溯。
 
-已设置且主版本符合的 `JAVA_HOME` 直接使用，不用更高版本替换。找不到要求的 JDK 就失败，并提示写到 `config/<app>.env`。example 只写占位符，口令类用 `change-me`，加载时跳过空值和 `change-me`。
+已设置且主版本符合的 `JAVA_HOME` 直接使用，不用更高版本替换。找不到要求的 JDK 就失败，并提示写到 `config/<app>.env`。example 只写占位符，口令类用 `change-me`，加载时跳过空值和 `change-me`；`FAN_DB_PASSWORD` 值为空时仍导出空字符串。Windows PowerShell 5.1 不能用 `Set-Item Env:` 或 `$Env:` 写入空值，空的 `FAN_DB_PASSWORD` 走 Win32 `SetEnvironmentVariable`，传入空字符串而不是 `$null`，这样 `Start-Process` 拉起的子进程仍能看到空口令。
 
 和 bash 的差别只有这些：
 
@@ -307,6 +307,7 @@ Java `run` 用全限定主类名。`jar` 用 `target/<finalName>.jar`，工作�
 - [ ] 没有修改项目原配置
 - [ ] example 中没有真实口令
 - [ ] example 含空的 `PORT_WAIT_SECONDS=` 与 `ALLOW_KILL_PORT=`；除用户明确授权外不写 `ALLOW_KILL_PORT=1`
+- [ ] Java example 含空的 `SERVER_PORT=`；Node example 含空的 `VITE_PORT=` 与 `VITE_PROXY_TARGET=`
 - [ ] `macos` 的 `lib/common.sh` 与 `templates/macos/common.sh` 一致，没有改写
 - [ ] `linux` 的 `lib/common.sh` 与 `templates/linux/common.sh` 一致，没有改写
 - [ ] `windows` 的 `lib/common.ps1` 与 `templates/windows/common.ps1` 一致，没有改写

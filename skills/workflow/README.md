@@ -14,10 +14,10 @@
 | `f-base-project-initializer-cn` | `skills/workflow/f-base-project-initializer-cn/` | 中文指引：从固定 fan-base / fan-base-vben 模板初始化并重命名 Fan 全栈项目。 | 暂无 | [GitHub](https://github.com/fan-stars/fan-skills/blob/master/.agents/skills/f-base-project-initializer-cn/SKILL.md) |
 | `f-boot-frontend-init` | `skills/workflow/f-boot-frontend-init/` | 当前 Boot 工作区要新增或接入用户端，或要按用户原文生成该前端红线时使用。 | 暂无 | [本仓库](../../.agents/skills/f-boot-frontend-init/SKILL.md) |
 | `f-boot-git` | `skills/workflow/f-boot-git/` | 判断本项目允许哪个分支做什么，解释角色、分支公式、测试线和合并政策。 | 暂无 | [本仓库](../../.agents/skills/f-boot-git/SKILL.md) |
-| `f-boot-init` | `skills/workflow/f-boot-init/` | 从 fan-base 与 fan-base-vue3 初始化新 Fan 项目；以确定性骨架、身份与路径扫描、Node engines 与 packageManager 版本核验、登录失败分类和按应用 env 字面开关的端口清理替代人工判断。 | 暂无 | [本仓库](../../.agents/skills/f-boot-init/SKILL.md) |
+| `f-boot-init` | `skills/workflow/f-boot-init/` | 从 fan-base 与 fan-base-vue3 初始化新 Fan 项目；启动前确认库与端口，缺授权用选择框，换端口只写运行时 env，身份迁移结束时询问是否提交。 | 暂无 | [本仓库](../../.agents/skills/f-boot-init/SKILL.md) |
 | `f-boot-rules` | `skills/workflow/f-boot-rules/` | 组装 Boot 规则与 OpenSpec 事实片段；write_openspec 以只读结构校验区分结构错误、缺键与健康结果，共享纯函数供骨架写前校验复用。 | 暂无 | [本仓库](../../.agents/skills/f-boot-rules/SKILL.md) |
 | `f-enterprise-source-reverse-engineering` | `skills/workflow/f-enterprise-source-reverse-engineering/` | 面向双 PHP 遗留系统的项目强隔离、增量证据索引、可恢复运行与失败关闭质量门禁技能。 | 暂无 | [GitHub](https://github.com/fan-stars/fan-skills/blob/master/.agents/skills/f-enterprise-source-reverse-engineering/SKILL.md) |
-| `f-project-runtime-manager` | `skills/workflow/f-project-runtime-manager/` | 按探测结果为 Java/Spring Boot 与 React/Next/Vue/Nuxt 等 Node 应用生成可移植启停脚本；端口冲突默认拒绝并按不可读失败关闭，ALLOW_KILL_PORT 只在当前应用 env 字面为 1 时清理可验证归属的外来 PID。 | 暂无 | [GitHub](https://github.com/fan-stars/fan-skills/blob/master/.agents/skills/f-project-runtime-manager/SKILL.md) |
+| `f-project-runtime-manager` | `skills/workflow/f-project-runtime-manager/` | 按探测结果为 Java/Spring Boot 与 React/Next/Vue/Nuxt 等 Node 应用生成可移植启停脚本；运行时导出 SERVER_PORT、VITE_PROXY_TARGET 与空 FAN_DB_PASSWORD，端口冲突默认拒绝，ALLOW_KILL_PORT 只在当前应用 env 字面为 1 时清理外来 PID。 | 暂无 | [GitHub](https://github.com/fan-stars/fan-skills/blob/master/.agents/skills/f-project-runtime-manager/SKILL.md) |
 | `f-workspace-git` | `skills/workflow/f-workspace-git/` | 判断操作落在哪个 Git 仓和检出，策略、授权与现场快照一致后才写 Git。 | 暂无 | [本仓库](../../.agents/skills/f-workspace-git/SKILL.md) |
 | `f-workspace-rules` | `skills/workflow/f-workspace-rules/` | 解析技能 requires 闭包，说明工作区规范如何组合；对全新 Boot 模板提供确定性骨架渲染，并保留已有自定义内容的合并与校验流程。 | 暂无 | [本仓库](../../.agents/skills/f-workspace-rules/SKILL.md) |
 | `find-skills` | `skills/workflow/find-skills/` | 从开放 skills 生态检索并安装可扩展 Agent 能力的技能包。 | [skills.sh](https://skills.sh/vercel-labs/skills/find-skills) | [GitHub](https://github.com/vercel-labs/skills/blob/main/skills/find-skills/SKILL.md) |
@@ -158,19 +158,19 @@
 
 #### 核心能力
 
-克隆并改名后端与 Vue3 前端模板，按需为后端、前端写独立目标 origin 并完成身份迁移；阶段 4 前按 Maven 将使用的 JDK 核对 java.version；前端 engines.node 存在且非空时先用隔离临时目录做 Node engines 预检：校验 packageManager 必须为 pnpm@<版本>，运行 pnpm --version 核验实际版本与声明精确一致，未声明时记录 PATH 上的 pnpm；同一已验证 pnpm 在预检与真实安装中复用，通过后再带 engine-strict 安装与 build:prod，engines.node 缺失或为空时跳过预检并保持原 pnpm install --frozen-lockfile。阶段 5 之后写运行时 env（JAVA_HOME、PORT_WAIT_SECONDS、按明确授权在缺失或空值时写 ALLOW_KILL_PORT=1，不覆盖已有非空值），并按 Docker 目录写数据库与 Redis 连接键。阶段 6 以 f-workspace-rules --scaffold、f-boot-rules sync、write_openspec 共享校验与 check-project 复验生成确定性骨架，写 README/known-issues 后运行 check_identity 完整扫描。阶段 7 只按各应用 env 字面规则决定是否交给运行时清理端口，本次授权写入或既有设置均可生效；登录失败只读请求后新增日志并按四类分类。
+写动作开始前解析 requires 闭包，ok 不为真则停止。阶段 1 收取项目名后、clone 前弹出选择框询问端口清理与是否允许建库。clone 并改名后端与 Vue3 前端模板，按需为后端、前端写独立目标 origin 并完成身份迁移。阶段 4 前按 Maven 将使用的 JDK 核对 java.version，搜索范围含 $HOME/devenvi；只要声明 packageManager，即使 engines.node 为空也核验 pnpm，不一致时询问 corepack，同意后禁止 corepack enable，用 --pnpm 重跑预检。engines.node 非空时先做隔离预检，通过后用同一已验证 pnpm 安装与 build:prod，报告记录 pnpm 版本与来源（packageManager、PATH 或 corepack 核验后的已验证路径）。阶段 5 生成运行时后调用 resolve_mysql.py：没给 Docker 目录时查找宿主机 MySQL 与 Docker MySQL，Docker 发布端口不算宿主机服务，同时存在时禁止静默挑选；用户选定宿主机后带 --source host 与 --host-port 重跑，选定无目录 Docker 容器后带 --source docker 与 --container 重跑；compose 未解析的 ${MYSQL_ROOT_PASSWORD}、${MYSQL_ROOT_PASSWORD:-...} 或 $MYSQL_ROOT_PASSWORD 视为没有口令并询问；已确认口令通过 MYSQL_PWD 或 --password-file 重跑，不把口令放到命令行；docker inspect 只用于读取口令，不打印或记录 inspect 环境变量，包括 MYSQL_ROOT_PASSWORD。写入全部 FAN_DB_*，最终口令为空时写空的 FAN_DB_PASSWORD。缺库仅在开场或现场授权后创建并导入 fan-module-system.sql、fan-module-infra.sql、fan-quartz.sql。阶段 6 生成确定性骨架并做身份扫描。阶段 7 读运行时有效端口，占用时按 ALLOW_KILL_PORT 字面规则清理或询问清理、换端口、停止；用户确认换端口后覆盖写入后端 SERVER_PORT、前端 VITE_PORT，后端换端口同时覆盖 VITE_PROXY_TARGET。跳过启动验证仍完成阶段 6 与阶段 8。阶段 8 分别检查前后端仓，不干净时询问现在提交、待后续提交、先看文件清单再决定；现在提交则分仓使用 chore(init): 迁移项目身份，不 push，不把脏工作树写入 known-issues.md。
 
 #### 适用场景
 
-用户要按 fan-base 与 fan-base-vue3 模板拉起新的 Fan 全栈项目，或要初始化空的 Boot 工作区，且没有点名 f-base-project-initializer、f-base-project-initializer-cn 或 fan-base-vben 时使用。也用于初始化中核对 Node engines 与 packageManager 版本门禁、判定已有库管理员登录失败证据，或检查身份与家目录路径残留的场景。
+用户要按 fan-base 与 fan-base-vue3 模板拉起新的 Fan 全栈项目，或要初始化空的 Boot 工作区，且没有点名 f-base-project-initializer、f-base-project-initializer-cn 或 fan-base-vben 时使用。也用于启动前查找 MySQL、确认建库与端口、核验 pnpm 声明版本、跳过验证后仍完成骨架，或询问身份迁移是否提交的场景。
 
 #### 主要覆盖内容
 
-覆盖空目录确认与 Docker 目录收取、模板拉取与 origin 改名、双目标远程、工作区根 .gitignore、身份迁移与 check_identity 的仓库 token 与文档路径扫描、JDK 门禁、packageManager 形式校验与 pnpm --version 精确核验、Node engines 隔离预检与真实安装 engine-strict、后端 package 与前端 build:prod、运行时脚本与 env 回写（含 ALLOW_KILL_PORT 写入与既有设置生效）、确定性骨架顺序与 config 结构校验、start-all 与三步接口、按日志字节偏移的登录分类、界面验证与完成报告。
+覆盖闭包解析停止、开场两问、Docker 目录收取与 MySQL 查找、选定后 --source/--container 钉住实例、未解析 compose 口令询问、MYSQL_PWD 与 password-file 重跑、模板拉取与 origin 改名、双目标远程、工作区根 .gitignore、身份迁移与 check_identity 扫描、JDK 门禁含 $HOME/devenvi、packageManager 核验与 corepack 询问、Node engines 预检、后端 package 与前端 build:prod、运行时脚本与 FAN_DB_*、确认换端口时覆盖 SERVER_PORT、VITE_PORT 与 VITE_PROXY_TARGET、已有库四选项与新库名校验、确定性骨架、start-all 与三步接口、备用浏览器工具、登录分类、身份迁移提交三选项与完成报告。
 
 #### 注意事项
 
-目标非空即停。骨架模式只接受未改过的原始模板，返回 1 或 3 都停；不调用合并或审计子智能体。Docker 输入只接受目录；MySQL 口令读不到则停，Redis 没有 --requirepass 时写空 FAN_REDIS_PASSWORD。前端 engines.node 缺失或为空时跳过独立预检，使用不带 --config.engine-strict=true 的原 pnpm install --frozen-lockfile；存在且非空时严格执行门禁，packageManager 必须是 pnpm@<版本>，实际版本不一致、无法核验或网络/超时失败都按退出 1 报告预检未完成，不退用 PATH 其它版本也不冒充 engines 不符。端口清理默认关闭：明确授权只在后端、前端两份真实运行时 env 的缺失或空值位写入 ALLOW_KILL_PORT=1，已有非空值不覆盖；阶段 7 实际清理由运行时按各应用 env 未注释单行精确 1 的规则执行，既有设置为 1 时本次未重新授权也生效，不手工杀 PID。登录分类只依据响应与本次请求后的新增日志，fan-dev 可能没有 SQL 日志；不自动建库、不改口令、不推送。Windows PowerShell 模板仅静态核对，未实机运行。
+目标非空即停。未授权不建库、不改名、不删库。Docker 输入只接受目录；没给目录时先查找，找不到再询问。Docker 与宿主机同时存在不得静默挑选。选定后必须用 --source host 或 --source docker --container 钉住实例，不能只重跑 --host-port。未解析的 compose 变量不得当成真实口令。已确认口令走 MYSQL_PWD 或 --password-file，不放命令行，不打印 inspect 环境变量。新库名必须匹配字母数字下划线，默认 _init 名已存在或非法则重问，导入失败不自动 DROP。空口令必须写成空的 FAN_DB_PASSWORD，不得落到 yaml 缺省。不改仓库 .env 与 application yaml 迁就端口。阶段 5 填空端口时已有非空值不覆盖；用户确认换端口后必须覆盖 SERVER_PORT 或 VITE_PORT，后端换端口同时覆盖代理目标。端口清理默认关闭，不手工杀 PID。跳过验证不是失败，阶段 6 与阶段 8 仍要做完。身份迁移未提交不写入 known-issues.md；该文件只记录当前未解决且尚无规范覆盖的实施缺口。现在提交只分仓提交，不 push。Windows PowerShell 模板仅静态核对，未实机运行。
 
 ### `f-boot-rules`
 
@@ -218,19 +218,19 @@
 
 #### 核心能力
 
-先探测工作区候选运行根与唯一主入口，再在 scripts/runtime/<os>/ 生成 start/stop/restart/status（多入口另有 *-all）；外置 config/*.env.example（含空 PORT_WAIT_SECONDS 与 ALLOW_KILL_PORT）；按 PID、命令行与工作目录核对后停本应用进程。macOS/Linux 使用 bash 3.2 进程库，Windows 使用 PowerShell 5.1；端口探测统一区分明确监听 PID、已占用与不可读。macOS 用 lsof 退出状态与输出；Linux 只从 /proc/net/tcp 与 /proc/net/tcp6 的监听 inode 映射 /proc/<pid>/fd 的 socket:[inode]，不解析 ss 自由文本里的进程名或 pid=，映射不完整即失败关闭并保留已映射的已知 PID。默认或开关关闭时也先统一探测，探测不可读、占用无 PID 或开关关闭只报告并失败；ALLOW_KILL_PORT 只从当前应用真实 env 的未注释单行精确值 1 开启，开启后逐个记录并复核命令行与监听关系，仅终止占用该应用端口的外来 PID。确认本应用监听时优先识别已映射的自身 PID，未命中且端口占用或不可读则立即失败。
+先探测工作区候选运行根与唯一主入口，再在 scripts/runtime/<os>/ 生成 start/stop/restart/status（多入口另有 *-all）；外置 config/*.env.example，含空 PORT_WAIT_SECONDS、ALLOW_KILL_PORT，Java 另含空 SERVER_PORT，Node 另含空 VITE_PORT 与 VITE_PROXY_TARGET。启动时导出非空 SERVER_PORT、VITE_PORT、VITE_PROXY_TARGET；FAN_DB_PASSWORD 值为空时仍导出空字符串，覆盖 yaml 缺省口令。按 PID、命令行与工作目录核对后停本应用进程。macOS/Linux 使用 bash 3.2 进程库，Windows 使用 PowerShell 5.1；端口探测统一区分明确监听 PID、已占用与不可读。macOS 用 lsof 退出状态与输出；Linux 只从 /proc/net/tcp 与 /proc/net/tcp6 的监听 inode 映射 /proc/<pid>/fd 的 socket:[inode]，不解析 ss 自由文本里的进程名或 pid=，映射不完整即失败关闭并保留已映射的已知 PID。默认或开关关闭时也先统一探测，探测不可读、占用无 PID 或开关关闭只报告并失败；ALLOW_KILL_PORT 只从当前应用真实 env 的未注释单行精确值 1 开启，开启后逐个记录并复核命令行与监听关系，仅终止占用该应用端口的外来 PID。确认本应用监听时优先识别已映射的自身 PID，未命中且端口占用或不可读则立即失败。
 
 #### 适用场景
 
-用户要求项目启动脚本、本地前后端进程管理，或提到 spring.application.name、scripts/runtime、macos、linux、windows 时使用，覆盖单模块、多模块与前后端多个主入口；也用于端口被外来进程占用、需要按应用 env 开关清理可验证归属的外来 PID，或核对再次生成差异的场景。
+用户要求项目启动脚本、本地前后端进程管理，或提到 spring.application.name、scripts/runtime、macos、linux、windows 时使用，覆盖单模块、多模块与前后端多个主入口；也用于运行时覆盖后端端口与前端代理目标、空数据库口令必须传到启动进程、端口被外来进程占用并需按应用 env 开关清理可验证归属的外来 PID，或核对再次生成差异的场景。
 
 #### 主要覆盖内容
 
-覆盖候选根判定、Java 与 Node 主入口及脚本基名、run 与 jar 命令、PID 停止算法、gitignore 规则、再次生成差异确认、env example 键收集，以及 macOS、Linux、Windows 三平台 ALLOW_KILL_PORT 字面读取、端口探测三态、共享探测失败关闭、Linux /proc socket inode 到 /proc/<pid>/fd 的归属映射与已知 PID 保留、confirm_port 自身确认与快速失败、命令行审计、发信号前复核、宽限期后仅对同一 PID 强制停止与停止后复测。细节见 reference.md、examples.md 与 templates 下三份进程库。
+覆盖候选根判定、Java 与 Node 主入口及脚本基名、run 与 jar 命令、PID 停止算法、gitignore 规则、再次生成差异确认、env example 键收集（含 SERVER_PORT、VITE_PORT、VITE_PROXY_TARGET）、空 FAN_DB_PASSWORD 仍导出，以及 macOS、Linux、Windows 三平台 ALLOW_KILL_PORT 字面读取、端口探测三态、共享探测失败关闭、Linux /proc socket inode 到 /proc/<pid>/fd 的归属映射与已知 PID 保留、confirm_port 自身确认与快速失败、命令行审计、发信号前复核、宽限期后仅对同一 PID 强制停止与停止后复测。细节见 reference.md、examples.md 与 templates 下三份进程库。
 
 #### 注意事项
 
-不改项目既有配置与源文件；主入口不明确时只列候选并等待。禁止 killall、pkill、taskkill /IM java 和按进程名模糊匹配。ALLOW_KILL_PORT 默认关闭，不得从 shell 环境继承；缺失、空值、0、change-me、多行或其它值都不开启，后端与前端 env 各自只管自己的端口。无论开关开启还是关闭，端口探测不可读、占用却取不到完整 PID、Linux inode 无法映射到可读 /proc/<pid>/fd 或 fd 不可读都按失败关闭，不当作空闲也不清理；映射不完整时保留已知 PID，confirm_port 先识别本应用 PID，命中即成功，未命中且占用或不可读立即失败不等待超时；开启后 PID 消失或变化、出现新的监听 PID 也要停止，不扩大到父进程或其它端口。已有脚本不一致先展示 diff，真实 env 永不覆盖。三份进程库必须原样复制。Windows 运行时仅静态检查，未实机执行；Fan 本地自建 skill。
+不改项目既有配置与源文件；主入口不明确时只列候选并等待。禁止 killall、pkill、taskkill /IM java 和按进程名模糊匹配。ALLOW_KILL_PORT 默认关闭，不得从 shell 环境继承；缺失、空值、0、change-me、多行或其它值都不开启，后端与前端 env 各自只管自己的端口。空 SERVER_PORT 仍跳过，yaml 或缺省端口保持有效；非空 SERVER_PORT 才覆盖。空 FAN_DB_PASSWORD 必须导出空字符串，Windows PowerShell 5.1 用 Win32 SetEnvironmentVariable 写入空值。无论开关开启还是关闭，端口探测不可读、占用却取不到完整 PID、Linux inode 无法映射到可读 /proc/<pid>/fd 或 fd 不可读都按失败关闭，不当作空闲也不清理；映射不完整时保留已知 PID，confirm_port 先识别本应用 PID，命中即成功，未命中且占用或不可读立即失败不等待超时；开启后 PID 消失或变化、出现新的监听 PID 也要停止，不扩大到父进程或其它端口。已有脚本不一致先展示 diff，真实 env 永不覆盖。三份进程库必须原样复制。Windows 运行时仅静态检查，未实机执行；Fan 本地自建 skill。
 
 ### `f-workspace-git`
 
@@ -258,7 +258,7 @@
 
 #### 核心能力
 
-运行前读取各入口 frontmatter 的 requires，依赖名必须是 catalog 技能名；scripts/resolve_requires.py 计算传递闭包，输出 resolved_skills 与 excluded_skills；缺依赖、未知技能、循环或版本不兼容时不可拆分的写动作停止。scripts/sync.py --scaffold 以 project.yaml 与 Boot 模板为唯一事实来源，确定性生成 11 节 AGENTS.md 与类型健康的 openspec/config.yaml，写盘前调用共享校验；已有自定义内容的 AGENTS.md 或 config 继续走 --prepare、合并子智能体、只读审计与 --apply，REPORT 仅作人类说明。
+运行前读取各入口 frontmatter 的 requires。依赖名可以是 catalog 列出的技能名，或技能根下存在且 frontmatter name 匹配的 SKILL.md；catalog 未列出且没有匹配 SKILL.md 时记为 unknown。scripts/resolve_requires.py 计算传递闭包，输出 resolved_skills 与 excluded_skills；缺依赖、未知技能、循环或版本不兼容时不可拆分的写动作停止。scripts/sync.py --scaffold 以 project.yaml 与 Boot 模板为唯一事实来源，确定性生成 11 节 AGENTS.md 与类型健康的 openspec/config.yaml，写盘前调用共享校验；已有自定义内容的 AGENTS.md 或 config 继续走 --prepare、合并子智能体、只读审计与 --apply，REPORT 仅作人类说明。
 
 #### 适用场景
 
@@ -266,11 +266,11 @@
 
 #### 主要覆盖内容
 
-覆盖依赖闭包、通用与 Boot 骨架模板、结构化项目事实、11 节 AGENTS 映射、config 上下文与引导、AGENTS 与 YAML 写前校验、原子写入与失败不覆盖、--scaffold 返回码 0/1/2/3、--prepare 与 --apply 合并、只读审计边界、REPORT 不参与落盘判断与旧权威句清理。不解释 Java、Vue 或项目字段；检出判断交给 f-workspace-git。
+覆盖依赖闭包（含 catalog 未列出但技能根下有匹配 SKILL.md 的已安装技能）、通用与 Boot 骨架模板、结构化项目事实、11 节 AGENTS 映射、config 上下文与引导、AGENTS 与 YAML 写前校验、原子写入与失败不覆盖、--scaffold 返回码 0/1/2/3、--prepare 与 --apply 合并、只读审计边界、REPORT 不参与落盘判断与旧权威句清理。不解释 Java、Vue 或项目字段；检出判断交给 f-workspace-git。
 
 #### 注意事项
 
-只有 project.yaml 可解析且为有效 Boot profile、--database-name 非空、AGENTS.md 与 openspec/config.yaml 非符号链接且逐字节等于原始模板时，--scaffold 才返回 0；profile、渲染、结构校验、工作区缺失或写入失败返回 1，目标缺失或已改返回 3，参数用法错误返回 2，非零一律不覆盖。共享 OpenSpec 校验器只在 Boot 配置校验/骨架路径延迟加载；仅复制 f-workspace-rules 时 --help 与非 Boot 的 --prepare/--apply 不依赖 f-boot-rules。骨架模式不调用合并或审计子智能体，也不产生 REPORT 段。合并路径里 REPORT 仅是人类说明，不因措辞重试；审计对象是最终 AGENTS 与 config。检出判断在 f-workspace-git。
+只有 project.yaml 可解析且为有效 Boot profile、--database-name 非空、AGENTS.md 与 openspec/config.yaml 非符号链接且逐字节等于原始模板时，--scaffold 才返回 0；profile、渲染、结构校验、工作区缺失或写入失败返回 1，目标缺失或已改返回 3，参数用法错误返回 2，非零一律不覆盖。catalog 列出但 SKILL.md 缺失或 name 不匹配仍记 missing；无对应 SKILL.md 才是 unknown。共享 OpenSpec 校验器只在 Boot 配置校验/骨架路径延迟加载；仅复制 f-workspace-rules 时 --help 与非 Boot 的 --prepare/--apply 不依赖 f-boot-rules。骨架模式不调用合并或审计子智能体，也不产生 REPORT 段。合并路径里 REPORT 仅是人类说明，不因措辞重试；审计对象是最终 AGENTS 与 config。检出判断在 f-workspace-git。
 
 ### `find-skills`
 

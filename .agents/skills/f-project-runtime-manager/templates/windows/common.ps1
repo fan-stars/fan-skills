@@ -401,6 +401,25 @@ function Ensure-EnvFile {
     }
 }
 
+$script:EmptyEnvSource = @'
+using System.Runtime.InteropServices;
+public static class RuntimeEmptyEnv {
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    public static extern bool SetEnvironmentVariable(string lpName, string lpValue);
+}
+'@
+
+# PowerShell 5.1 的 Set-Item Env: 与 $Env: 会把空字符串当成删除。空口令必须走 Win32，传入空字符串而不是 $null。
+function Set-EmptyRuntimeEnv([string]$Name) {
+    if ([string]::IsNullOrWhiteSpace($Name)) { return }
+    if (-not ('RuntimeEmptyEnv' -as [type])) {
+        Add-Type -TypeDefinition $script:EmptyEnvSource -Language CSharp
+    }
+    if (-not [RuntimeEmptyEnv]::SetEnvironmentVariable($Name, '')) {
+        die "无法导出空的 $Name"
+    }
+}
+
 function Import-RuntimeEnv([string]$Path) {
     if ([string]::IsNullOrWhiteSpace($Path) -or -not (Test-Path -LiteralPath $Path)) { return }
     $lines = [System.IO.File]::ReadAllLines($Path)
@@ -413,8 +432,13 @@ function Import-RuntimeEnv([string]$Path) {
         $key = $text.Substring(0, $eq).Trim()
         $value = $text.Substring($eq + 1).Trim()
         if ($key -notmatch '^[A-Za-z_][A-Za-z0-9_]*$') { continue }
-        if ($value.Length -eq 0) { continue }
         if ($value -eq 'change-me') { continue }
+        if ($value.Length -eq 0) {
+            if ($key -eq 'FAN_DB_PASSWORD') {
+                Set-EmptyRuntimeEnv $key
+            }
+            continue
+        }
         Set-Item -Path ('Env:' + $key) -Value $value
     }
 }

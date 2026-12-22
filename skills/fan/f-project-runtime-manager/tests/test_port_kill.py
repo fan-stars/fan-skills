@@ -9,6 +9,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 MAC_TEMPLATE = ROOT / "templates" / "macos" / "common.sh"
 LINUX_TEMPLATE = ROOT / "templates" / "linux" / "common.sh"
+WIN_TEMPLATE = ROOT / "templates" / "windows" / "common.ps1"
 TEMPLATES = (("macos", MAC_TEMPLATE), ("linux", LINUX_TEMPLATE))
 SKILL = ROOT / "SKILL.md"
 REFERENCE = ROOT / "reference.md"
@@ -171,6 +172,42 @@ PIDS_HARNESS = """#!/usr/bin/env bash
 set -euo pipefail
 . __TEMPLATE__
 port_pids __PORT__
+"""
+
+ENV_EXPORT_HARNESS = """#!/usr/bin/env bash
+set -euo pipefail
+. __TEMPLATE__
+load_env_file __ENV_FILE__
+if [[ -z "${FAN_DB_PASSWORD+x}" ]]; then
+  printf 'UNSET\\n'
+else
+  printf 'SET:%s\\n' "$FAN_DB_PASSWORD"
+fi
+if [[ -z "${FAN_REDIS_PASSWORD+x}" ]]; then
+  printf 'REDIS_UNSET\\n'
+else
+  printf 'REDIS_SET:%s\\n' "$FAN_REDIS_PASSWORD"
+fi
+if [[ -z "${SERVER_PORT+x}" ]]; then
+  printf 'PORT_UNSET\\n'
+else
+  printf 'PORT_SET:%s\\n' "$SERVER_PORT"
+fi
+if [[ -z "${OTHER_EMPTY+x}" ]]; then
+  printf 'OTHER_UNSET\\n'
+else
+  printf 'OTHER_SET:%s\\n' "$OTHER_EMPTY"
+fi
+"""
+
+APP_PORT_HARNESS = """#!/usr/bin/env bash
+set -euo pipefail
+APP_PORT_VAR="SERVER_PORT"
+APP_PORT_DEFAULT="48080"
+. __TEMPLATE__
+__LOAD__
+app_port
+printf '\\n'
 """
 
 
@@ -1517,6 +1554,123 @@ refuse_port_conflict
         self.assertNotIn("999", result.stderr)
 
 
+class RuntimeExportTests(PortKillTestBase):
+    def run_load_env(self, platform, template, env_text, env_extra=None, env_remove=()):
+        case_dir = self.next_path("%s-env-export" % platform)
+        env_file = case_dir / "ledger.env"
+        self.write_text(env_file, env_text)
+        script = ENV_EXPORT_HARNESS.replace("__TEMPLATE__", shlex.quote(str(template)))
+        script = script.replace("__ENV_FILE__", shlex.quote(str(env_file)))
+        remove = ("FAN_DB_PASSWORD", "FAN_REDIS_PASSWORD", "SERVER_PORT", "OTHER_EMPTY")
+        return self.run_bash(
+            script,
+            env_extra=env_extra,
+            env_remove=tuple(remove) + tuple(env_remove),
+        )
+
+    def test_empty_db_password_is_exported(self):
+        for platform, template in TEMPLATES:
+            with self.subTest(platform=platform):
+                result = self.run_load_env(
+                    platform,
+                    template,
+                    "FAN_DB_PASSWORD=\n",
+                    env_extra={"FAN_DB_PASSWORD": "123456"},
+                )
+                self.assertEqual(result.returncode, 0, result.stderr)
+                lines = result.stdout.splitlines()
+                self.assertEqual(lines[0], "SET:")
+
+    def test_change_me_db_password_is_still_skipped(self):
+        for platform, template in TEMPLATES:
+            with self.subTest(platform=platform):
+                result = self.run_load_env(
+                    platform,
+                    template,
+                    "FAN_DB_PASSWORD=change-me\n",
+                )
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(result.stdout.splitlines()[0], "UNSET")
+
+    def test_empty_non_db_password_keys_are_still_skipped(self):
+        env_text = (
+            "FAN_REDIS_PASSWORD=\n"
+            "SERVER_PORT=\n"
+            "OTHER_EMPTY=\n"
+        )
+        for platform, template in TEMPLATES:
+            with self.subTest(platform=platform):
+                result = self.run_load_env(platform, template, env_text)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                lines = result.stdout.splitlines()
+                self.assertEqual(lines[1], "REDIS_UNSET")
+                self.assertEqual(lines[2], "PORT_UNSET")
+                self.assertEqual(lines[3], "OTHER_UNSET")
+
+    def test_app_port_prefers_server_port_env(self):
+        for platform, template in TEMPLATES:
+            with self.subTest(platform=platform):
+                script = APP_PORT_HARNESS.replace(
+                    "__TEMPLATE__", shlex.quote(str(template))
+                )
+                script = script.replace("__LOAD__", "")
+                result = self.run_bash(
+                    script,
+                    env_extra={"SERVER_PORT": "48081"},
+                    env_remove=("SERVER_PORT",),
+                )
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(result.stdout.strip(), "48081")
+
+    def test_app_port_reads_nonempty_server_port_from_env_file(self):
+        for platform, template in TEMPLATES:
+            with self.subTest(platform=platform):
+                case_dir = self.next_path("%s-server-port-file" % platform)
+                env_file = case_dir / "ledger.env"
+                self.write_text(env_file, "SERVER_PORT=48081\n")
+                script = APP_PORT_HARNESS.replace(
+                    "__TEMPLATE__", shlex.quote(str(template))
+                )
+                script = script.replace(
+                    "__LOAD__",
+                    "load_env_file %s" % shlex.quote(str(env_file)),
+                )
+                result = self.run_bash(script, env_remove=("SERVER_PORT",))
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(result.stdout.strip(), "48081")
+
+    def test_nonempty_vite_proxy_target_is_exported(self):
+        harness = """#!/usr/bin/env bash
+set -euo pipefail
+. __TEMPLATE__
+load_env_file __ENV_FILE__
+if [[ -z "${VITE_PROXY_TARGET+x}" ]]; then
+  printf 'UNSET\\n'
+else
+  printf 'SET:%s\\n' "$VITE_PROXY_TARGET"
+fi
+"""
+        for platform, template in TEMPLATES:
+            with self.subTest(platform=platform):
+                case_dir = self.next_path("%s-vite-proxy" % platform)
+                env_file = case_dir / "shop-console.env"
+                self.write_text(
+                    env_file,
+                    "VITE_PORT=5173\nVITE_PROXY_TARGET=http://127.0.0.1:48081\n",
+                )
+                script = harness.replace("__TEMPLATE__", shlex.quote(str(template)))
+                script = script.replace("__ENV_FILE__", shlex.quote(str(env_file)))
+                result = self.run_bash(
+                    script,
+                    env_remove=("VITE_PROXY_TARGET", "VITE_PORT"),
+                )
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(
+                    result.stdout.strip(),
+                    "SET:http://127.0.0.1:48081",
+                )
+
+
 class TemplateAndDocTests(PortKillTestBase):
     def test_templates_parse_with_bash_n(self):
         for platform, template in TEMPLATES:
@@ -1566,6 +1720,64 @@ class TemplateAndDocTests(PortKillTestBase):
         ):
             with self.subTest(token=token):
                 self.assertIn(token, reference)
+
+    def test_docs_allow_runtime_server_port_override(self):
+        skill = SKILL.read_text(encoding="utf-8")
+        reference = REFERENCE.read_text(encoding="utf-8")
+        examples = EXAMPLES.read_text(encoding="utf-8")
+        for name, text in (
+            ("SKILL.md", skill),
+            ("reference.md", reference),
+            ("examples.md", examples),
+        ):
+            with self.subTest(doc=name):
+                self.assertNotIn("不导出 `SERVER_PORT`", text)
+                self.assertNotIn("`SERVER_PORT` 不写入赋值", text)
+        self.assertIn("先读运行时 env 的非空 `SERVER_PORT`", reference)
+        self.assertIn("SERVER_PORT=", skill)
+        self.assertIn("VITE_PROXY_TARGET=", skill)
+        self.assertIn("SERVER_PORT=", reference)
+        self.assertIn("VITE_PROXY_TARGET=", reference)
+        self.assertIn("SERVER_PORT=", examples)
+        self.assertIn("VITE_PORT=", examples)
+        self.assertIn("VITE_PROXY_TARGET=", examples)
+        self.assertIn("FAN_DB_PASSWORD", reference)
+        self.assertIn("空", reference)
+
+    def test_windows_template_exports_empty_db_password(self):
+        text = WIN_TEMPLATE.read_text(encoding="utf-8")
+        start = text.index("function Import-RuntimeEnv")
+        end = text.index("function Test-AllowKillPortFromEnvFile")
+        body = text[start:end]
+        self.assertIn("FAN_DB_PASSWORD", body)
+        self.assertIn("change-me", body)
+        self.assertNotRegex(
+            body,
+            r"if \(\$value\.Length -eq 0\) \{ continue \}",
+        )
+        # PowerShell 5.1 Set-Item / $Env: deletes empty variables. Empty
+        # FAN_DB_PASSWORD must use a 5.1-safe setter and must not fall through
+        # to Set-Item. A 5.1 runtime child-process assertion belongs on Windows.
+        self.assertIn("SetEnvironmentVariable", text)
+        self.assertRegex(
+            text,
+            r"SetEnvironmentVariable\([^)]*,\s*''\)",
+        )
+        self.assertNotRegex(
+            text,
+            r"SetEnvironmentVariable\([^)]*,\s*\$null\)",
+        )
+        self.assertRegex(
+            body,
+            r"FAN_DB_PASSWORD[\s\S]*Set-EmptyRuntimeEnv[\s\S]*continue[\s\S]*Set-Item",
+        )
+        set_item_at = body.index("Set-Item")
+        empty_safe_at = body.index("Set-EmptyRuntimeEnv")
+        continue_after_empty = body.index("continue", empty_safe_at)
+        self.assertLess(empty_safe_at, continue_after_empty)
+        self.assertLess(continue_after_empty, set_item_at)
+        self.assertNotIn("$Env:", body)
+        self.assertNotRegex(body, r"Set-Item[^\n]*FAN_DB_PASSWORD")
 
 
 if __name__ == "__main__":

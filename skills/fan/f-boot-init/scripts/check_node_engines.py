@@ -141,10 +141,17 @@ def _run_version(executable, cwd):
     return lines[0]
 
 
-def _resolve_pnpm(declared, cwd):
-    executable = shutil.which("pnpm")
-    if not executable:
-        raise GateError("pnpm not found in PATH")
+def _resolve_pnpm(declared, cwd, explicit=None):
+    if explicit is not None:
+        executable = str(Path(explicit).expanduser())
+        if not Path(executable).is_absolute():
+            executable = str(Path(executable).resolve())
+        if not Path(executable).is_file():
+            raise GateError("pnpm not found: {}".format(explicit))
+    else:
+        executable = shutil.which("pnpm")
+        if not executable:
+            raise GateError("pnpm not found in PATH")
     version = _run_version(executable, cwd)
     if declared is not None:
         if version != declared:
@@ -160,7 +167,7 @@ def _resolve_pnpm(declared, cwd):
     return executable, metadata
 
 
-def _run_probe(probe):
+def _run_probe(probe, explicit_pnpm=None):
     temp_dir = None
     try:
         declared = _declared_pnpm_version(probe)
@@ -169,7 +176,9 @@ def _run_probe(probe):
     try:
         temp_dir = tempfile.mkdtemp(prefix="fan-node-engine-probe-")
         try:
-            executable, metadata = _resolve_pnpm(declared, temp_dir)
+            executable, metadata = _resolve_pnpm(
+                declared, temp_dir, explicit=explicit_pnpm
+            )
         except GateError as error:
             return 1, "error", str(error)
         probe_path = Path(temp_dir) / "package.json"
@@ -225,6 +234,7 @@ def _run_probe(probe):
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--package-json", required=True)
+    parser.add_argument("--pnpm")
     args = parser.parse_args(argv)
     try:
         data = _load_package(Path(args.package_json))
@@ -239,7 +249,7 @@ def main(argv=None):
         print("NODE_ENGINE_GATE=skip")
         return 0
     try:
-        code, status, summary = _run_probe(probe)
+        code, status, summary = _run_probe(probe, explicit_pnpm=args.pnpm)
     except Exception as error:
         code, status, summary = (
             1,

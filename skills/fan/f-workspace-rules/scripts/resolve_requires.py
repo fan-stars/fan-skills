@@ -93,6 +93,15 @@ def _load(skills_root, name):
     return data
 
 
+def is_known_skill(skills_root, name, catalog):
+    if name in catalog:
+        return True
+    path = Path(skills_root) / name / "SKILL.md"
+    if not path.is_file():
+        return False
+    return parse_frontmatter(path).get("name") == name
+
+
 def _append(problems, item):
     if item not in problems:
         problems.append(item)
@@ -107,7 +116,7 @@ def resolve_entry(entry, skills_root, action="write"):
     visiting = []
 
     def visit(name, required_version=None):
-        if name not in catalog:
+        if not is_known_skill(skills_root, name, catalog):
             _append(problems, {"name": name, "reason": "unknown"})
             return
         data = _load(skills_root, name)

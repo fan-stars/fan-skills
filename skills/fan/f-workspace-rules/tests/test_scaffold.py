@@ -207,6 +207,10 @@ class ScaffoldTest(unittest.TestCase):
             self.assertIn("本工作区是 fan-idc 的 Boot 后端与 Vue3 管理端。", agents)
             self.assertIn("模块链：", agents)
             self.assertIn("fan-server → fan-module-* → fan-framework-* → fan-common", agents)
+            self.assertIn(
+                "fan-server → fan-module-* → fan-framework-* → fan-common\n\n| 目录 |",
+                agents,
+            )
             self.assertIn("| fan-idc-vue3 | 独立 Git 仓 | 可写 |", agents)
             ids = []
             for line in agents.splitlines():
@@ -240,7 +244,16 @@ class ScaffoldTest(unittest.TestCase):
             workspace = build_workspace(raw)
             facts = sync.collect_scaffold_facts(workspace, "fan_idc")
             agents = sync.render_scaffold_agents(facts)
-            self.assertIn("| 安装后端 | 无 |", agents)
+            self.assertIn(
+                "| 安装后端 | mvn -f fan-idc/pom.xml -DskipTests package |",
+                agents,
+            )
+            install_back = next(
+                line for line in agents.splitlines() if line.startswith("| 安装后端 |")
+            )
+            self.assertIn("mvn -f", install_back)
+            self.assertIn("package", install_back)
+            self.assertNotIn("| 安装后端 | 无 |", agents)
             self.assertIn("| 启动 | scripts/runtime/macos/start-all.sh |", agents)
             self.assertIn("| 单个测试 | mvn -f fan-idc/pom.xml -pl fan-server test -Dtest=类名 |", agents)
             self.assertIn(

@@ -586,7 +586,6 @@ class PrepareApplyTest(unittest.TestCase):
             result = run_sync(["--prepare", "--workspace", str(workspace)])
             self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
             facts = facts_of(result.stdout)
-            self.assertIn("| 安装后端 | 无 |", facts)
             self.assertNotIn("reference/caiwu", facts)
             self.assertIn("| reference | 目录 | 只读 |", facts)
             self.assertIn("${只读目录}：reference", facts)

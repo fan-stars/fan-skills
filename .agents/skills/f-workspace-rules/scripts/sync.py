@@ -995,6 +995,8 @@ def command_rows(workspace, project, boot):
     else:
         test = "无"
         back_build = ""
+    if boot and not scripts and backend_pom_exists(workspace, back) and back_build:
+        install_back = back_build
     if back_build and front_build != "无":
         build = back_build + "; " + front_build
     elif back_build:
@@ -1401,7 +1403,7 @@ def render_scaffold_agents(facts):
         raise PrepareRejected("AGENTS 模板缺少模块链说明")
     overview = blocks["项目概览与目录"].replace(
         anchor,
-        anchor + "\n模块链：\n" + facts.module_chain.strip(),
+        anchor + "\n模块链：\n" + facts.module_chain.strip() + "\n",
         1,
     )
     commands = _command_section(blocks.get("命令与分支", ""), facts.command_rows)

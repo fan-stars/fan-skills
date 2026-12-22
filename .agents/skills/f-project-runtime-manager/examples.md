@@ -141,6 +141,8 @@ ledger 与 shop-console 的字段和上面的 macOS 示例相同，只是目录�
 ```bash
 PORT_WAIT_SECONDS=
 ALLOW_KILL_PORT=
+# 运行时覆盖，不改仓库 yaml
+SERVER_PORT=
 # 配置缺省 5432
 LEDGER_DB_PORT=
 # 配置有缺省，不写入缺省口令
@@ -149,7 +151,18 @@ LEDGER_DB_PASSWORD=change-me
 JAVA_HOME=
 ```
 
-`ALLOW_KILL_PORT` 始终为空，默认关闭；只有用户明确授权端口清理时才在真实 env 写 `ALLOW_KILL_PORT=1`，example 不写 `1`。`JAVA_HOME` 只在 `JAVA_REQUIRED` 非空时出现。`SERVER_PORT` 不写入赋值。这些名字必须换成本次探测结果。加载时跳过空值和 `change-me`。
+`config/shop-console.env.example` 同样只含固定键和运行时覆盖：
+
+```bash
+PORT_WAIT_SECONDS=
+ALLOW_KILL_PORT=
+# 运行时覆盖，不改仓库 .env
+VITE_PORT=
+# 运行时覆盖后端代理目标，不改仓库 .env.local
+VITE_PROXY_TARGET=
+```
+
+`ALLOW_KILL_PORT` 始终为空，默认关闭；只有用户明确授权端口清理时才在真实 env 写 `ALLOW_KILL_PORT=1`，example 不写 `1`。`JAVA_HOME` 只在 `JAVA_REQUIRED` 非空时出现。Java example 写入空的 `SERVER_PORT=`；Node example 写入空的 `VITE_PORT=` 与 `VITE_PROXY_TARGET=`。这些名字必须换成本次探测结果。加载时跳过空值和 `change-me`，但 `FAN_DB_PASSWORD` 值为空时仍导出空字符串。
 
 ## H. Windows 拼装
 

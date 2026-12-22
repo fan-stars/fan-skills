@@ -259,3 +259,61 @@ git:
 ```
 
 `reference` 段可选。存在时只写 `path` 与 `readOnly: true`。
+
+## 选择框
+
+当前环境若有结构化选择工具就用它。没有则按下面格式列出同样选项，请用户回复编号或原文：
+
+```text
+请选择一项（未答复视为未授权，停在当前步）：
+1. <选项一>
+2. <选项二>
+```
+
+开场两问在阶段 1、收取项目名之后、clone 之前。其余事项到现场再问。
+
+## 库查找、口令重读与建库
+
+阶段 5 之后、阶段 6 之前运行：
+
+```bash
+MYSQL_PWD=<口令> python3 <skills-root>/f-boot-init/scripts/resolve_mysql.py [--docker-dir <目录>] [--host-port <端口>] [--source host|docker] [--container <名>] [--password-file <文件>] --database-name <库名>
+```
+
+标准输出一行 JSON。字段含 `source`、`candidates`、`need_choice`、`selected`；带 `--database-name` 且已选定实例时另含 `database_exists`。JSON 不包含口令值，只含 `has_password`、`password_empty`、`password_source`。失败退出非零。`need_choice` 为真时脚本拒绝 `--sql-dir`。已确认口令通过环境变量 `MYSQL_PWD` 传入，或写入已忽略的临时文件并传 `--password-file`。不要把口令放到命令行参数上，也不要打印 `MYSQL_PWD` 或口令文件内容。未设置 `MYSQL_PWD` 且未传 `--password-file` 时宿主机预检按空口令。未传 `--host-port` 时忽略已记录的非 3306 端口。用户给出目录、宿主机端口或口令后，先带对应参数重跑 `resolve_mysql.py`，再写 `FAN_DB_*` 或导入。
+
+口令必须在写运行时 env 前重读，不得从 JSON 取值：
+
+- 用户给了 Docker 目录：该目录 `.env` 的 `MYSQL_ROOT_PASSWORD`，否则 compose 同名变量。compose 或 `.env` 里仍是未解析的 `${MYSQL_ROOT_PASSWORD}`、`${MYSQL_ROOT_PASSWORD:-...}` 或 `$MYSQL_ROOT_PASSWORD` 时，视为没有口令并询问。`FAN_DB_PORT` 取该目录映射到容器 `3306` 的宿主机端口。
+- 没给目录但找到 Docker 容器：先 `docker inspect` 读容器环境变量 `MYSQL_ROOT_PASSWORD`；能从 compose 标签解析到目录时，再用该目录 `.env`。不要打印或记录 `docker inspect` 的环境变量，包括 `MYSQL_ROOT_PASSWORD`。`FAN_DB_PORT` 取该容器发布到宿主机的端口，不假定是 `3306`。
+- 宿主机：`FAN_DB_HOST=127.0.0.1`，`FAN_DB_USERNAME` 缺省 `root`，`FAN_DB_PORT` 取实际连通的宿主机端口。先试空口令，再询问。询问到口令后设置 `MYSQL_PWD` 或使用 `--password-file` 重跑。
+
+用户选定实例之后：候选带 `docker_dir` 则用 `--docker-dir` 重跑。用户选定宿主机后，带 `--source host` 与该端口的 `--host-port` 重跑，有口令再设置 `MYSQL_PWD` 或传 `--password-file`。用户选定无目录的 Docker 容器后，带 `--source docker` 与 `--container` 重跑。发现结果仍是 `need_choice` 时，不得建库。用户给出目录、宿主机端口或口令后，先带对应参数重跑 `resolve_mysql.py`，再写 `FAN_DB_*` 或导入。
+
+宿主机“能连上”的顺序：先排除 Docker 已发布端口；再探测该端口是否在监听；有 `mysql` 客户端时用空口令执行 `SELECT 1`。Docker 占用的 `3306` 不算宿主机服务。
+
+建库并导入：
+
+```bash
+MYSQL_PWD=<口令> python3 <skills-root>/f-boot-init/scripts/resolve_mysql.py --database-name <库名> --sql-dir <后端>/sql/mysql [--docker-dir <目录>] [--host-port <端口>] [--source host|docker] [--container <名>] [--password-file <文件>]
+```
+
+`CREATE DATABASE` 使用 `utf8mb4`。导入顺序：`fan-module-system.sql`、`fan-module-infra.sql`、`fan-quartz.sql`。不执行 `fan-drop.sql`。导入失败则停止，保留已创建的库，报告失败文件，不自动 DROP。新库名必须匹配 `^[A-Za-z0-9_]+$`。默认新库名 `<原库名>_init` 已存在或含非法字符时，不得导入，重新询问。
+
+最终确认的 MySQL 口令为空时，后端真实 env 写空的 `FAN_DB_PASSWORD=`，不得写 `change-me`。报告只写 `FAN_DB_*` 键名。
+
+## 换端口与已验证 pnpm
+
+空闲端口从当前占用端口加一向上找，范围 `1024`–`65535`，跳过已被监听的端口。改填值必须是未占用的该范围整数，否则重问。前后端新端口不得相同。只写 `scripts/runtime/<os>/config/*.env`。用户确认换端口后覆盖写入：后端 `SERVER_PORT=<新端口>`，前端 `VITE_PORT=<新端口>`。后端换成新端口后，必须覆盖前端真实 env 的 `VITE_PROXY_TARGET=http://127.0.0.1:<新端口>`，即使这些键已有非空值。
+
+只要声明了 `packageManager`，即使 `engines.node` 为空也要核验 pnpm 并在不一致时询问 corepack。`check_node_engines.py` 因 `engines.node` 为空返回 skip 时，仍用将要执行安装的 pnpm `--version` 核验声明版本。pnpm 与 `packageManager` 不一致且用户同意 corepack 后：禁止 `corepack enable`，禁止全局 `prepare --activate`。可用不带 `--activate` 的 `corepack prepare pnpm@<版本>` 解析可执行文件，再对该文件 `--version`，必须与声明版本精确一致。然后：
+
+```bash
+python3 <skills-root>/f-boot-init/scripts/check_node_engines.py --package-json <FRONTEND_DIR>/package.json --pnpm <已验证路径>
+```
+
+后续 `pnpm install`、`pnpm build:prod` 和 `start-all` 把该 pnpm 所在目录放到 PATH 前面。`node_modules` 缺失时的自动 install 使用同一可执行文件。
+
+## 身份迁移提交
+
+阶段 8 报告前检查后端仓、前端仓 `git status --porcelain`。不干净时的三选项：现在提交、待后续提交、先看文件清单再决定。现在提交时分仓执行，提交说明 `chore(init): 迁移项目身份`，不 push，不用 `git add -A`。不把这件事写入 `known-issues.md`。

@@ -297,5 +297,179 @@ class RuntimePortCleanupDocsTest(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
 
 
+class BootInitConfirmFlowDocsTest(unittest.TestCase):
+    def setUp(self):
+        self.skill = read(INIT_SKILL)
+        self.reference = read(INIT_ROOT / "reference.md")
+        self.rationale = self.skill.split("## 合理化", 1)[1]
+        self.report = self.skill.split("## 报告", 1)[1].split("## 合理化", 1)[0]
+
+    def test_opening_asks_port_cleanup_and_create_database(self):
+        self.assertIn("开场询问端口清理和是否允许建库", self.skill)
+        self.assertIn("阶段 1 在收取项目名之后、clone 之前", self.skill)
+        self.assertIn("启动验证时若端口被占用，是否允许清理对应进程", self.skill)
+        self.assertIn("若项目库不存在，是否允许创建并导入基线 SQL", self.skill)
+        self.assertIn("弹出选择框", self.skill)
+        self.assertIn("未答复视为未授权", self.skill)
+
+    def test_missing_docker_dir_searches_host_and_docker_mysql(self):
+        self.assertIn("没给 Docker 目录时查找宿主机 MySQL 与 Docker MySQL", self.skill)
+        self.assertIn("resolve_mysql.py", self.skill)
+        self.assertIn("resolve_mysql.py", self.reference)
+        self.assertIn("Docker 与宿主机同时存在", self.skill)
+        self.assertIn("禁止静默挑选", self.skill)
+        self.assertIn("未选定前建库", self.skill)
+
+    def test_skip_verification_still_runs_stage6_and_stage8(self):
+        self.assertIn("跳过启动验证后继续阶段 6", self.skill)
+        self.assertIn("阶段 8 仍做身份迁移提交询问和完成报告", self.skill)
+        self.assertIn("不跑 `start-all`", self.skill)
+
+    def test_port_change_writes_runtime_env_and_syncs_proxy(self):
+        self.assertIn("换端口只写运行时 env", self.skill)
+        self.assertIn("后端换端口同步 `VITE_PROXY_TARGET`", self.skill)
+        self.assertIn("VITE_PROXY_TARGET=http://127.0.0.1:<新端口>", self.skill)
+        self.assertIn("先读运行时 env 的非空 `SERVER_PORT`", self.skill)
+        self.assertIn("清理占用进程、改用新端口、停止", self.skill)
+        stage5 = paragraph_with(self.skill, "技能返回后", "SERVER_PORT")
+        self.assertIn("已有非空值不覆盖", stage5)
+        self.assertIn("用户确认换端口", stage5)
+        self.assertIn("覆盖写入", stage5)
+        change = paragraph_with(self.skill, "选换端口", "SERVER_PORT")
+        for token in (
+            "SERVER_PORT=<新端口>",
+            "VITE_PORT=<新端口>",
+            "VITE_PROXY_TARGET=http://127.0.0.1:<新端口>",
+            "覆盖",
+        ):
+            with self.subTest(token=token):
+                self.assertIn(token, change)
+        ref_change = paragraph_with(self.reference, "换端口", "SERVER_PORT")
+        for token in (
+            "SERVER_PORT=<新端口>",
+            "VITE_PORT=<新端口>",
+            "VITE_PROXY_TARGET=http://127.0.0.1:<新端口>",
+            "覆盖",
+        ):
+            with self.subTest(doc="reference", token=token):
+                self.assertIn(token, ref_change)
+
+    def test_pnpm_mismatch_asks_corepack_then_reruns_with_pnpm_flag(self):
+        self.assertIn("pnpm 与 `packageManager` 不一致时询问 corepack", self.skill)
+        self.assertIn("--pnpm", self.skill)
+        self.assertIn("禁止 `corepack enable`", self.skill)
+        self.assertIn("运行时启动沿用已验证 pnpm", self.skill)
+
+    def test_jdk_search_includes_home_devenvi(self):
+        self.assertIn("$HOME/devenvi", self.skill)
+        self.assertIn("bin/java", self.skill)
+
+    def test_identity_commit_ask_has_three_options(self):
+        stage8 = self.skill.split("## 身份迁移提交询问", 1)[1].split("## 报告", 1)[0]
+        for token in (
+            "阶段 8",
+            "现在提交",
+            "待后续提交",
+            "先看文件清单再决定",
+            "chore(init): 迁移项目身份",
+            "分仓",
+            "不 push",
+            "不把脏工作树写入 `known-issues.md`",
+        ):
+            with self.subTest(token=token):
+                self.assertIn(token, stage8)
+        self.assertIn(
+            "`known-issues.md` 只记录当前未解决、且尚无规范覆盖的实施缺口",
+            self.skill,
+        )
+
+    def test_rationale_no_longer_stops_without_search_or_forbids_create(self):
+        self.assertNotIn("没给目录就停", self.rationale)
+        self.assertNotIn("不猜测本机容器", self.rationale)
+        self.assertNotIn("不执行建库", self.rationale)
+        self.assertIn("开场或现场授权后允许建库并导入", self.rationale)
+        self.assertIn("没给目录时先查找", self.rationale)
+
+    def test_mysql_write_empty_password_and_existing_db_choices(self):
+        self.assertIn("FAN_DB_HOST", self.skill)
+        self.assertIn("FAN_DB_PASSWORD", self.skill)
+        self.assertIn("空的 `FAN_DB_PASSWORD`", self.skill)
+        self.assertIn("沿用现库", self.skill)
+        self.assertIn("^[A-Za-z0-9_]+$", self.skill)
+        self.assertIn("<原库名>_init", self.skill)
+        self.assertIn("fan-module-system.sql", self.skill)
+        self.assertIn("fan-module-infra.sql", self.skill)
+        self.assertIn("fan-quartz.sql", self.skill)
+        self.assertNotIn("fan-drop.sql", self.skill)
+
+    def test_browser_fallback_and_report_fields(self):
+        self.assertIn("备用浏览器工具", self.skill)
+        self.assertIn("选择结果", self.report)
+        self.assertIn("是否跳过验证", self.report)
+        self.assertIn("浏览器工具", self.report)
+        self.assertIn("不写口令", self.report)
+
+    def test_reference_covers_choice_password_port_and_import_failure(self):
+        for token in (
+            "结构化选择工具",
+            "MYSQL_ROOT_PASSWORD",
+            "docker inspect",
+            "1024",
+            "65535",
+            "导入失败则停止",
+            "不自动 DROP",
+            "PATH",
+        ):
+            with self.subTest(token=token):
+                self.assertIn(token, self.reference)
+
+    def test_onsite_mysql_answers_rerun_resolve_mysql_with_flags(self):
+        rerun = "用户给出目录、宿主机端口或口令后，先带对应参数重跑 `resolve_mysql.py`，再写 `FAN_DB_*` 或导入"
+        for text in (self.skill, self.reference):
+            with self.subTest(doc="skill" if text is self.skill else "reference"):
+                self.assertIn(rerun, text)
+                self.assertIn("--docker-dir", text)
+                self.assertIn("--host-port", text)
+                self.assertIn("MYSQL_PWD", text)
+                self.assertIn("--password-file", text)
+                self.assertNotIn("[--password <口令>]", text)
+                self.assertNotIn("有口令传 `--password`", text)
+                self.assertNotIn("带 `--password` 重跑", text)
+        self.assertIn("未设置 `MYSQL_PWD` 且未传 `--password-file` 时宿主机预检按空口令", self.skill)
+        self.assertIn("未传 `--host-port` 时忽略已记录的非 3306 端口", self.skill)
+        self.assertIn("MYSQL_PWD=<口令>", self.skill)
+        self.assertIn("MYSQL_PWD=<口令>", self.reference)
+        self.assertNotIn("[--password <口令>]", self.skill)
+        self.assertNotIn("[--password <口令>]", self.reference)
+        pin_host = "用户选定宿主机后，带 `--source host` 与该端口的 `--host-port` 重跑"
+        pin_docker = "用户选定无目录的 Docker 容器后，带 `--source docker` 与 `--container` 重跑"
+        for text in (self.skill, self.reference):
+            with self.subTest(doc="skill" if text is self.skill else "reference"):
+                self.assertIn(pin_host, text)
+                self.assertIn(pin_docker, text)
+                self.assertIn("--source", text)
+                self.assertIn("--container", text)
+
+    def test_docker_inspect_password_is_not_logged(self):
+        ban = "不要打印或记录 `docker inspect` 的环境变量，包括 `MYSQL_ROOT_PASSWORD`"
+        self.assertIn("docker inspect", self.skill)
+        self.assertIn(ban, self.skill)
+        self.assertIn(ban, self.reference)
+        self.assertIn("报告只写 `FAN_DB_*` 键名", self.reference)
+
+    def test_package_manager_check_runs_even_when_engines_node_empty(self):
+        phrase = "只要声明了 `packageManager`，即使 `engines.node` 为空也要核验 pnpm 并在不一致时询问 corepack"
+        self.assertIn(phrase, self.skill)
+        self.assertIn(phrase, self.reference)
+        self.assertNotIn(
+            "仅当前端 `package.json` 的 `engines.node` 存在且非空时运行独立 Node engines 预检",
+            self.skill,
+        )
+        stage4 = self.skill.split("## 构建与脚本", 1)[1].split("## 库查找与预检", 1)[0]
+        self.assertIn("packageManager", stage4)
+        self.assertIn("询问 corepack", stage4)
+        self.assertIn("`engines.node` 缺失或为空时跳过预检", stage4)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -52,7 +52,10 @@ load_env_file() {
     value="${value#"${value%%[![:space:]]*}"}"
     value="${value%"${value##*[![:space:]]}"}"
     [[ "$key" =~ ^[A-Za-z_][A-Za-z0-9_]*$ ]] || continue
-    if [[ -z "$value" || "$value" == "change-me" ]]; then
+    if [[ "$value" == "change-me" ]]; then
+      continue
+    fi
+    if [[ -z "$value" && "$key" != "FAN_DB_PASSWORD" ]]; then
       continue
     fi
     export "$key=$value"

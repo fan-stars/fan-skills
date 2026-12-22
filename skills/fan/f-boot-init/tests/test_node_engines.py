@@ -52,15 +52,18 @@ def write_stub(bin_dir, body, version="11.16.0", version_handler=None):
     return stub
 
 
-def run_cli(package_json, bin_dir, capture=None, extra_env=None):
+def run_cli(package_json, bin_dir, capture=None, extra_env=None, extra_args=None):
     env = os.environ.copy()
     env["PATH"] = str(bin_dir) + os.pathsep + env.get("PATH", "")
     if capture is not None:
         env["STUB_CAPTURE"] = str(capture)
     if extra_env:
         env.update(extra_env)
+    command = [sys.executable, str(SCRIPT), "--package-json", str(package_json)]
+    if extra_args:
+        command.extend(extra_args)
     return subprocess.run(
-        [sys.executable, str(SCRIPT), "--package-json", str(package_json)],
+        command,
         check=False,
         capture_output=True,
         text=True,
@@ -476,6 +479,110 @@ class NodeEngineGateTest(unittest.TestCase):
                     self.assertFalse(Path(probe_dir).exists())
             self.assertEqual(probes[0]["name"], probes[1]["name"])
 
+    def test_explicit_pnpm_path_must_match_package_manager(self):
+        with tempfile.TemporaryDirectory() as raw:
+            root = Path(raw)
+            frontend = root / "frontend"
+            package = {
+                "name": "frontend",
+                "engines": {"node": ">=20.0.0"},
+                "packageManager": "pnpm@10.28.0",
+            }
+            write_package(frontend, package)
+            path_bin = root / "path-bin"
+            path_bin.mkdir()
+            write_stub(
+                path_bin,
+                'printf path-used > "$STUB_MARKER"\nexit 0',
+                version="11.16.0",
+            )
+            verified_bin = root / "verified-bin"
+            verified_bin.mkdir()
+            verified = write_stub(
+                verified_bin,
+                'printf verified-used > "$STUB_MARKER"\nexit 0',
+                version="10.28.0",
+            )
+            corepack = path_bin / "corepack"
+            write(
+                corepack,
+                "#!/bin/sh\n"
+                'printf corepack-used > "$STUB_COREPACK"\n'
+                "exit 1\n",
+            )
+            corepack.chmod(0o755)
+            marker = root / "used.txt"
+            corepack_marker = root / "corepack.txt"
+            proc = run_cli(
+                frontend / "package.json",
+                path_bin,
+                extra_env={
+                    "STUB_MARKER": str(marker),
+                    "STUB_COREPACK": str(corepack_marker),
+                },
+                extra_args=["--pnpm", str(verified)],
+            )
+            self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+            self.assertEqual(proc.stdout, "NODE_ENGINE_GATE=pass\n")
+            self.assertEqual(
+                proc.stderr.strip(),
+                "pnpm: version=10.28.0 source=packageManager",
+            )
+            self.assertEqual(marker.read_text(encoding="utf-8"), "verified-used")
+            self.assertFalse(corepack_marker.exists())
+
+    def test_path_mismatch_still_errors_without_explicit_pnpm(self):
+        with tempfile.TemporaryDirectory() as raw:
+            root = Path(raw)
+            frontend = root / "frontend"
+            package = {
+                "name": "frontend",
+                "engines": {"node": ">=20.0.0"},
+                "packageManager": "pnpm@10.28.0",
+            }
+            write_package(frontend, package)
+            bin_dir = root / "bin"
+            bin_dir.mkdir()
+            write_stub(bin_dir, "exit 0", version="11.16.0")
+            capture = root / "capture.txt"
+            proc = run_cli(frontend / "package.json", bin_dir, capture=capture)
+            self.assertEqual(proc.returncode, 1, proc.stdout + proc.stderr)
+            self.assertEqual(proc.stdout, "NODE_ENGINE_GATE=error\n")
+            self.assertIn("10.28.0", proc.stderr)
+            self.assertIn("11.16.0", proc.stderr)
+            self.assertNotIn("unsupported", proc.stderr.lower())
+            self.assertFalse(capture.exists())
+
+    def test_explicit_pnpm_mismatch_errors_even_if_path_matches(self):
+        with tempfile.TemporaryDirectory() as raw:
+            root = Path(raw)
+            frontend = root / "frontend"
+            package = {
+                "name": "frontend",
+                "engines": {"node": ">=20.0.0"},
+                "packageManager": "pnpm@10.28.0",
+            }
+            write_package(frontend, package)
+            path_bin = root / "path-bin"
+            path_bin.mkdir()
+            write_stub(path_bin, "exit 0", version="10.28.0")
+            verified_bin = root / "verified-bin"
+            verified_bin.mkdir()
+            verified = write_stub(verified_bin, "exit 0", version="11.16.0")
+            capture = root / "capture.txt"
+            proc = run_cli(
+                frontend / "package.json",
+                path_bin,
+                capture=capture,
+                extra_args=["--pnpm", str(verified)],
+            )
+            self.assertEqual(proc.returncode, 1, proc.stdout + proc.stderr)
+            self.assertEqual(proc.stdout, "NODE_ENGINE_GATE=error\n")
+            self.assertIn("10.28.0", proc.stderr)
+            self.assertIn("11.16.0", proc.stderr)
+            self.assertNotIn("unsupported", proc.stderr.lower())
+            self.assertFalse(capture.exists())
+
     def test_declared_package_manager_mismatch_with_path_pnpm_is_error(self):
         with tempfile.TemporaryDirectory() as raw:
             root = Path(raw)
@@ -770,6 +877,9 @@ class SkillStage4DocsTest(unittest.TestCase):
         self.assertIn("来源", report)
         self.assertIn("packageManager", report)
         self.assertIn("PATH", report)
+        self.assertIn("corepack", report)
+        self.assertIn("已验证路径", report)
+        self.assertNotIn("来源（`packageManager` 或 `PATH`）", report)
 
 
 if __name__ == "__main__":
