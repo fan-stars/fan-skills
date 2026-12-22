@@ -2,6 +2,7 @@
 """按需写出 f-workspace-rules 原始模板：缺哪份写哪份，已存在不覆盖。"""
 
 import argparse
+import subprocess
 import sys
 from pathlib import Path
 
@@ -15,11 +16,35 @@ DEFAULT_TEMPLATES = (
 )
 
 
+def git_toplevel(path):
+    try:
+        proc = subprocess.run(
+            ["git", "-C", str(path), "rev-parse", "--show-toplevel"],
+            capture_output=True,
+            text=True,
+        )
+    except OSError:
+        return None
+    if proc.returncode != 0:
+        return None
+    text = proc.stdout.strip()
+    if not text:
+        return None
+    try:
+        return Path(text).resolve()
+    except OSError:
+        return None
+
+
+def is_repo_root(path):
+    return git_toplevel(path) == Path(path).resolve()
+
+
 def outermost_git(start):
     found = None
     current = start if start.is_dir() else start.parent
     while True:
-        if (current / ".git").exists():
+        if (current / ".git").exists() and is_repo_root(current):
             found = current
         parent = current.parent
         if parent == current:
@@ -42,7 +67,7 @@ def under_reference(ancestor, path):
 def inside_nested_git(ancestor, path):
     current = path if path.is_dir() else path.parent
     while current != ancestor:
-        if (current / ".git").exists():
+        if (current / ".git").exists() and is_repo_root(current):
             return True
         parent = current.parent
         if parent == current:
@@ -85,6 +110,20 @@ def find_workspace(start):
         current = current.parent
 
 
+def check_target_path(workspace, target):
+    current = Path(workspace)
+    for part in target.relative_to(workspace).parts[:-1]:
+        current = current / part
+        if current.is_symlink():
+            raise OSError(f"父目录是符号链接：{current}")
+        if current.exists() and not current.is_dir():
+            raise OSError(f"目标不是普通文件：{target}")
+    try:
+        target.parent.resolve().relative_to(Path(workspace).resolve())
+    except ValueError:
+        raise OSError(f"目标超出工作区：{target}")
+
+
 def write_missing(workspace, templates_dir):
     workspace = Path(workspace)
     templates_dir = Path(templates_dir)
@@ -96,6 +135,7 @@ def write_missing(workspace, templates_dir):
     created_dirs = []
     try:
         for target, template in plan:
+            check_target_path(workspace, target)
             if target.is_symlink() or (target.exists() and not target.is_file()):
                 raise OSError(f"目标不是普通文件：{target}")
             if target.exists():
