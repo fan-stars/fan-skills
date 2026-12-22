@@ -663,6 +663,32 @@ class PrepareApplyTest(unittest.TestCase):
                     "scripts/runtime/${os}/start-all.sh", workspace, False
                 )
             )
+            problem = sync.path_token_error(
+                "scripts/runtime/${os}/other.sh", workspace, True
+            )
+            self.assertIn("scripts/runtime/${os}/start-all.ps1", problem)
+
+    def test_path_token_error_uses_posix_path_even_on_windows_host(self):
+        import ntpath
+        from unittest import mock
+
+        sync = load_sync()
+        with tempfile.TemporaryDirectory() as raw:
+            workspace = Path(raw)
+            windows = workspace / "scripts" / "runtime" / "windows"
+            windows.mkdir(parents=True)
+            (windows / "start-all.ps1").write_text("# ps\n", encoding="utf-8")
+            with mock.patch.object(sync.os, "path", ntpath):
+                self.assertIsNone(
+                    sync.path_token_error(
+                        "scripts/runtime/${os}/start-all.sh", workspace, True
+                    )
+                )
+                self.assertIsNone(
+                    sync.path_token_error(
+                        "scripts/runtime/${os}/start-all.ps1", workspace, True
+                    )
+                )
 
     def test_apply_rejects_missing_build_script(self):
         with tempfile.TemporaryDirectory() as raw:

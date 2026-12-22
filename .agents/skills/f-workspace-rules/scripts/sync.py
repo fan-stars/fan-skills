@@ -6,6 +6,7 @@ import datetime
 import importlib.util
 import json
 import os
+import posixpath
 import re
 import subprocess
 import sys
@@ -1814,8 +1815,8 @@ def path_token_error(token, workspace, boot):
         return None
     if not ("/" in raw or raw.endswith((".sh", ".py", ".ps1", ".bat", ".cmd"))):
         return None
-    normalized = os.path.normpath(raw.replace("\\", "/"))
-    if os.path.isabs(normalized) or normalized == ".." or normalized.startswith("../"):
+    normalized = posixpath.normpath(raw.replace("\\", "/"))
+    if posixpath.isabs(normalized) or normalized == ".." or normalized.startswith("../"):
         return "校验失败：安装路径越出工作区"
     first = normalized.split("/", 1)[0]
     if first == "reference":
@@ -1826,7 +1827,10 @@ def path_token_error(token, workspace, boot):
             "scripts/runtime/${os}/start-all.ps1",
         }
         if normalized not in allowed:
-            return "校验失败：${os} 路径只能是 scripts/runtime/${os}/start-all.sh 或 start-all.ps1"
+            return (
+                "校验失败：${os} 路径只能是 scripts/runtime/${os}/start-all.sh"
+                " 或 scripts/runtime/${os}/start-all.ps1"
+            )
         if not _has_runtime_start(workspace):
             return "校验失败：缺少 runtime 启动脚本"
         return None
@@ -1970,7 +1974,7 @@ def _missing_scaffold_facts(facts):
 
 def _scaffold_slot_error(text):
     if brace("库名") in text or "<库名>" in text:
-        return "校验失败：库名 仍是槽"
+        return "校验失败：${库名} 仍是槽"
     return None
 
 
