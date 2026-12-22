@@ -5,6 +5,7 @@ import argparse
 import datetime
 import importlib.util
 import json
+import ntpath
 import os
 import posixpath
 import re
@@ -1813,6 +1814,8 @@ def path_token_error(token, workspace, boot):
     raw = token.strip("`").strip("，。；")
     if not raw or raw == "无":
         return None
+    if ntpath.isabs(raw) or re.match(r"^[A-Za-z]:", raw) or raw.startswith(("\\\\", "//")):
+        return "校验失败：安装路径越出工作区"
     if not ("/" in raw or raw.endswith((".sh", ".py", ".ps1", ".bat", ".cmd"))):
         return None
     normalized = posixpath.normpath(raw.replace("\\", "/"))

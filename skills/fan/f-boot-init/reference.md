@@ -275,6 +275,10 @@ git:
 
 开场两问在阶段 1、收取项目名之后、clone 之前。其余事项到现场再问。
 
+## 运行脚本生成前复查
+
+阶段 5 调用 `f-project-runtime-manager` 后，脚本按该技能 `reference.md` 的 `## 7. 生成前复查` 核对，不在本文件复制第二份清单。静态项必须在首次 `*-status` 前完成；任一项失败停在阶段 5，不写初始化要写的真实 env 字段，不进入阶段 6。
+
 ## 库查找、口令重读与建库
 
 阶段 5 之后、阶段 6 之前运行：
@@ -324,7 +328,3 @@ python3 <skills-root>/f-boot-init/scripts/check_node_engines.py --package-json <
 报告在任一子仓工作树仍不干净时补写：该子仓主检出工作树不干净，后续任务按 `RED-CO-04` 从开发线建该子仓根下的 `.worktrees/`，不在主检出上直接开发。
 
 阶段 8 报告读取 `.fan-skills/f-boot/project.yaml` 的 `git.branches.testing`：缺键写 `project.yaml 未声明 git.branches.testing`；有值但子仓本地 heads 没有该测试线时写「测试线尚未建立」，并说明写测试前 `f-workspace-git` 会停止。不猜默认值，不创建测试线，不 fetch，不建 `-test` 分支。
-
-## 运行脚本生成前复查
-
-阶段 5 调用 `f-project-runtime-manager` 后，脚本按该技能 `reference.md` 的 `## 7. 生成前复查` 核对，不在本文件复制第二份清单：先做静态项（`lib/common.sh` 或 Windows 的 `lib/common.ps1` 与模板逐字节一致、入口与汇总脚本、example 空键、`bash -n` 与 Windows PowerShell 5.1 `Parser.ParseFile`），再空跑每个 `*-status` 确认不启动进程。静态项必须在首次 `*-status` 前完成；任一项失败停在阶段 5，不写初始化要写的真实 env 字段，不进入阶段 6。

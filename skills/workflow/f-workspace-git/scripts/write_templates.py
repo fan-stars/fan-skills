@@ -93,12 +93,22 @@ def write_missing(workspace, templates_dir):
         (workspace / "openspec" / "config.yaml", templates_dir / "openspec.yaml"),
     )
     written = []
+    created_dirs = []
     try:
         for target, template in plan:
-            if target.exists() or target.is_symlink():
+            if target.is_symlink() or (target.exists() and not target.is_file()):
+                raise OSError(f"目标不是普通文件：{target}")
+            if target.exists():
                 continue
             payload = template.read_bytes()
-            target.parent.mkdir(parents=True, exist_ok=True)
+            missing = []
+            current = target.parent
+            while not current.exists():
+                missing.append(current)
+                current = current.parent
+            for directory in reversed(missing):
+                directory.mkdir()
+                created_dirs.append(directory)
             written.append((target, payload))
             target.write_bytes(payload)
         for target, payload in written:
@@ -108,6 +118,11 @@ def write_missing(workspace, templates_dir):
         for target, _payload in reversed(written):
             try:
                 target.unlink()
+            except OSError:
+                pass
+        for directory in reversed(created_dirs):
+            try:
+                directory.rmdir()
             except OSError:
                 pass
         print(f"校验失败：{exc}", file=sys.stderr)

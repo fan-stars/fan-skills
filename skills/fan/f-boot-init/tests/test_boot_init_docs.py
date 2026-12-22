@@ -402,15 +402,35 @@ class BootInitConfirmFlowDocsTest(unittest.TestCase):
         self.assertIn("没给目录时先查找", self.rationale)
 
     def test_remote_name_mismatch_confirmation_and_template_writer(self):
+        self.assertIn(
+            "python3 <skills-root>/f-boot-init/scripts/target_repo_name.py --url <目标地址>",
+            self.skill,
+        )
+        self.assertIn(
+            "python3 <skills-root>/f-workspace-git/scripts/write_templates.py --workspace <工作区根>",
+            self.skill,
+        )
         self.assertIn("仓库名去掉 `.git`", self.skill)
-        self.assertIn("write_templates.py", self.skill)
         self.assertIn("仍使用该目标远程", self.skill)
         self.assertIn("停止", self.skill)
 
     def test_runtime_checklist_and_stage8_reports(self):
-        self.assertIn("## 7. 生成前复查", self.skill)
-        self.assertIn("RED-CO-04", self.skill)
-        self.assertIn("测试线尚未建立", self.skill)
+        self.assertIn(
+            "脚本按 `f-project-runtime-manager` 的 `reference.md` 的 `## 7. 生成前复查`",
+            self.skill,
+        )
+        self.assertIn(
+            "- [ ] 8. 身份迁移提交询问、按 `RED-CO-04` 报告脏工作树与测试线状态后写完成报告",
+            self.skill,
+        )
+        self.assertIn(
+            "后续任务按 `RED-CO-04` 从开发线建该子仓根下的 `.worktrees/`，不在主检出上直接开发",
+            self.skill,
+        )
+        self.assertIn(
+            "有值但子仓本地 heads 没有该测试线时，报告写「测试线尚未建立」",
+            self.skill,
+        )
         self.assertIn("默认浏览器工具", self.skill)
         self.assertIn("command -v agent-browser", self.skill)
         self.assertIn("Windows", self.skill)
