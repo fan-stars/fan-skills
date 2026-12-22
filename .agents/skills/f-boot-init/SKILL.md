@@ -43,13 +43,13 @@ requires:
 
 ```text
 - [ ] 1. 确认项目名与空目标目录；开场询问端口清理和是否允许建库；收取 MySQL/Redis Docker 目录
-- [ ] 2. 拉取并改名，origin 改名为 fan-base，解除上游；按需为后端/前端写目标 origin（不设置 tracking、不 fetch、不 merge、不 push）；写工作区根 `.gitignore`
+- [ ] 2. 拉取并改名，origin 改名为 fan-base，解除上游；按需为后端/前端写目标 origin（加 origin 前先核对仓库名一致，不一致弹框；不设置 tracking、不 fetch、不 merge、不 push）；写工作区根 `.gitignore`
 - [ ] 3. 身份迁移（见 reference.md）；迁移后运行 `check_identity.py --scope repos`。没有 `<parent>` 的 pom 只改自身 `groupId` 与根 artifact，不要求 parent 块
 - [ ] 4. JDK 门禁后后端 mvn clean 与 package；`engines.node` 非空时运行 `check_node_engines.py` 预检；只要声明了 `packageManager`，即使 `engines.node` 为空也要核验 pnpm 并在不一致时询问 corepack；通过后用同一已验证 pnpm 安装与 build:prod
-- [ ] 5. 调用 f-project-runtime-manager；返回后写空的 `JAVA_HOME`、`PORT_WAIT_SECONDS`、`SERVER_PORT`、`VITE_PORT`、`VITE_PROXY_TARGET`，用户明确授权端口清理时写 `ALLOW_KILL_PORT=1`（已有非空不覆盖）；随后查找 MySQL、预检项目库并写入全部 `FAN_DB_*`；有 Redis 目录则写 Redis env
+- [ ] 5. 调用 f-project-runtime-manager；脚本按 `f-project-runtime-manager` 的 `reference.md` 的 `## 7. 生成前复查` 先静态项再空跑 `*-status`；返回后写空的 `JAVA_HOME`、`PORT_WAIT_SECONDS`、`SERVER_PORT`、`VITE_PORT`、`VITE_PROXY_TARGET`，用户明确授权端口清理时写 `ALLOW_KILL_PORT=1`（已有非空不覆盖）；随后查找 MySQL、预检项目库并写入全部 `FAN_DB_*`；有 Redis 目录则写 Redis env
 - [ ] 6. 先写并校验 `.fan-skills/f-boot/project.yaml`；缺则 `f-workspace-git` 写出原始模板；`f-workspace-rules` 的 `--scaffold --database-name`；`f-boot-rules` 的 `sync`；`write_openspec.py` 共享校验；`f-boot-core` 的 `check-project.py` 复验；缺则写 `.fan-skills/f-boot/README.md`、`known-issues.md`；`check_identity.py --scope all`
-- [ ] 7. 未跳过验证时，启动前检查运行时有效端口；占用时按 `ALLOW_KILL_PORT` 字面规则清理，或询问清理/换端口/停止；启动后接口三步，界面三点可用备用浏览器工具；端口等待 360 秒；第 2 步登录前记录应用日志字节偏移，响应后只读新增切片并用 `classify_login.py` 分类
-- [ ] 8. 身份迁移提交询问后写完成报告
+- [ ] 7. 未跳过验证时，启动前检查运行时有效端口；占用时按 `ALLOW_KILL_PORT` 字面规则清理，或询问清理/换端口/停止；启动后接口三步，界面三点可用备用浏览器工具；端口等待 360 秒；第 2 步登录前记录应用日志字节偏移，响应后只读新增切片；登录失败时用 `classify_login.py` 分类；成功不跑分类器
+- [ ] 8. 身份迁移提交询问、按 `RED-CO-04` 报告脏工作树与测试线状态后写完成报告
 ```
 
 项目名规范成小写短横线，与原话不同先确认。规范化后再匹配 `^[a-z0-9][a-z0-9-]*$`；不匹配就停，不改名。`BACKEND_DIR` 等于项目名。`FRONTEND_DIR` 加 `-vue3`。`MAVEN_GROUP_ID` 为 `cn.fanstars.` 加项目名。库名把短横线换成下划线。Java 包名保持 `cn.fanstars`。
@@ -72,6 +72,8 @@ requires:
 ## 目标远程与身份检查
 
 后端目标远程、前端目标远程是两个独立可选的目标，可以只给一个或都给。模板始终来自 `fan-stars/fan-base` 与 `fan-stars/fan-base-vue3`。clone 后把模板 `origin` 改名 `fan-base` 并解除当前分支 tracking。给了哪个目标，就只在该仓库把该地址添加为新的 `origin`，不设置 tracking，不 fetch、不 merge、不 push；可只读查询目标是否为空并写进报告。没给目标的仓库保持现状，不新建 origin。报告分别写后端、前端仓库的来源、模板 URL、目标 URL（如有）、跟踪状态与未推送事实。
+
+目标仓库名用 `python3 <skills-root>/f-boot-init/scripts/target_repo_name.py --url <目标地址>` 解析，不手写正则；解析失败按「何时停」处理。加 `origin` 前分别对比：后端目标远程的仓库名去掉 `.git` 后与 `PROJECT_NAME` 比较，前端目标远程的仓库名去掉 `.git` 后与 `FRONTEND_DIR` 比较，只给了哪个目标就只检查哪个，不读尚未写出的 `project.yaml`。任一不一致：在 `git remote add origin` 之前弹出选择框，选项为「仍使用该目标远程」和「停止」；未答复视为未授权，停在当前步，不添加 `origin`。选仍使用该目标远程：只继续添加 `origin`，不 tracking、不 fetch、不 merge、不 push。报告写明项目名、前端目录名、目标仓库名，以及用户是否确认沿用。
 
 阶段 3 身份迁移（含 reference.md 的 Maven、nginx、package.json 规则）完成后，先运行仓库 token 扫描：
 
@@ -110,7 +112,7 @@ python3 <skills-root>/f-boot-init/scripts/check_node_engines.py --package-json <
 
 预检不读取项目 `node_modules`，在系统临时目录先用空的临时工作目录解析 pnpm：声明了 `packageManager` 时，`packageManager` 必须为 `pnpm@<版本>`（仅支持 pnpm；缺失版本、范围、其它包管理器或带多余字段都按退出 1 的 `NODE_ENGINE_GATE=error` 失败，不调用安装）；运行 `pnpm --version` 核验实际版本，必须与声明版本精确一致。pnpm 与 `packageManager` 不一致时询问 corepack：弹出选择框，选项为用 corepack 启用声明的 `pnpm@<版本>` 并在本次后续命令中使用该已验证可执行文件，或停止初始化。用户同意后，禁止 `corepack enable`，禁止全局 `prepare --activate`；解析出的 pnpm 必须再次 `--version`，与声明版本精确一致才继续，然后用 `--pnpm <已验证路径>` 重跑预检。corepack 不可用、下载失败或版本仍不一致：报告“Node 版本预检未能完成”，停止。不退用 PATH 上的其它版本，不改 `package.json`。未声明 `packageManager` 时，仍允许 PATH 上的 pnpm，不弹这框。不一致、无法解析或核验失败（包管理器不可用、Corepack/版本切换、网络、超时等）且用户未授权 corepack 时，都按退出 1 的 `NODE_ENGINE_GATE=error` 停止，不能退用 PATH 上的其它版本，也不能冒充 `unsupported_engine`。未声明 `packageManager` 时允许 `PATH` 上的 pnpm，并记录实际版本与来源。解析成功后，在系统临时目录只放一个探针 `package.json`（固定探针名、`private: true`、复制源 `engines` 与 `packageManager`），以 `--ignore-workspace` 隔离祖先 pnpm workspace（即使 TMPDIR 位于 pnpm workspace 内也不读取祖先 workspace），用同一个已验证的 `pnpm` 可执行文件运行 `pnpm install --ignore-scripts --ignore-workspace --config.engine-strict=true`，结束即删除临时目录；预检命令 30 秒超时。stdout 单行 `NODE_ENGINE_GATE=skip|pass|unsupported_engine|error`，标准错误输出实际 `pnpm` 版本与来源（`packageManager` 或 `PATH`）及失败摘要：退出 0（`skip` 或 `pass`）才继续；任何非零立即停在阶段 4、前端 build:prod 之前：退出 3（`unsupported_engine`，pnpm 输出含 `ERR_PNPM_UNSUPPORTED_ENGINE`）报告 `engines` 不满足（node/pnpm 等）及当前/要求版本等相关信息；退出 1（`error`，包文件无效、packageManager 形式不支持、pnpm 不可用、版本核验不一致、版本切换/网络、权限、超时等其它预检失败）报告“Node 版本预检未能完成”及 stderr 原错误摘要，不冒充 engines 不满足。预检通过后，真实安装必须使用同一个已验证的 `pnpm` 可执行文件运行 `pnpm install --frozen-lockfile --config.engine-strict=true`，不重新解析或切换到 PATH 上的其它版本。`engines.node` 缺失或为空时跳过预检，实际安装保持原命令 `pnpm install --frozen-lockfile`，不带 `--config.engine-strict=true`，不启用 engine-strict。跳过预检不等于跳过 `packageManager` 核验：脚本因 `engines.node` 为空返回 `NODE_ENGINE_GATE=skip` 时，若已声明 `packageManager`，仍用将要执行安装的 pnpm 运行 `--version`，必须与声明版本精确一致；不一致时询问 corepack，同意后用已验证可执行文件安装，不得因为 skip 就改用 PATH 上的其它版本。预检与真实安装使用与项目声明一致的 pnpm（优先项目 `packageManager` 固定版本并核验精确匹配，否则 `PATH` 上的 pnpm；corepack 核验后改用已验证路径），并记录实际使用的 pnpm 版本及其来源（`packageManager`、`PATH` 或 corepack 核验后的已验证路径）；版本切换或网络导致无法完成时按退出 1 报告“Node 版本预检未能完成”，不冒充 engines 不满足。不修改 `package.json` 或 `.nvmrc`，不自行安装 Node。`build:prod` 的产物目录读该 mode 的 `VITE_OUT_DIR`，当前模板是 `dist-prod`，目录非空才算过。运行时启动沿用已验证 pnpm：把该 pnpm 所在目录放到启动进程 PATH 前面。`node_modules` 缺失时的自动 `install` 也必须用同一可执行文件。不得让 `start-all` 在干净 shell 里重新落到另一个 pnpm 大版本。
 
-然后调用 `f-project-runtime-manager`。该技能不可用就停，不手写第二套脚本。执行初始化时不改已经生成到工作区的运行脚本；只按本节约定写运行时真实 env。脚本已存在且与探测不一致时，先给差异，确认前不覆盖。技能返回后，若后端运行时 env 没有非空 `SERVER_PORT`，写入探测到的后端 `server.port`，当前模板是 `48080`。已有非空值不覆盖。若 `scripts/runtime/${os}/config/${前端基名}.env` 没有非空 `VITE_PORT`，写入 `VITE_PORT=5173`。只有空值不算已配置。若前端运行时 env 的 `VITE_PROXY_TARGET` 为空，写成 `http://127.0.0.1:<后端有效端口>`。后端有效端口取运行时 env 的非空 `SERVER_PORT`，否则取 `server.port`。已有非空值不覆盖。空的 `SERVER_PORT=` 在填入之前仍由运行时跳过，yaml 或缺省端口保持有效。用户确认换端口时除外：覆盖写入对应应用的 `SERVER_PORT` 或 `VITE_PORT`，后端换端口同时覆盖 `VITE_PROXY_TARGET`。
+然后调用 `f-project-runtime-manager`。该技能不可用就停，不手写第二套脚本。执行初始化时不改已经生成到工作区的运行脚本；只按本节约定写运行时真实 env。脚本已存在且与探测不一致时，先给差异，确认前不覆盖。技能返回后，脚本按 `f-project-runtime-manager` 的 `reference.md` 的 `## 7. 生成前复查` 清单核对，不另写第二套清单：先做全部静态项（Windows 无 PowerShell 时静态核对并写明未实机验证），再空跑每个 `*-status` 确认不启动进程。静态项或空跑失败：停在阶段 5，不继续写初始化要写的真实 env 字段，不进入阶段 6。核对通过后，若后端运行时 env 没有非空 `SERVER_PORT`，写入探测到的后端 `server.port`，当前模板是 `48080`。已有非空值不覆盖。若 `scripts/runtime/${os}/config/${前端基名}.env` 没有非空 `VITE_PORT`，写入 `VITE_PORT=5173`。只有空值不算已配置。若前端运行时 env 的 `VITE_PROXY_TARGET` 为空，写成 `http://127.0.0.1:<后端有效端口>`。后端有效端口取运行时 env 的非空 `SERVER_PORT`，否则取 `server.port`。已有非空值不覆盖。空的 `SERVER_PORT=` 在填入之前仍由运行时跳过，yaml 或缺省端口保持有效。用户确认换端口时除外：覆盖写入对应应用的 `SERVER_PORT` 或 `VITE_PORT`，后端换端口同时覆盖 `VITE_PROXY_TARGET`。
 
 阶段 5 返回后：若后端运行时 env 的 `JAVA_HOME` 为空，写入阶段 4 选定的 `JAVA_HOME`；已有非空值不覆盖。若后端与前端运行时 env 的 `PORT_WAIT_SECONDS` 为空，写成 `360`，即 `PORT_WAIT_SECONDS=360`；已有非空值不覆盖。不改运行时技能的 180 秒缺省。
 
@@ -166,7 +168,7 @@ Redis 目录：仅当阶段 1 记下了 Redis 目录时，才读 compose。宿�
 阶段 6 顺序固定：写并校验 `.fan-skills/f-boot/project.yaml` → 缺文件时由 `f-workspace-git` 写出原始模板 → `f-workspace-rules` 的 `sync.py --scaffold --database-name` → `f-boot-rules` 的 `sync` → config 共享校验 → `f-boot-core` 的 `check-project.py` 复验 → 缺则写 `.fan-skills/f-boot/README.md` 与 `known-issues.md` → `check_identity.py --scope all`。任一非零都停，不覆盖文件，不进入阶段 7。
 
 1. 先写并校验 `.fan-skills/f-boot/project.yaml`。项目事实交给 `f-boot-core`，`check-project.py` 退出 0 才继续。`project.yaml` 已存在时整份不动，缺键就停并列出键名。写 `project.yaml` 时，若 `reference/` 已存在，写入 `repositories.reference.path: reference` 与 `readOnly: true`。阶段 6 开始前，`reference/` 可以存在；其他阶段 1 之后新出现的不明目录停下来问。`docs/` 不存在不停。
-2. 缺 `AGENTS.md` 或 `openspec/config.yaml` 时，由 `f-workspace-git` 整份写出 `references/` 原始模板，写到判定出的工作区根，不写到祖先仓根。已有文件不覆盖。本技能不创建这两个文件。
+2. 缺 `AGENTS.md` 或 `openspec/config.yaml` 时，调用 `python3 <skills-root>/f-workspace-git/scripts/write_templates.py --workspace <工作区根>` 写出 `references/` 原始模板，写到判定出的工作区根，不写到祖先仓根。只写缺的那份，已有文件不覆盖；不手工复制模板。本技能不创建这两个文件。
 3. 调用 `f-workspace-rules` 的 `scripts/sync.py --scaffold --workspace ${工作区根} --database-name ${库名}`。库名必须传 `--database-name`，值是项目名，短横线换成下划线，不得省略。返回 0 才继续；返回 1（profile、渲染、结构校验或写入失败）或 3（目标缺失、符号链接或不是原始模板）都停，不覆盖文件；返回 2 是用量错误。该模式只接受原始模板，未改过的原始模板会被替换为确定性 Boot 骨架；已有自定义内容就停，不降级成 9 节通用模板。禁止用 16 节顺序合成并覆盖骨架。
 4. 返回 0 后，`AGENTS.md` 已含 `RED-CO-01`，才调用 `f-boot-rules` 的 `sync`，只追加缺失的 boot `RED-*`。没有 `RED-CO-01` 就停，不调用 `sync`，也不自己写入这五条。第 10 节来自 `f-boot-rules` 的 `references/boundaries.md`，本技能不复制后三节正文。
 5. `openspec/config.yaml` 已存在时运行下面的 `write_openspec.py`。共享校验无结构错误、CLI 退出 0 且标准输出唯一一行是 `没有缺键` 才继续；否则停在阶段 6，不进入阶段 7。文件已存在时只读校验结构、缺键与残留，不改文件。本技能不创建该文件。标准输出只有一行：`结构错误：` 接结构错误路径（退出 1）；或 `缺键：` 接缺失的名字（退出 0，仅在没有结构错误时）；或 `没有缺键`（退出 0）。顶层键缺失属于缺键；结构错误优先于缺键报告。缺键名字可以是 `schema`、`context`、`rules`、`operations`、`BASE_PACKAGE`，也可以是残留 token：`PROJECT_NAME`、`BACKEND_DIR`、`FRONTEND_DIR`、`MAVEN_GROUP_ID`、`MODULE_LIST`、`${名}`、`${scope}`、`{server}`、`{dependencies}`、`{common}`、`{frameworkGlob}`、`{mqModule}`。`BACKEND_DIR`、`FRONTEND_DIR`、`MODULE_LIST` 也会在正文未出现带 `后端`/`前端` 标签的目录名，或 `当前启用` 列表（含换行续行）未出现某个模块名时报告。
@@ -204,17 +206,17 @@ python3 scripts/write_openspec.py --out openspec/config.yaml --dialect ${fan|yud
 
 接口按 reference.md 的三步。第 1 步失败不再登录。第 2 步不是成功码就记下 `code` 与 `msg`，跳过第 3 步。
 
-第 2 步通过后做界面三点。优先使用当前环境的默认浏览器工具。该工具因 sandbox、root、无法启动等原因失败时，改用本机仍可用的备用浏览器工具，继续：打开前端地址；确认有用户名和密码框；填 `admin` / `admin123` 并登录，直到出现侧栏；点击第一个可见菜单，主区域出现该页内容。只截图不算通过。页面登录失败时记下前端 `VITE_APP_API_ENCRYPT_ENABLE` 与后端 `fan.api-encrypt.enable`，不改这两个文件。所有浏览器工具都不可用时，界面标未执行，不把接口通过写成界面通过。报告写明实际使用的工具。
+第 2 步通过后做界面三点。浏览器工具按以下顺序选择：先用当前环境的默认浏览器工具；默认浏览器工具因 sandbox、root、无法启动等原因失败时，运行 `command -v agent-browser`，PATH 上可执行则改用 `agent-browser`；`agent-browser` 也不可用时，再用本机仍可用的其他浏览器工具；全部不可用时界面标未执行。工具就绪后继续：打开前端地址；确认有用户名和密码框；填 `admin` / `admin123` 并登录，直到出现侧栏；点击第一个可见菜单，主区域出现该页内容。只截图不算通过。页面登录失败时记下前端 `VITE_APP_API_ENCRYPT_ENABLE` 与后端 `fan.api-encrypt.enable`，不改这两个文件。所有浏览器工具都不可用时，界面标未执行，不把接口通过写成界面通过。报告写明实际使用的浏览器工具；默认浏览器工具失败时同时写失败原因摘要。
 
 ### 登录失败分类
 
-第 2 步接口或浏览器登录失败时，只根据响应与本次请求之后新增的后端应用日志分类；不新增数据库直连、不写库、不修改日志文件。发出登录请求前记录该应用日志当前的字节长度（offset）；响应后只读该 offset 之后的新增切片并运行：
+成功后不跑本分类器：第 2 步登录成功的判定仍是 HTTP 200、`code` 为 0 且 `data.accessToken` 非空，成功时报告写登录成功，不写 `unclassified`；HTTP 200、`code` 为 0 但 `data.accessToken` 为空时报告“登录响应缺少 accessToken”，同样不跑分类器。第 2 步接口或浏览器登录失败时，只根据响应与本次请求之后新增的后端应用日志分类；不新增数据库直连、不写库、不修改日志文件。发出登录请求前记录该应用日志当前的字节长度（offset）；响应后只读该 offset 之后的新增切片并运行：
 
 ```bash
 python3 <skills-root>/f-boot-init/scripts/classify_login.py --http-status <HTTP> --code <code> --msg <msg> --log-file <应用日志> --offset <offset>
 ```
 
-脚本只读日志并输出以下四个类别之一：
+脚本只读日志，失败时输出以下四个类别之一；成功响应若被调用则打印 `success`（退出 0，不进入失败类别）：
 
 - `infra_failure`：新增切片含 `Unknown database`、数据库连接失败或 Redis 失败。即使业务码是 `1002000000` 也先归此类；沿用 `stop-all`、跳过接口和界面并询问是否授权建库的规则。预检因没有客户端而跳过、启动后日志出现 `Unknown database` 时，仍按开场授权处理：已授权则在具备客户端或 Docker 时建库并重跑阶段 7；仍无法建库则弹出选择框。未授权则再问是否建库。不得在未授权时建库，也不得在已授权且工具可用时拒绝建库。
 - `authentication_rejected_with_user_row`：HTTP 200、`code=1002000000`、无上述基础设施失败标记，且新增切片中 `AdminUserMapper.selectList` 查询块在自身结束处显示 `Total: 1`。只报告“查询返回 1 个同名用户行且认证被拒绝”，不推断口令被谁修改。
@@ -233,17 +235,19 @@ JCE 失败时只在运行时 env 改 `JAVA_HOME` 后重试一次。
 
 阶段 8 报告前，分别检查后端仓、前端仓 `git status --porcelain`。两仓都干净：不问。任一仓不干净：弹出选择框：现在提交、待后续提交、先看文件清单再决定。选“先看文件清单”：列出各仓将纳入的路径，再回到前两项。选“现在提交”：只暂存该仓 `git status --porcelain` 列出的已跟踪修改和未跟踪文件，排除 `target/`、`node_modules/`、`dist/`、`dist-*/`、日志和运行时忽略项。不用 `git add -A`。提交说明：`chore(init): 迁移项目身份`。后端、前端分仓 `git -C` 提交。不 push。不提交工作区根的 `AGENTS.md`、`openspec/`、`.fan-skills/`、`scripts/`，除非用户另行要求提交工作区文件。选“待后续提交”：报告写明工作树不干净，后续任务按脏工作树处理检出。不把脏工作树写入 `known-issues.md`。
 
+阶段 8 报告读取 `.fan-skills/f-boot/project.yaml` 的 `git.branches.testing`。缺键时写 `project.yaml 未声明 git.branches.testing`，不猜默认值，不修改 `project.yaml`。有值但子仓本地 heads 没有该测试线时，报告写「测试线尚未建立」，并说明写测试前 `f-workspace-git` 会停止。不创建测试线，不 fetch，不建 `-test` 分支。
+
 ## 报告
 
 目录名、根坐标与未改的 `fan-server`、库名且未动真实库、改动类别（含根 `.gitignore` 两个条目、新建还是已存在与验证结果）、jar 与前端产物、脚本路径、profile 是新建还是未改，`AGENTS.md` 与 `openspec/config.yaml` 由检出技能写出还是已存在，boot 红线是追加还是停，`openspec/config.yaml` 只读校验结构、缺键与残留且不改文件，第 10 节来自 `boundaries.md`，`check-project.py` 退出码、PID 与端口与接口与界面、保留的远程 URL 与 Java 包名与 `spring.application.name=fan-server`。
 
 `check_identity.py` 的仓库扫描（阶段 3 `--scope repos`）与完整扫描（阶段 6 `--scope all`）都报告结果与检查器路径（`f-boot-init/scripts/check_identity.py`）：通过写 `PASS`，失败按 stderr 的相对路径、行号与类别报告并停在当前阶段。分别报告后端、前端仓库的模板 URL、目标 URL（如有）、跟踪状态与未推送事实；给了哪个目标就只在对应仓库写新 `origin`，另一个保持现状。
 
-另报：构建使用的 JDK 主版本，以及是否切换过 `JAVA_HOME`；前端预检与真实安装实际使用的 pnpm 版本与来源（`packageManager`、`PATH` 或 corepack 核验后的已验证路径）；选择结果（开场两问、MySQL 实例、已有库、端口、pnpm、提交询问）；是否跳过验证及原因；实际使用的浏览器工具；是否写入了运行时 env，写入了哪些 `FAN_DB_*` 与 Redis 键名，不写口令值；后端仓、前端仓 `git status --porcelain` 是否为空。不干净时写明：身份迁移尚未提交，后续任务会按工作树不干净处理检出。不把脏工作树写入 `known-issues.md`。
+另报：构建使用的 JDK 主版本，以及是否切换过 `JAVA_HOME`；前端预检与真实安装实际使用的 pnpm 版本与来源（`packageManager`、`PATH` 或 corepack 核验后的已验证路径）；选择结果（开场两问、MySQL 实例、已有库、端口、pnpm、提交询问、远程名不一致确认）；项目名、前端目录名、目标仓库名及是否确认沿用；是否跳过验证及原因；实际使用的浏览器工具与默认工具失败时的原因摘要；是否写入了运行时 env，写入了哪些 `FAN_DB_*` 与 Redis 键名，不写口令值；后端仓、前端仓 `git status --porcelain` 是否为空。不干净时写明：身份迁移尚未提交，后续任务会按工作树不干净处理检出；该子仓主检出工作树不干净，后续任务按 `RED-CO-04` 从开发线建该子仓根下的 `.worktrees/`，不在主检出上直接开发。不把脏工作树写入 `known-issues.md`。
 
 报告列出后端与前端两个 env：两份真实运行时 env 的 `ALLOW_KILL_PORT` 键名与值都要写（未授权或空值也要列出），以及本次是否获得用户明确授权、是否写入或保留了已有非空值；只写键名与值，不写其它 env 内容或口令。同时列出实际 `SERVER_PORT`、`VITE_PORT`、`VITE_PROXY_TARGET` 键名与值。
 
-阶段 7 登录验证报告写：应用日志路径、登录请求前字节偏移、响应后只读新增切片是否可读，以及 `classify_login.py` 打印的类别；命令行只打印类别，证据摘要取自分类器返回的 `evidence` 或另行观察的日志片段。按类别附 HTTP 状态、`code`、`msg`。`infra_failure` 写命中标记（如 `Unknown database`）、已 `stop-all`、是否已按授权建库或询问是否授权建库。只有 `authentication_rejected_with_user_row` 与 `authentication_rejected` 写上述管理员初始化说明与“授权处理管理员账号/口令”“改用全新数据库重验”两个选项，并按 `未建库、未改表结构、未重置口令` 与 `区分应用登录审计日志`、`不自动重置口令`、`不混淆应用登录审计日志` 的用词说明；前者只写查询返回 1 个同名用户行且认证被拒绝，后者不断言用户存在或不存在。`unclassified` 只写 HTTP/code/msg 与未分类/证据不足，不附管理员选项、不断言用户存在或不存在，也不据此要求建库。报告不写口令。
+阶段 7 登录验证报告：成功写登录成功，不写 `unclassified`；失败时写应用日志路径、登录请求前字节偏移、响应后只读新增切片是否可读及 `classify_login.py` 打印的类别。命令行只打印类别，证据摘要取自分类器返回的 `evidence` 或另行观察的日志片段。按类别附 HTTP 状态、`code`、`msg`。`infra_failure` 写命中标记（如 `Unknown database`）、已 `stop-all`、是否已按授权建库或询问是否授权建库。只有 `authentication_rejected_with_user_row` 与 `authentication_rejected` 写上述管理员初始化说明与“授权处理管理员账号/口令”“改用全新数据库重验”两个选项，并按 `未建库、未改表结构、未重置口令` 与 `区分应用登录审计日志`、`不自动重置口令`、`不混淆应用登录审计日志` 的用词说明；前者只写查询返回 1 个同名用户行且认证被拒绝，后者不断言用户存在或不存在。`unclassified` 只写 HTTP/code/msg 与未分类/证据不足，不附管理员选项、不断言用户存在或不存在，也不据此要求建库。报告不写口令。
 
 ## 合理化
 

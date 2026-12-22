@@ -640,6 +640,56 @@ class PrepareApplyTest(unittest.TestCase):
             result = run_sync(["--apply", "--workspace", str(workspace)], stdin=wrap(agents))
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
+    def test_path_token_error_boot_requires_existing_platform_start(self):
+        sync = load_sync()
+        with tempfile.TemporaryDirectory() as raw:
+            workspace = Path(raw) / "no-runtime"
+            workspace.mkdir()
+            self.assertIsNotNone(
+                sync.path_token_error(
+                    "scripts/runtime/${os}/start-all.sh", workspace, True
+                )
+            )
+            windows = workspace / "scripts" / "runtime" / "windows"
+            windows.mkdir(parents=True)
+            (windows / "start-all.ps1").write_text("# ps\n", encoding="utf-8")
+            self.assertIsNone(
+                sync.path_token_error(
+                    "scripts/runtime/${os}/start-all.ps1", workspace, True
+                )
+            )
+            self.assertIsNotNone(
+                sync.path_token_error(
+                    "scripts/runtime/${os}/start-all.sh", workspace, False
+                )
+            )
+            problem = sync.path_token_error(
+                "scripts/runtime/${os}/other.sh", workspace, True
+            )
+            self.assertIn("scripts/runtime/${os}/start-all.ps1", problem)
+
+    def test_path_token_error_uses_posix_path_even_on_windows_host(self):
+        import ntpath
+        from unittest import mock
+
+        sync = load_sync()
+        with tempfile.TemporaryDirectory() as raw:
+            workspace = Path(raw)
+            windows = workspace / "scripts" / "runtime" / "windows"
+            windows.mkdir(parents=True)
+            (windows / "start-all.ps1").write_text("# ps\n", encoding="utf-8")
+            with mock.patch.object(sync.os, "path", ntpath):
+                self.assertIsNone(
+                    sync.path_token_error(
+                        "scripts/runtime/${os}/start-all.sh", workspace, True
+                    )
+                )
+                self.assertIsNone(
+                    sync.path_token_error(
+                        "scripts/runtime/${os}/start-all.ps1", workspace, True
+                    )
+                )
+
     def test_apply_rejects_missing_build_script(self):
         with tempfile.TemporaryDirectory() as raw:
             workspace = Path(raw) / "build-apply"

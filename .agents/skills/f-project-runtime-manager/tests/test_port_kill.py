@@ -1744,6 +1744,32 @@ class TemplateAndDocTests(PortKillTestBase):
         self.assertIn("FAN_DB_PASSWORD", reference)
         self.assertIn("空", reference)
 
+    def test_docs_clarify_example_env_and_shared_checklist(self):
+        reference = REFERENCE.read_text(encoding="utf-8")
+        skill = SKILL.read_text(encoding="utf-8")
+        section = reference.split("## 7. 生成前复查", 1)[1]
+        for token in (
+            "config/<app>.env.example",
+            "config/<app>.env",
+            "ensure_env_file",
+            "不要求",
+            "初始化",
+            "不因该副作用判失败",
+        ):
+            with self.subTest(token=token, doc="reference"):
+                self.assertIn(token, section)
+        step7 = skill.split("### Step 7：校验与交付", 1)[1].split("## 再次生成", 1)[0]
+        for token in (
+            "## 7. 生成前复查",
+            "向用户交付",
+            "未修改项目既有配置与源文件",
+        ):
+            with self.subTest(token=token, doc="skill"):
+                self.assertIn(token, step7)
+        for token in ("bash -n", "Parser.ParseFile", "common.ps1", "common.sh"):
+            with self.subTest(token=token, doc="skill-no-duplicate"):
+                self.assertNotIn(token, step7)
+
     def test_windows_template_exports_empty_db_password(self):
         text = WIN_TEMPLATE.read_text(encoding="utf-8")
         start = text.index("function Import-RuntimeEnv")

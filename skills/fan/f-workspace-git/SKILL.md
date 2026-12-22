@@ -8,7 +8,13 @@ requires: []
 
 写操作的执行入口。没有结构化策略决策时只返回现场查询，`decision=deny`，`reason_code=missing_policy_decision`，不改 Git。决策存在时先匹配授权，再复核项目根、声明仓根、HEAD、branch、refs、忽略规则摘要、占用状态和 path scope。任一字段不同就返回 `field/expected/actual` 并停止。祖仓写入若包含子仓路径、切换祖仓分支或创建祖仓 worktree，拒绝且不改 Git。
 
-现场复核与写入由 `scripts/gate.py` 执行。本入口不推导 Boot 分支，不写规则文件。
+现场复核与写入由 `scripts/gate.py` 执行。本入口不推导 Boot 分支，不写规则文件。缺文件时只写出原始模板，不改已有内容。
+
+```bash
+python3 <skills-root>/f-workspace-git/scripts/write_templates.py --workspace <工作区根> [--templates-dir <目录>]
+```
+
+只写缺失的 `AGENTS.md` 或 `openspec/config.yaml`，已有文件不覆盖；写出后逐字节比对，不一致删除本次新写文件并非零退出；模板目录缺失退出 2。
 
 子仓要同时开发另一条分支或主检出被占用时，只用该子仓根下的 `.worktrees/`。
 

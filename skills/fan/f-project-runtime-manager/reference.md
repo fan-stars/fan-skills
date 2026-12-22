@@ -298,18 +298,26 @@ Java `run` 用全限定主类名。`jar` 用 `target/<finalName>.jar`，工作�
 
 ## 7. 生成前复查
 
+静态项必须在首次 `*-status` 空跑之前全部完成：
+
 - [ ] 只写了 `scripts/runtime/<os>/`，且 `<os>` 是本次目标系统
-- [ ] 脚本基名来自 `spring.application.name` 或 Node 包名
-- [ ] 未被根 `dev` / `start` 引用的包没有脚本
+- [ ] 脚本基名来自 `spring.application.name` 或 Node 包名；未被根 `dev` / `start` 引用的包没有脚本
+- [ ] 每个主入口都有四份脚本：`<app>-start`、`<app>-stop`、`<app>-restart`、`<app>-status`；两个及以上主入口时另有 `start-all`、`stop-all`、`status-all`，基名与四脚本一致
 - [ ] Java 默认是 `spring-boot:run` 或 `bootRun`，`jar` 才 `package -DskipTests` 或 `bootJar`
 - [ ] `run` 模式写了 `run/<app>.pid` 与 `run/<app>.launcher.pid`
 - [ ] 没有 `killall`、`pkill`、`taskkill /IM java`
 - [ ] 没有修改项目原配置
-- [ ] example 中没有真实口令
+- [ ] example 中没有真实口令，口令类键的值是 `change-me`
 - [ ] example 含空的 `PORT_WAIT_SECONDS=` 与 `ALLOW_KILL_PORT=`；除用户明确授权外不写 `ALLOW_KILL_PORT=1`
-- [ ] Java example 含空的 `SERVER_PORT=`；Node example 含空的 `VITE_PORT=` 与 `VITE_PROXY_TARGET=`
-- [ ] `macos` 的 `lib/common.sh` 与 `templates/macos/common.sh` 一致，没有改写
-- [ ] `linux` 的 `lib/common.sh` 与 `templates/linux/common.sh` 一致，没有改写
-- [ ] `windows` 的 `lib/common.ps1` 与 `templates/windows/common.ps1` 一致，没有改写
+- [ ] `JAVA_HOME=` 仅在 `JAVA_REQUIRED` 非空时出现在 example 中，且为空值；Java example 含空的 `SERVER_PORT=`；Node example 含空的 `VITE_PORT=` 与 `VITE_PROXY_TARGET=`
+- [ ] 按本次目标系统核对进程库与模板逐字节一致：`macos` 的 `lib/common.sh` 与 `templates/macos/common.sh`、`linux` 的 `lib/common.sh` 与 `templates/linux/common.sh`、`windows` 的 `lib/common.ps1` 与 `templates/windows/common.ps1`，没有改写
 - [ ] `windows` 的三个汇总脚本在每次 `&` 之后检查 `$LASTEXITCODE`，只有非 0 才退出
 - [ ] `windows` 优先启动 `.exe` / `.cmd`；只有 `.ps1` 时用 `powershell.exe -File`。失败摘要是 UTF-8，旁路文件已删除
+- [ ] `macos` 与 `linux`：每个生成的 `.sh` 都通过 `bash -n`
+- [ ] `windows`：每个生成的 `.ps1` 都用 Windows PowerShell 5.1 的 `Parser.ParseFile` 检查；本机没有 PowerShell 时静态核对并在交付说明写明未实机验证
+
+运行项放在静态项全部通过之后：
+
+- [ ] 逐个空跑 `*-status`：只报告状态，不启动应用进程；`run/` 下不出现新 PID 或 launcher 文件，`logs/` 不新增启动输出
+
+静态项核对对象是 `config/<app>.env.example`，不要求真实 `config/<app>.env` 事先存在。`*-status` 空跑会经 `ensure_env_file` 从 example 创建真实 env，这是运行时正常行为；创建出的真实 env 随后由初始化填写，不因该副作用判失败。

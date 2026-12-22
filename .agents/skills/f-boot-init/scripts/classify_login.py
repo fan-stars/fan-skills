@@ -263,6 +263,9 @@ def main(argv=None):
     parser.add_argument("--log-file")
     parser.add_argument("--offset", type=int, default=0)
     args = parser.parse_args(argv)
+    if args.http_status == 200 and _normalized_code(args.code) == "0":
+        print("success")
+        return 0
     log_text = None
     if args.log_file is not None:
         log_text = read_log_since(Path(args.log_file), args.offset)

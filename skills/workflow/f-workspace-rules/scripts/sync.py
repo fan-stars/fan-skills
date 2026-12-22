@@ -5,7 +5,9 @@ import argparse
 import datetime
 import importlib.util
 import json
+import ntpath
 import os
+import posixpath
 import re
 import subprocess
 import sys
@@ -63,7 +65,6 @@ class ScaffoldFacts:
     today: str
     database_name: str
     executable_module: str
-    runtime_os: str
     base_package: str
     backend_dir: str
     frontend_dir: str
@@ -980,10 +981,13 @@ def command_rows(workspace, project, boot):
     front = frontend_rel(workspace, project)
     back = backend_rel(workspace, project)
     scripts = install_scripts(workspace, project)
-    starts = start_scripts(workspace)
     extra = "、".join(scripts[1:]) if len(scripts) > 1 else ""
     install_back = scripts[0] if scripts else "无"
-    start = starts[0] if starts else "无"
+    if boot:
+        start = "scripts/runtime/${os}/start-all.sh"
+    else:
+        starts = start_scripts(workspace)
+        start = starts[0] if starts else "无"
     front_install = frontend_command(workspace, front, "install")
     front_build = frontend_command(workspace, front, "build")
     if backend_pom_exists(workspace, back) and server:
@@ -1201,17 +1205,24 @@ def _boot_parts(dialect, version):
     )
 
 
-def _runtime_os_of(rows, required):
-    matches = []
-    for name, command in rows:
-        if name == "启动":
-            matches.extend(re.findall(r"scripts/runtime/(macos|linux|windows)/", command))
-    values = set(matches)
-    if len(values) == 1:
-        return matches[0]
-    if required:
-        raise PrepareRejected("无法唯一提取 scripts/runtime/(macos|linux|windows)/ 启动脚本")
-    return ""
+RUNTIME_DIRS = ("macos", "linux", "windows")
+START_SCRIPTS = ("start-all.sh", "start-all.ps1")
+
+
+def _has_runtime_start(workspace):
+    root = Path(workspace) / "scripts" / "runtime"
+    return any(
+        (root / name / script).is_file()
+        for name in RUNTIME_DIRS
+        for script in START_SCRIPTS
+    )
+
+
+def _require_runtime_starts(workspace):
+    if not _has_runtime_start(workspace):
+        raise PrepareRejected(
+            "缺少 runtime 启动脚本：scripts/runtime/{macos,linux,windows}/start-all.{sh,ps1}"
+        )
 
 
 def _observe_scaffold(
@@ -1223,7 +1234,6 @@ def _observe_scaffold(
     *,
     boot,
     include_boot,
-    require_runtime_os,
 ):
     workspace = Path(workspace)
     name = dig(project, "project", "name") if project else None
@@ -1276,7 +1286,6 @@ def _observe_scaffold(
     executable_module = SERVER_NAMES.get(dialect, "无")
     rows, extra_install = command_rows(workspace, project, boot)
     command_pairs = tuple((label, command) for label, command in rows)
-    runtime_os = _runtime_os_of(command_pairs, require_runtime_os)
     module_list = tuple(modules_of(workspace, backend_dir)) if backend_dir else ()
     module_chain = ""
     package_map = ""
@@ -1301,7 +1310,6 @@ def _observe_scaffold(
         today=datetime.date.today().isoformat(),
         database_name=blank_database(database_name) or "",
         executable_module=executable_module,
-        runtime_os=runtime_os,
         base_package=base_package,
         backend_dir=backend_dir,
         frontend_dir=frontend_dir,
@@ -1324,6 +1332,7 @@ def collect_scaffold_facts(workspace, database_name):
     project = load_project(workspace)
     if not boot_enabled(project):
         raise PrepareRejected("不是 Boot 工作区：缺少有效 project.yaml")
+    _require_runtime_starts(workspace)
     facts, _extra, _development = _observe_scaffold(
         workspace,
         project,
@@ -1332,7 +1341,6 @@ def collect_scaffold_facts(workspace, database_name):
         database_name,
         boot=True,
         include_boot=True,
-        require_runtime_os=True,
     )
     return facts
 
@@ -1366,7 +1374,10 @@ def _split_agents_sections(text):
     return preamble, blocks
 
 
-def _command_section(block, rows):
+WINDOWS_START_NOTE = "Windows 当前系统使用 scripts/runtime/${os}/start-all.ps1。"
+
+
+def _command_section(block, rows, note=None):
     lines = block.splitlines()
     start = next(
         (index for index, line in enumerate(lines) if line.strip() == "| 事项 | 命令 |"),
@@ -1379,6 +1390,8 @@ def _command_section(block, rows):
         end += 1
     table = ["| 事项 | 命令 |", "|---|---|"]
     table.extend(f"| {name} | {command} |" for name, command in rows)
+    if note:
+        table.extend(["", note])
     return "\n".join(lines[:start] + table + lines[end:])
 
 
@@ -1406,11 +1419,13 @@ def render_scaffold_agents(facts):
         anchor + "\n模块链：\n" + facts.module_chain.strip() + "\n",
         1,
     )
-    commands = _command_section(blocks.get("命令与分支", ""), facts.command_rows)
+    commands = _command_section(
+        blocks.get("命令与分支", ""), facts.command_rows, WINDOWS_START_NOTE
+    )
     checkout = "## 检出与提交\n\n" + (multi if facts.children else single)
     boundaries = _substitute_slots(
         facts.boundaries.strip(),
-        {"库名": facts.database_name, "os": facts.runtime_os},
+        {"库名": facts.database_name},
     )
     revision = "## 修订记录" + init_revision(facts.version, facts.today).rstrip()
     elements = [
@@ -1504,7 +1519,6 @@ def fact_block(workspace, project, existing, children, database_name):
         database_name,
         boot=boot,
         include_boot=False,
-        require_runtime_os=False,
     )
     if facts.database_name:
         database_line = f"{brace('库名')}：{facts.database_name}"
@@ -1751,7 +1765,7 @@ def validate_agents(agents, config, workspace, existing, boot, database_name):
     table_error = command_table_error(agents)
     if table_error:
         return table_error
-    return command_script_error(agents, workspace)
+    return command_script_error(agents, workspace, boot)
 
 
 FILL_SLOTS = (
@@ -1796,29 +1810,44 @@ def command_rows_of(agents):
     return rows[1:]
 
 
-def path_token_error(token, workspace):
+def path_token_error(token, workspace, boot):
     raw = token.strip("`").strip("，。；")
     if not raw or raw == "无":
         return None
+    if ntpath.isabs(raw) or re.match(r"^[A-Za-z]:", raw) or raw.startswith(("\\\\", "//")):
+        return "校验失败：安装路径越出工作区"
     if not ("/" in raw or raw.endswith((".sh", ".py", ".ps1", ".bat", ".cmd"))):
         return None
-    normalized = os.path.normpath(raw.replace("\\", "/"))
-    if os.path.isabs(normalized) or normalized == ".." or normalized.startswith("../"):
+    normalized = posixpath.normpath(raw.replace("\\", "/"))
+    if posixpath.isabs(normalized) or normalized == ".." or normalized.startswith("../"):
         return "校验失败：安装路径越出工作区"
     first = normalized.split("/", 1)[0]
     if first == "reference":
         return "校验失败：安装路径不得位于 reference"
+    if boot and "${os}" in raw:
+        allowed = {
+            "scripts/runtime/${os}/start-all.sh",
+            "scripts/runtime/${os}/start-all.ps1",
+        }
+        if normalized not in allowed:
+            return (
+                "校验失败：${os} 路径只能是 scripts/runtime/${os}/start-all.sh"
+                " 或 scripts/runtime/${os}/start-all.ps1"
+            )
+        if not _has_runtime_start(workspace):
+            return "校验失败：缺少 runtime 启动脚本"
+        return None
     if not (Path(workspace) / normalized).is_file():
         return "校验失败：安装路径不存在"
     return None
 
 
-def command_script_error(agents, workspace):
+def command_script_error(agents, workspace, boot):
     workspace = Path(workspace)
     for line in agents.splitlines():
         if line.startswith("安装脚本其余："):
             for token in line.split("：", 1)[1].replace("`", "").replace("、", " ").split():
-                problem = path_token_error(token, workspace)
+                problem = path_token_error(token, workspace, boot)
                 if problem:
                     return problem
     for cells in command_rows_of(agents):
@@ -1826,7 +1855,7 @@ def command_script_error(agents, workspace):
         if command == "无":
             continue
         for token in command.replace("`", "").split():
-            problem = path_token_error(token, workspace)
+            problem = path_token_error(token, workspace, boot)
             if problem:
                 return problem
         match = re.search(r"在 (\S+) 执行 (pnpm|npm|yarn) (.+)$", command)
@@ -1935,7 +1964,6 @@ def _missing_scaffold_facts(facts):
         "test_branch",
         "ancestor_scope",
         "database_name",
-        "runtime_os",
         "executable_module",
     ):
         value = getattr(facts, name)
@@ -1948,9 +1976,8 @@ def _missing_scaffold_facts(facts):
 
 
 def _scaffold_slot_error(text):
-    for name in ("os", "库名"):
-        if brace(name) in text or f"<{name}>" in text:
-            return f"校验失败：{name} 仍是槽"
+    if brace("库名") in text or "<库名>" in text:
+        return "校验失败：${库名} 仍是槽"
     return None
 
 

@@ -28,10 +28,13 @@ SQL 注释、初始化脚本和当前文档里作为本项目库名出现的 `fa
 
 后端目标远程、前端目标远程是两个独立可选项，可以只给一个或都提供：
 
-- 给了哪个目标，就只在该仓库执行 `git remote add origin <目标地址>`，作为新的 `origin`；不设置 tracking，不 fetch、不 merge、不 push。
+- 仓库名用 `python3 <skills-root>/f-boot-init/scripts/target_repo_name.py --url <目标地址>` 解析，输出去掉 `.git` 的仓库名；不支持的地址非零退出并输出原因。
+- 加 `origin` 前分别对比：后端仓库名去掉 `.git` 后与 `PROJECT_NAME` 比较，前端仓库名去掉 `.git` 后与 `FRONTEND_DIR` 比较。只给了一个目标时只检查那一个，不读尚未写出的 `project.yaml`。
+- 任一不一致：在 `git remote add origin` 之前弹出选择框，选项为「仍使用该目标远程」和「停止」。未答复视为未授权，停在当前步。
+- 给了哪个目标，就只在该仓库执行 `git remote add origin <目标地址>`，作为新的 `origin`；不设置 tracking，不 fetch、不 merge、不 push。选「仍使用该目标远程」后同样只添加 `origin`。
 - 没给目标的仓库保持现状，不新建 `origin`。
 - 可只读查询目标是否为空（如 `git ls-remote --heads <目标地址>`），并把结果写进报告。
-- 报告分别写后端、前端仓库的模板 URL、目标 URL（如有）、跟踪状态与未推送事实。
+- 报告分别写后端、前端仓库的模板 URL、目标 URL（如有）、跟踪状态与未推送事实，以及项目名、前端目录名、目标仓库名和用户是否确认沿用。
 - 地址需能解析为 SSH 或 HTTPS 仓库地址（Gitee/GitHub/GitLab 及未知主机都支持；未知主机按 package.json 规则只写 repository/homepage、删除模板 bugs）。本地路径、`file://`、缺少 owner/repo 或其他无法解析的地址形式：在身份检查前停止并报告，不静默保留模板链接。
 
 ## nginx.conf.example
@@ -272,6 +275,10 @@ git:
 
 开场两问在阶段 1、收取项目名之后、clone 之前。其余事项到现场再问。
 
+## 运行脚本生成前复查
+
+阶段 5 调用 `f-project-runtime-manager` 后，脚本按该技能 `reference.md` 的 `## 7. 生成前复查` 核对，不在本文件复制第二份清单。静态项必须在首次 `*-status` 前完成；任一项失败停在阶段 5，不写初始化要写的真实 env 字段，不进入阶段 6。静态项核对 `config/<app>.env.example`，不要求真实 `config/<app>.env` 事先存在；`*-status` 经 `ensure_env_file` 创建真实 env 属正常行为，随后由本技能填写，不因该副作用判失败。
+
 ## 库查找、口令重读与建库
 
 阶段 5 之后、阶段 6 之前运行：
@@ -317,3 +324,7 @@ python3 <skills-root>/f-boot-init/scripts/check_node_engines.py --package-json <
 ## 身份迁移提交
 
 阶段 8 报告前检查后端仓、前端仓 `git status --porcelain`。不干净时的三选项：现在提交、待后续提交、先看文件清单再决定。现在提交时分仓执行，提交说明 `chore(init): 迁移项目身份`，不 push，不用 `git add -A`。不把这件事写入 `known-issues.md`。
+
+报告在任一子仓工作树仍不干净时补写：该子仓主检出工作树不干净，后续任务按 `RED-CO-04` 从开发线建该子仓根下的 `.worktrees/`，不在主检出上直接开发。
+
+阶段 8 报告读取 `.fan-skills/f-boot/project.yaml` 的 `git.branches.testing`：缺键写 `project.yaml 未声明 git.branches.testing`；有值但子仓本地 heads 没有该测试线时写「测试线尚未建立」，并说明写测试前 `f-workspace-git` 会停止。不猜默认值，不创建测试线，不 fetch，不建 `-test` 分支。

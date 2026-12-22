@@ -114,10 +114,7 @@ scripts/runtime/*/logs/
 
 ### Step 7：校验与交付
 
-- `macos` 与 `linux`：对每个生成的 `.sh` 执行 `bash -n`。
-- `linux` 的 `lib/common.sh` 必须与 `templates/linux/common.sh` 一致，没有改写。
-- `windows`：用 Windows PowerShell 5.1 的 `Parser.ParseFile` 检查每个 `.ps1`。`lib/common.ps1` 必须与 `templates/windows/common.ps1` 一致，没有改写。
-- 执行每个 `*-status` 脚本，确认它不启动进程。
+先按 [reference.md](reference.md) 的 `## 7. 生成前复查` 清单核对：完成全部静态项后再逐个空跑 `*-status`。静态项未完成不空跑；`*-status` 只报告状态，确认不启动进程。
 - 向用户交付：目标系统、探测清单（含明确不生成的包）、新增文件、最短启动/停止/状态命令、配置路径。
 - 明确声明：未修改项目既有配置与源文件。
 
