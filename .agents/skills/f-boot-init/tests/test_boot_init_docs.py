@@ -390,6 +390,20 @@ class BootInitConfirmFlowDocsTest(unittest.TestCase):
         self.assertIn("开场或现场授权后允许建库并导入", self.rationale)
         self.assertIn("没给目录时先查找", self.rationale)
 
+    def test_remote_name_mismatch_confirmation_and_template_writer(self):
+        self.assertIn("仓库名去掉 `.git`", self.skill)
+        self.assertIn("write_templates.py", self.skill)
+        self.assertIn("仍使用该目标远程", self.skill)
+        self.assertIn("停止", self.skill)
+
+    def test_runtime_checklist_and_stage8_reports(self):
+        self.assertIn("## 7. 生成前复查", self.skill)
+        self.assertIn("RED-CO-04", self.skill)
+        self.assertIn("测试线尚未建立", self.skill)
+        self.assertIn("默认浏览器工具", self.skill)
+        self.assertIn("command -v agent-browser", self.skill)
+        self.assertIn("Windows", self.skill)
+
     def test_mysql_write_empty_password_and_existing_db_choices(self):
         self.assertIn("FAN_DB_HOST", self.skill)
         self.assertIn("FAN_DB_PASSWORD", self.skill)
