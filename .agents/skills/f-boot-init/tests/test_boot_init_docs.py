@@ -297,6 +297,17 @@ class RuntimePortCleanupDocsTest(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
 
 
+class RuntimePreflightChecklistDocsTest(unittest.TestCase):
+    def test_runtime_reference_has_shared_preflight_checklist(self):
+        ref = read(RUNTIME_REFERENCE)
+        self.assertIn("## 7. 生成前复查", ref)
+        self.assertIn("JAVA_REQUIRED", ref)
+        self.assertIn("Parser.ParseFile", ref)
+        self.assertIn("bash -n", ref)
+        self.assertIn("*-status", ref)
+        self.assertIn("## 7. 生成前复查", read(RUNTIME_SKILL))
+
+
 class BootInitConfirmFlowDocsTest(unittest.TestCase):
     def setUp(self):
         self.skill = read(INIT_SKILL)
