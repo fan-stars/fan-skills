@@ -419,6 +419,38 @@ function Import-RuntimeEnv([string]$Path) {
     }
 }
 
+# 开关默认关闭。只字面读取给定真实 env 文件，不读取同名环境变量。
+function Test-AllowKillPortFromEnvFile([string]$Path) {
+    if ([string]::IsNullOrWhiteSpace($Path)) { return $false }
+    if (-not (Test-Path -LiteralPath $Path)) { return $false }
+    $lines = $null
+    try {
+        $lines = [System.IO.File]::ReadAllLines($Path)
+    } catch {
+        return $false
+    }
+    $count = 0
+    $matched = $false
+    foreach ($line in @($lines)) {
+        if ($null -eq $line) { continue }
+        $text = ([string]$line).Trim()
+        if ($text.Length -eq 0) { continue }
+        if ($text.StartsWith('#')) { continue }
+        $eq = $text.IndexOf('=')
+        if ($eq -lt 0) { continue }
+        $key = $text.Substring(0, $eq).Trim()
+        if ($key -cne 'ALLOW_KILL_PORT') { continue }
+        $value = $text.Substring($eq + 1).Trim()
+        $count++
+        if ($value -ceq '1') {
+            $matched = $true
+        } else {
+            $matched = $false
+        }
+    }
+    return ($count -eq 1 -and $matched)
+}
+
 function Get-AppPort {
     $value = ''
     if (-not [string]::IsNullOrWhiteSpace([string]$APP_PORT_VAR)) {
@@ -743,24 +775,53 @@ function Test-ListenRow($Row) {
 function Get-ListenInfo([string]$Port) {
     $info = New-Object psobject -Property @{
         Pids = @()
+        Occupied = $false
         Unreadable = $false
     }
-    if ($Port -notmatch '^[0-9]+$') { return $info }
-    $rows = @()
-    try {
-        $rows = @(Get-NetTCPConnection -LocalPort ([int]$Port) -ErrorAction Stop)
-    } catch {
+    if ($Port -notmatch '^[0-9]+$') {
+        $info.Unreadable = $true
         return $info
+    }
+    $portNumber = 0
+    if (-not [int]::TryParse($Port, [ref]$portNumber)) {
+        $info.Unreadable = $true
+        return $info
+    }
+    if ($portNumber -lt 1 -or $portNumber -gt 65535) {
+        $info.Unreadable = $true
+        return $info
+    }
+    $rows = @()
+    $probeErrors = @()
+    try {
+        $rows = @(Get-NetTCPConnection -LocalPort $portNumber -ErrorAction SilentlyContinue -ErrorVariable +probeErrors)
+    } catch {
+        $info.Unreadable = $true
+        return $info
+    }
+    foreach ($err in @($probeErrors)) {
+        if ($null -eq $err) { continue }
+        if ([string]$err.CategoryInfo.Category -ne 'ObjectNotFound') {
+            $info.Unreadable = $true
+            return $info
+        }
     }
     $ids = New-Object System.Collections.Generic.List[int]
     $saw = $false
+    $missing = $false
     foreach ($row in $rows) {
         if (-not (Test-ListenRow $row)) { continue }
         $saw = $true
         $own = 0
         try { $own = [int]$row.OwningProcess } catch { $own = 0 }
-        if ($own -gt 0 -and $own -ne 4 -and -not $ids.Contains($own)) { [void]$ids.Add($own) }
+        if ($own -gt 0 -and $own -ne 4) {
+            if (-not $ids.Contains($own)) { [void]$ids.Add($own) }
+        } else {
+            $missing = $true
+        }
     }
+    $info.Occupied = $saw
+    if ($missing) { $info.Unreadable = $true }
     if ($saw -and $ids.Count -eq 0) { $info.Unreadable = $true }
     if ($ids.Count -gt 0) { $info.Pids = $ids.ToArray() }
     return $info
@@ -773,11 +834,152 @@ function Test-IdInList([string]$Needle, $List) {
     return $false
 }
 
-function refuse_port_conflict {
+# 发信号前复核：PID 存活、仍在同一端口监听、命令行未变且不属于本应用。
+function Test-PortPidMatch([string]$ProcessId, [string]$Port, [string]$ExpectedCommand) {
+    if ([string]::IsNullOrWhiteSpace($ExpectedCommand)) { return $false }
+    if ($ProcessId -notmatch '^[0-9]+$') { return $false }
+    if (-not (Test-PidAlive $ProcessId)) { return $false }
+    $info = Get-ListenInfo $Port
+    if ($info.Unreadable) { return $false }
+    if (-not $info.Occupied) { return $false }
+    if (@($info.Pids).Count -eq 0) { return $false }
+    if (-not (Test-IdInList $ProcessId $info.Pids)) { return $false }
+    $current = Get-ProcessCommandLine ([int]$ProcessId)
+    if ([string]::IsNullOrEmpty($current)) { return $false }
+    if ($current -cne $ExpectedCommand) { return $false }
+    return $true
+}
+
+function Stop-PortPid([string]$ProcessId, [string]$Port, [string]$ExpectedCommand) {
+    if ($ProcessId -notmatch '^[0-9]+$') { return $false }
+    $id = [int]$ProcessId
+    if ($id -le 0 -or $id -eq 4) { return $false }
+    if ([string]::IsNullOrWhiteSpace($ExpectedCommand)) { return $false }
+    if (-not (Test-PortPidMatch $ProcessId $Port $ExpectedCommand)) { return $false }
+    [Console]::Error.WriteLine("stopping pid $id")
+    try { Stop-Process -Id $id -ErrorAction Stop } catch { }
+    $waited = 0
+    while ($waited -lt 25) {
+        if (-not (Test-PidAlive $ProcessId)) { return $true }
+        Start-Sleep -Seconds 1
+        $waited++
+    }
+    if (-not (Test-PortPidMatch $ProcessId $Port $ExpectedCommand)) { return $false }
+    try { Stop-Process -Id $id -Force -ErrorAction Stop } catch { }
+    Start-Sleep -Seconds 1
+    if (Test-PidAlive $ProcessId) { return $false }
+    return $true
+}
+
+function cleanup_port_conflicts {
     $port = Get-AppPort
     if ([string]::IsNullOrWhiteSpace($port)) { return }
     $info = Get-ListenInfo $port
-    if ($info.Unreadable) { die "端口 $port 已被占用，但读不到监听 PID" }
+    if ($info.Unreadable -or ($info.Occupied -and @($info.Pids).Count -eq 0)) {
+        die "端口 $port 探测不完整，未清理占用进程"
+    }
+    if (-not $info.Occupied) { return }
+    $ownPids = New-Object System.Collections.Generic.List[string]
+    $cleanPids = New-Object System.Collections.Generic.List[string]
+    $cleanCmds = New-Object System.Collections.Generic.List[string]
+    foreach ($pidValue in @($info.Pids)) {
+        $pidText = [string]$pidValue
+        if ($pidText -notmatch '^[0-9]+$') {
+            die "端口 $port 探测到无效 PID: $pidText"
+        }
+        if (Test-ProcessMatch ([int]$pidText) '') {
+            if (-not $ownPids.Contains($pidText)) { [void]$ownPids.Add($pidText) }
+            continue
+        }
+        $cmd = Get-ProcessCommandLine ([int]$pidText)
+        if ([string]::IsNullOrWhiteSpace($cmd)) {
+            die "端口 $port 的监听 PID $pidText 读不到命令行，未清理"
+        }
+        [void]$cleanPids.Add($pidText)
+        [void]$cleanCmds.Add($cmd)
+        [Console]::Error.WriteLine("端口 $port 被外来 pid $pidText 占用，命令: $cmd")
+    }
+    $count = $cleanPids.Count
+    if ($count -eq 0) { return }
+    $i = 0
+    while ($i -lt $count) {
+        $pidText = $cleanPids[$i]
+        $cmd = $cleanCmds[$i]
+        # 发信号前复核：重新探测同一端口，核对存活、监听、命令行与归属。
+        $info = Get-ListenInfo $port
+        if ($info.Unreadable -or ($info.Occupied -and @($info.Pids).Count -eq 0)) {
+            die "发送终止信号前探测端口 $port 不完整，未终止 pid $pidText"
+        }
+        if (-not (Test-PidAlive $pidText) -or -not (Test-IdInList $pidText $info.Pids)) {
+            die "pid $pidText 已退出或不再监听端口 ${port}，未终止该进程"
+        }
+        $nowCmd = Get-ProcessCommandLine ([int]$pidText)
+        if ([string]::IsNullOrWhiteSpace($nowCmd) -or $nowCmd -cne $cmd) {
+            die "pid $pidText 的命令行已变化，未终止该进程: $cmd"
+        }
+        if (Test-ProcessMatch ([int]$pidText) '') {
+            die "pid $pidText 现在属于本应用，未终止该进程"
+        }
+        foreach ($otherValue in @($info.Pids)) {
+            $other = [string]$otherValue
+            $knownIndex = $cleanPids.IndexOf($other)
+            if ($knownIndex -lt 0) {
+                if ($ownPids.Contains($other)) { continue }
+                die "端口 $port 在清理前出现新的监听 PID ${other}，未终止 pid $pidText"
+            }
+            if ($knownIndex -lt $i) {
+                die "已停止的 pid $other 仍在监听端口 ${port}，未终止 pid $pidText"
+            }
+        }
+        if (-not (Stop-PortPid $pidText $port $cmd)) {
+            die "端口 $port 的占用进程 pid $pidText 终止失败: $cmd"
+        }
+        [Console]::Error.WriteLine("端口 $port 的占用进程 pid $pidText 终止成功: $cmd")
+        $info = Get-ListenInfo $port
+        if ($info.Unreadable -or ($info.Occupied -and @($info.Pids).Count -eq 0)) {
+            die "停止 pid $pidText 后探测端口 $port 不完整"
+        }
+        foreach ($otherValue in @($info.Pids)) {
+            $other = [string]$otherValue
+            if ($other -eq $pidText) {
+                die "停止 pid $pidText 后端口 $port 仍被该进程监听"
+            }
+            $knownIndex = $cleanPids.IndexOf($other)
+            if ($knownIndex -lt 0) {
+                if ($ownPids.Contains($other)) { continue }
+                die "停止 pid $pidText 后端口 $port 出现新的监听 PID $other"
+            }
+            if ($knownIndex -le $i) {
+                die "停止 pid $pidText 后已停止的 pid $other 又出现在端口 $port"
+            }
+        }
+        $i++
+    }
+    $info = Get-ListenInfo $port
+    if ($info.Unreadable -or ($info.Occupied -and @($info.Pids).Count -eq 0)) {
+        die "端口 $port 清理后探测不完整"
+    }
+    foreach ($otherValue in @($info.Pids)) {
+        $other = [string]$otherValue
+        if (-not $ownPids.Contains($other)) {
+            die "端口 $port 清理后仍有监听 PID $other"
+        }
+    }
+    return
+}
+
+function refuse_port_conflict {
+    $port = Get-AppPort
+    if ([string]::IsNullOrWhiteSpace($port)) { return }
+    if (Test-AllowKillPortFromEnvFile ([string]$script:ENV_FILE)) {
+        cleanup_port_conflicts $port
+        return
+    }
+    # 默认不杀：开关默认关闭，只探测、列出并拒绝外来占用，不调用停止进程命令。
+    $info = Get-ListenInfo $port
+    if ($info.Unreadable -or ($info.Occupied -and @($info.Pids).Count -eq 0)) {
+        die "端口 $port 已被占用，但读不到监听 PID"
+    }
     $conflicts = New-Object System.Collections.Generic.List[int]
     foreach ($id in @($info.Pids)) {
         if (-not (Test-ProcessMatch ([int]$id) '')) { [void]$conflicts.Add([int]$id) }

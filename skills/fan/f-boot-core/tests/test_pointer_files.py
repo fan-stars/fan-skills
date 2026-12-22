@@ -4,8 +4,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-import yaml
-
+FIXTURE = Path(__file__).resolve().parent / "fixtures" / "project.yaml"
 SCRIPT = Path(__file__).resolve().parents[1] / "scripts" / "check-project.py"
 
 
@@ -18,32 +17,18 @@ def load_checker():
 
 CHECKER = load_checker()
 
-MINIMAL_PROJECT = {
-    "schemaVersion": 2,
-    "project": {"name": "demo", "dialect": "fan"},
-    "repositories": {
-        "backend": {"path": "backend"},
-        "frontend": {"path": "frontend"},
-    },
-    "java": {"basePackage": "cn.example.demo", "groupId": "cn.example"},
-    "database": {"engine": "mysql", "sqlReadme": "sql/mysql/README.md"},
-    "frontend": {"framework": "vue3", "catalogFile": "pnpm-workspace.yaml"},
-    "git": {
-        "commit": {"ancestorScope": "demo"},
-        "branches": {
-            "development": "master",
-            "testing": "master-test",
-            "feature": "feature/demo",
-            "featureTest": "feature/demo-test",
-            "excluded": [],
-        },
-        "policy": {"allow": [], "deny": []},
-    },
-}
-
 
 def project_text():
-    return yaml.safe_dump(MINIMAL_PROJECT, allow_unicode=True, sort_keys=False)
+    return FIXTURE.read_text(encoding="utf-8")
+
+
+def write_pointer_files(workspace):
+    sql_readme = workspace / "backend" / "sql" / "mysql" / "README.md"
+    sql_readme.parent.mkdir(parents=True)
+    sql_readme.write_text("# sql\n", encoding="utf-8")
+    catalog = workspace / "yudao-ui-admin-vue3" / "pnpm-workspace.yaml"
+    catalog.parent.mkdir(parents=True)
+    catalog.write_text("packages: []\n", encoding="utf-8")
 
 
 def pointer_errors(result):
@@ -58,12 +43,7 @@ class PointerFilesTest(unittest.TestCase):
     def test_sql_readme_in_backend_passes(self):
         with tempfile.TemporaryDirectory() as raw:
             workspace = Path(raw)
-            sql_readme = workspace / "backend" / "sql" / "mysql" / "README.md"
-            sql_readme.parent.mkdir(parents=True)
-            sql_readme.write_text("# sql\n", encoding="utf-8")
-            catalog = workspace / "frontend" / "pnpm-workspace.yaml"
-            catalog.parent.mkdir(parents=True)
-            catalog.write_text("packages: []\n", encoding="utf-8")
+            write_pointer_files(workspace)
             result = CHECKER.check_text(project_text(), str(workspace))
         self.assertTrue(result["ok"], result.get("errors"))
         self.assertEqual(pointer_errors(result), [])
@@ -71,12 +51,7 @@ class PointerFilesTest(unittest.TestCase):
     def test_catalog_in_frontend_passes(self):
         with tempfile.TemporaryDirectory() as raw:
             workspace = Path(raw)
-            sql_readme = workspace / "backend" / "sql" / "mysql" / "README.md"
-            sql_readme.parent.mkdir(parents=True)
-            sql_readme.write_text("# sql\n", encoding="utf-8")
-            catalog = workspace / "frontend" / "pnpm-workspace.yaml"
-            catalog.parent.mkdir(parents=True)
-            catalog.write_text("packages: []\n", encoding="utf-8")
+            write_pointer_files(workspace)
             result = CHECKER.check_text(project_text(), str(workspace))
         self.assertTrue(result["ok"], result.get("errors"))
         self.assertEqual(pointer_errors(result), [])
@@ -85,7 +60,7 @@ class PointerFilesTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as raw:
             workspace = Path(raw)
             (workspace / "backend").mkdir()
-            (workspace / "frontend").mkdir()
+            (workspace / "yudao-ui-admin-vue3").mkdir()
             result = CHECKER.check_text(project_text(), str(workspace))
         self.assertFalse(result["ok"])
         self.assertIn(
@@ -105,7 +80,7 @@ class PointerFilesTest(unittest.TestCase):
             sql_readme = workspace / "backend" / "sql" / "mysql" / "README.md"
             sql_readme.parent.mkdir(parents=True)
             sql_readme.symlink_to(outside)
-            catalog = workspace / "frontend" / "pnpm-workspace.yaml"
+            catalog = workspace / "yudao-ui-admin-vue3" / "pnpm-workspace.yaml"
             catalog.parent.mkdir(parents=True)
             catalog.write_text("packages: []\n", encoding="utf-8")
             result = CHECKER.check_text(project_text(), str(workspace))

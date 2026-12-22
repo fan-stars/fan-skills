@@ -58,6 +58,32 @@ operations:
 
 FILLED_MODULES = "fan-dependencies,fan-framework,fan-server,fan-module-system,fan-module-infra"
 
+TEMPLATE = ROOT.parent / "f-workspace-rules/references/openspec.yaml"
+CONTEXT_BLOCK = "context: |\n  基础包 cn.fanstars\n  后端 demo/\n  前端 demo-vue3/\n  模块 demo-server\n"
+RULES_BLOCK = "rules:\n  proposal:\n    - 保留\n"
+OPERATIONS_BLOCK = "operations:\n  apply:\n    guidance:\n      - 保留\n"
+CHECK_BASE = FULL + "\n# 基础包 cn.fanstars\n# 后端 demo/\n# 前端 demo-vue3/\n# 模块 demo-server\n"
+
+
+def shared_checker():
+    scripts = str(ROOT / "scripts")
+    if scripts not in sys.path:
+        sys.path.insert(0, scripts)
+    from openspec_config import check_openspec_config
+
+    return check_openspec_config
+
+
+def check(text, **overrides):
+    facts = {
+        "base_package": "cn.fanstars",
+        "backend": "demo",
+        "frontend": "demo-vue3",
+        "modules": ["demo-server"],
+    }
+    facts.update(overrides)
+    return shared_checker()(text, **facts)
+
 
 def run(out, project="demo", backend="demo", frontend="demo-vue3", group="cn.fanstars.demo", modules="demo-server"):
     return subprocess.run(
@@ -234,3 +260,211 @@ class WriteOpenspecReadonlyTest(unittest.TestCase):
             self.assertEqual(proc.returncode, 0, proc.stderr)
             self.assertIn("BACKEND_DIR", proc.stdout)
             self.assertNotEqual(proc.stdout.strip(), "没有缺键")
+
+    def test_invalid_yaml_reports_structure_error_and_exits_1(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "config.yaml"
+            path.write_text("rules: [bad\n", encoding="utf-8")
+            before = path.read_bytes()
+            proc = run(path)
+            self.assertEqual(proc.returncode, 1, proc.stderr)
+            self.assertEqual(proc.stdout.splitlines()[0], "结构错误：YAML")
+            self.assertNotIn("没有缺键", proc.stdout)
+            self.assertEqual(path.read_bytes(), before)
+
+    def test_root_list_reports_yaml_structure_error(self):
+        text = (
+            "- schema: spec-driven\n"
+            "  context: |\n"
+            "    基础包 cn.fanstars\n"
+            "    后端 demo/\n"
+            "    前端 demo-vue3/\n"
+            "    模块 demo-server\n"
+        )
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "config.yaml"
+            path.write_text(text, encoding="utf-8")
+            before = path.read_bytes()
+            proc = run(path)
+            self.assertEqual(proc.returncode, 1, proc.stderr)
+            self.assertEqual(proc.stdout, "结构错误：YAML\n")
+            self.assertNotIn("没有缺键", proc.stdout)
+            self.assertEqual(path.read_bytes(), before)
+
+    def test_structure_errors_report_paths_and_exit_1(self):
+        cases = (
+            ("context empty", FULL.replace(CONTEXT_BLOCK, 'context: ""\n'), "context"),
+            ("schema null", FULL.replace("schema: spec-driven", "schema:"), "schema"),
+            ("rules empty mapping", FULL.replace(RULES_BLOCK, "rules: {}\n"), "rules"),
+            ("rules scalar", FULL.replace(RULES_BLOCK, "rules: 文本\n"), "rules"),
+            (
+                "proposal mapping",
+                FULL.replace(RULES_BLOCK, "rules:\n  proposal:\n    - 保留\n    - {a: b}\n"),
+                "rules.proposal[1]",
+            ),
+            (
+                "specs empty string",
+                FULL.replace(RULES_BLOCK, "rules:\n  proposal:\n    - 保留\n  specs:\n    - ''\n"),
+                "rules.specs[0]",
+            ),
+            (
+                "skip_specs mapping",
+                FULL.replace(RULES_BLOCK, "rules:\n  proposal:\n    - 保留\n  skip_specs: {a: b}\n"),
+                "rules.skip_specs",
+            ),
+            (
+                "proposal empty list",
+                FULL.replace(RULES_BLOCK, "rules:\n  proposal: []\n"),
+                "rules.proposal",
+            ),
+            (
+                "apply scalar",
+                FULL.replace(OPERATIONS_BLOCK, "operations:\n  apply: 标量\n"),
+                "operations.apply",
+            ),
+            (
+                "apply empty mapping",
+                FULL.replace(OPERATIONS_BLOCK, "operations:\n  apply: {}\n"),
+                "operations.apply",
+            ),
+            (
+                "guidance mapping",
+                FULL.replace(OPERATIONS_BLOCK, "operations:\n  apply:\n    guidance:\n      - {a: b}\n"),
+                "operations.apply.guidance[0]",
+            ),
+            (
+                "guidance empty list",
+                FULL.replace(OPERATIONS_BLOCK, "operations:\n  apply:\n    guidance: []\n"),
+                "operations.apply.guidance",
+            ),
+            (
+                "guidance null",
+                FULL.replace(OPERATIONS_BLOCK, "operations:\n  apply:\n    guidance:\n"),
+                "operations.apply.guidance",
+            ),
+        )
+        for label, text, expected_path in cases:
+            with self.subTest(label=label), tempfile.TemporaryDirectory() as directory:
+                path = Path(directory) / "config.yaml"
+                path.write_text(text, encoding="utf-8")
+                before = path.read_bytes()
+                proc = run(path)
+                self.assertEqual(proc.returncode, 1, (label, proc.stderr))
+                self.assertEqual(proc.stdout, "结构错误：" + expected_path + "\n", label)
+                self.assertNotIn("没有缺键", proc.stdout)
+                self.assertEqual(path.read_bytes(), before, label)
+
+    def test_missing_operations_only_reports_missing_key_and_exits_0(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "config.yaml"
+            path.write_text(FULL.replace(OPERATIONS_BLOCK, ""), encoding="utf-8")
+            before = path.read_bytes()
+            proc = run(path)
+            self.assertEqual(proc.returncode, 0, proc.stderr)
+            self.assertEqual(proc.stdout, "缺键：operations\n")
+            self.assertEqual(path.read_bytes(), before)
+
+    def test_structure_error_wins_over_missing_top_key(self):
+        text = FULL.replace(OPERATIONS_BLOCK, "").replace(CONTEXT_BLOCK, 'context: ""\n')
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "config.yaml"
+            path.write_text(text, encoding="utf-8")
+            before = path.read_bytes()
+            proc = run(path)
+            self.assertEqual(proc.returncode, 1, proc.stderr)
+            self.assertEqual(proc.stdout, "结构错误：context\n")
+            self.assertNotIn("缺键：", proc.stdout)
+            self.assertNotIn("没有缺键", proc.stdout)
+            self.assertEqual(path.read_bytes(), before)
+
+    def test_filled_workspace_template_reports_no_missing_keys(self):
+        text = TEMPLATE.read_text(encoding="utf-8")
+        text = text.replace("${名}", "fan-idc").replace("${scope}", "fan-idc")
+        text = text.replace(
+            "  Language: 中文\n",
+            "  Language: 中文\n  基础包 cn.fanstars\n  后端 demo/\n  前端 demo-vue3/\n  当前启用 demo-server。\n",
+        )
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "config.yaml"
+            path.write_text(text, encoding="utf-8")
+            before = path.read_bytes()
+            proc = run(path)
+            self.assertEqual(proc.returncode, 0, proc.stderr)
+            self.assertEqual(proc.stdout, "没有缺键\n")
+            self.assertEqual(path.read_bytes(), before)
+
+    def test_shared_checker_returns_structure_errors_and_missing(self):
+        self.assertEqual(check(CHECK_BASE), ([], []))
+        cases = (
+            ("context empty", CHECK_BASE.replace(CONTEXT_BLOCK, 'context: ""\n'), ["context"], []),
+            ("schema null", CHECK_BASE.replace("schema: spec-driven", "schema:"), ["schema"], []),
+            ("rules empty mapping", CHECK_BASE.replace(RULES_BLOCK, "rules: {}\n"), ["rules"], []),
+            (
+                "proposal mapping",
+                CHECK_BASE.replace(RULES_BLOCK, "rules:\n  proposal:\n    - 保留\n    - {a: b}\n"),
+                ["rules.proposal[1]"],
+                [],
+            ),
+            (
+                "specs empty string",
+                CHECK_BASE.replace(RULES_BLOCK, "rules:\n  proposal:\n    - 保留\n  specs:\n    - ''\n"),
+                ["rules.specs[0]"],
+                [],
+            ),
+            (
+                "skip_specs mapping",
+                CHECK_BASE.replace(RULES_BLOCK, "rules:\n  proposal:\n    - 保留\n  skip_specs: {a: b}\n"),
+                ["rules.skip_specs"],
+                [],
+            ),
+            (
+                "proposal empty list",
+                CHECK_BASE.replace(RULES_BLOCK, "rules:\n  proposal: []\n"),
+                ["rules.proposal"],
+                [],
+            ),
+            (
+                "apply empty mapping",
+                CHECK_BASE.replace(OPERATIONS_BLOCK, "operations:\n  apply: {}\n"),
+                ["operations.apply"],
+                [],
+            ),
+            (
+                "guidance mapping",
+                CHECK_BASE.replace(OPERATIONS_BLOCK, "operations:\n  apply:\n    guidance:\n      - {a: b}\n"),
+                ["operations.apply.guidance[0]"],
+                [],
+            ),
+            (
+                "guidance null",
+                CHECK_BASE.replace(OPERATIONS_BLOCK, "operations:\n  apply:\n    guidance:\n"),
+                ["operations.apply.guidance"],
+                [],
+            ),
+            (
+                "missing operations",
+                CHECK_BASE.replace(OPERATIONS_BLOCK, ""),
+                [],
+                ["operations"],
+            ),
+            (
+                "missing operations and context error",
+                CHECK_BASE.replace(OPERATIONS_BLOCK, "").replace(CONTEXT_BLOCK, 'context: ""\n'),
+                ["context"],
+                ["operations"],
+            ),
+            (
+                "operation without guidance is allowed",
+                CHECK_BASE.replace(OPERATIONS_BLOCK, "operations:\n  apply:\n    other: 值\n"),
+                [],
+                [],
+            ),
+        )
+        for label, text, errors, missing in cases:
+            with self.subTest(label=label):
+                self.assertEqual(check(text), (errors, missing))
+
+    def test_shared_checker_reports_yaml_error_without_checking_structure(self):
+        errors, missing = check("rules: [bad\n")
+        self.assertEqual(errors, ["YAML"])
+        self.assertIn("schema", missing)

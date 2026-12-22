@@ -1,8 +1,11 @@
 import importlib.util
+import shutil
 import subprocess
 import tempfile
 import unittest
 from pathlib import Path
+
+import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
 SYNC = ROOT / "scripts" / "sync.py"
@@ -144,6 +147,54 @@ def wrap(agents, config="无", report="保留未决：骨架"):
 
 
 class PrepareApplyTest(unittest.TestCase):
+    def test_rule_item_quote_roundtrip(self):
+        sync = load_sync()
+        text = "必须写 'x': ## 标题"
+        line = sync.format_item(text, 4)
+        self.assertEqual(sync.list_item(line), text)
+        self.assertEqual(
+            yaml.safe_load("rules:\n  proposal:\n" + line)["rules"]["proposal"][0],
+            text,
+        )
+        self.assertEqual(sync.format_item("纯文本", 4), "    - '纯文本'")
+        self.assertEqual(sync.list_item("    - '纯文本'"), "纯文本")
+        self.assertEqual(sync.list_item('    - "纯文本"'), "纯文本")
+
+    def test_standalone_copy_help_and_non_boot_prepare_apply(self):
+        with tempfile.TemporaryDirectory() as raw:
+            root = Path(raw)
+            standalone = root / "only-skill" / "f-workspace-rules"
+            shutil.copytree(ROOT / "scripts", standalone / "scripts")
+            shutil.copytree(ROOT / "references", standalone / "references")
+            self.assertFalse((standalone.parent / "f-boot-rules").exists())
+            script = standalone / "scripts" / "sync.py"
+
+            def standalone_run(args, stdin=None):
+                return subprocess.run(
+                    ["python3", "-B", str(script), *args],
+                    input=stdin,
+                    text=True,
+                    capture_output=True,
+                )
+
+            helped = standalone_run(["--help"])
+            self.assertEqual(helped.returncode, 0, helped.stderr + helped.stdout)
+            self.assertIn("--scaffold", helped.stdout)
+            self.assertNotIn("FileNotFoundError", helped.stderr + helped.stdout)
+
+            workspace = root / "plain-workspace"
+            workspace.mkdir()
+            prepared = standalone_run(["--prepare", "--workspace", str(workspace)])
+            self.assertEqual(prepared.returncode, 0, prepared.stderr + prepared.stdout)
+            self.assertNotIn("Traceback", prepared.stderr + prepared.stdout)
+            applied = standalone_run(
+                ["--apply", "--workspace", str(workspace)],
+                stdin=wrap(settle_agents(nine_agents())),
+            )
+            self.assertEqual(applied.returncode, 0, applied.stderr + applied.stdout)
+            self.assertTrue((workspace / "AGENTS.md").is_file())
+            self.assertFalse((workspace / "openspec").exists())
+
     def test_empty_git_directory_does_not_use_ancestor(self):
         with tempfile.TemporaryDirectory() as raw:
             ancestor = Path(raw) / "ancestor-root"

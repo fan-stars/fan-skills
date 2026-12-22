@@ -3,12 +3,14 @@
 
 import argparse
 import datetime
+import importlib.util
 import json
 import os
 import re
 import subprocess
 import sys
 import tempfile
+from dataclasses import dataclass
 from pathlib import Path
 
 import yaml
@@ -25,6 +27,56 @@ MARKERS = (
 VERSION_LINE = re.compile(r"^(- 规范版本：v)(\d+)\.(\d+)\.(\d+)\s*$")
 RED_BULLET = re.compile(r"^- `(RED-CO-0[1-5])` (.+)$")
 TITLE_CONTRACT = re.compile(r"结构标题.{0,80}保持英文", re.S)
+SLOT_PATTERN = re.compile(r"\$\{([^{}]+)\}")
+
+
+def _load_shared_checker():
+    path = ROOT.parent / "f-boot-rules" / "scripts" / "openspec_config.py"
+    spec = importlib.util.spec_from_file_location("_f_boot_openspec_config", str(path))
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module.check_openspec_config
+
+
+_SHARED_CHECK_OPENSPEC_CONFIG = None
+
+
+def check_openspec_config(*args, **kwargs):
+    """延迟加载共享纯校验器：只有 Boot 配置校验/骨架路径需要 f-boot-rules。"""
+    global _SHARED_CHECK_OPENSPEC_CONFIG
+    if _SHARED_CHECK_OPENSPEC_CONFIG is None:
+        _SHARED_CHECK_OPENSPEC_CONFIG = _load_shared_checker()
+    return _SHARED_CHECK_OPENSPEC_CONFIG(*args, **kwargs)
+
+
+@dataclass(frozen=True)
+class ScaffoldFacts:
+    version: str
+    project_name: str
+    dialect: str
+    readonly: str
+    project_sentence: str
+    directory_table: str
+    branch: str
+    test_branch: str
+    ancestor_scope: str
+    today: str
+    database_name: str
+    executable_module: str
+    runtime_os: str
+    base_package: str
+    backend_dir: str
+    frontend_dir: str
+    module_chain: str
+    package_map: str
+    reading: str
+    redlines: str
+    completion: str
+    boundaries: str
+    children: tuple[str, ...]
+    module_list: tuple[str, ...]
+    command_rows: tuple[tuple[str, str], ...]
+    group_id: str = ""
 
 
 def checkout_section():
@@ -38,7 +90,10 @@ def list_item(line):
     if text.startswith("- "):
         text = text[2:].strip()
     if len(text) >= 2 and text[0] == text[-1] and text[0] in "'\"":
-        text = text[1:-1]
+        if text[0] == "'":
+            text = text[1:-1].replace("''", "'")
+        else:
+            text = text[1:-1]
     return text
 
 
@@ -290,10 +345,7 @@ def insert_context(text, blocks):
 
 
 def format_item(item, indent):
-    prefix = " " * indent + "- "
-    if ": " in item or "#" in item:
-        return prefix + "'" + item.replace("'", "''") + "'"
-    return prefix + item
+    return " " * indent + "- '" + item.replace("'", "''") + "'"
 
 
 def next_sibling(lines, key_at, indent):
@@ -427,9 +479,18 @@ def code_span(text):
     return to_braces(str(text).strip())
 
 
-def force_init_revision(text):
-    version = version_of(text) or "v1.0.0"
-    today = datetime.date.today().isoformat()
+def init_revision(version, today):
+    return (
+        "\n\n改红线句子升 minor。只改说明升 patch。版本号不跟别的工作区对齐。\n\n"
+        "| 版本 | 日期 | 说明 |\n"
+        "|---|---|---|\n"
+        f"| {version} | {today} | 由 f-boot-init 生成 |\n"
+    )
+
+
+def force_init_revision(text, version=None, today=None):
+    version = version or version_of(text) or "v1.0.0"
+    today = today or datetime.date.today().isoformat()
     heading = "## 修订记录"
     start = text.find(heading)
     if start < 0:
@@ -437,13 +498,7 @@ def force_init_revision(text):
     rest = text[start + len(heading):]
     next_heading = re.search(r"\n## ", rest)
     end = start + len(heading) + (next_heading.start() if next_heading else len(rest))
-    body = (
-        "\n\n改红线句子升 minor。只改说明升 patch。版本号不跟别的工作区对齐。\n\n"
-        "| 版本 | 日期 | 说明 |\n"
-        "|---|---|---|\n"
-        f"| {version} | {today} | 由 f-boot-init 生成 |\n"
-    )
-    return text[:start] + heading + body + text[end:]
+    return text[:start] + heading + init_revision(version, today) + text[end:]
 
 
 def fill_database_name(text, database_name):
@@ -1001,18 +1056,29 @@ def enabled_modules(text):
     ]
 
 
-def module_list_of(workspace, backend):
+def modules_of(workspace, backend):
     if not backend or backend == "无":
-        return "无"
+        return []
     pom = Path(workspace) / "pom.xml" if backend in {".", ""} else Path(workspace) / backend / "pom.xml"
     if not pom.is_file():
-        return "无"
-    names = enabled_modules(pom.read_text(encoding="utf-8"))
+        return []
+    return enabled_modules(pom.read_text(encoding="utf-8"))
+
+
+def module_list_of(workspace, backend):
+    names = modules_of(workspace, backend)
     return "、".join(names) if names else "无"
 
 
-def boot_config_context(workspace, project):
-    dialect = dialect_of(project)
+def _boot_context_text(
+    dialect,
+    project_name,
+    backend_dir,
+    frontend_dir,
+    group_id,
+    module_list,
+    base_package,
+):
     data = yaml.safe_load(BOOT_DIALECTS.read_text(encoding="utf-8"))
     row = data.get(dialect) if isinstance(data, dict) else None
     if not isinstance(row, dict):
@@ -1020,18 +1086,13 @@ def boot_config_context(workspace, project):
     missing = [key for key in DIALECT_PLACEHOLDERS if not str(row.get(key, "")).strip()]
     if missing:
         raise PrepareRejected("dialect missing " + ",".join(missing))
-    name = dig(project, "project", "name")
-    backend = dig(project, "repositories", "backend", "path")
-    frontend = dig(project, "repositories", "frontend", "path")
-    backend_dir = str(backend).strip() if backend else (backend_rel(workspace, project) or "无")
-    frontend_dir = str(frontend).strip() if frontend else (frontend_rel(workspace, project) or "无")
     facts = {
-        "PROJECT_NAME": filled(str(name).strip() if name else Path(workspace).name),
-        "BACKEND_DIR": filled(backend_dir),
-        "FRONTEND_DIR": filled(frontend_dir),
-        "MAVEN_GROUP_ID": filled(dig(project, "java", "groupId")),
-        "MODULE_LIST": module_list_of(workspace, backend_dir),
-        "BASE_PACKAGE": filled(dig(project, "java", "basePackage")),
+        "PROJECT_NAME": project_name,
+        "BACKEND_DIR": backend_dir,
+        "FRONTEND_DIR": frontend_dir,
+        "MAVEN_GROUP_ID": group_id,
+        "MODULE_LIST": module_list,
+        "BASE_PACKAGE": base_package,
     }
     table = {**facts, **{key: str(row[key]) for key in DIALECT_PLACEHOLDERS}}
     # 单次替换：替换进来的值不再扫描。
@@ -1040,6 +1101,24 @@ def boot_config_context(workspace, project):
         BOOT_OPENSPEC.read_text(encoding="utf-8"),
     )
     return "<!-- boot-context -->\n" + fragment.strip() + "\n"
+
+
+def boot_config_context(workspace, project):
+    dialect = dialect_of(project)
+    name = dig(project, "project", "name")
+    backend = dig(project, "repositories", "backend", "path")
+    frontend = dig(project, "repositories", "frontend", "path")
+    backend_dir = str(backend).strip() if backend else (backend_rel(workspace, project) or "无")
+    frontend_dir = str(frontend).strip() if frontend else (frontend_rel(workspace, project) or "无")
+    return _boot_context_text(
+        dialect,
+        filled(str(name).strip() if name else Path(workspace).name),
+        filled(backend_dir),
+        filled(frontend_dir),
+        filled(dig(project, "java", "groupId")),
+        module_list_of(workspace, backend_dir),
+        filled(dig(project, "java", "basePackage")),
+    )
 
 
 def boot_fragments(dialect, version):
@@ -1084,6 +1163,328 @@ def boot_fragments(dialect, version):
     )
 
 
+def _boot_parts(dialect, version):
+    combined = boot_fragments(dialect, version)
+    prefix = "模块链：\n"
+    if not combined.startswith(prefix):
+        raise PrepareRejected("render.py 输出缺少模块链")
+    body = combined[len(prefix):]
+    if "\n\n" not in body:
+        raise PrepareRejected("render.py 输出无法切开模块链")
+    module_chain, rest = body.split("\n\n", 1)
+    sections = {}
+    current = None
+    buffer = []
+    for line in rest.splitlines():
+        if line.startswith("## "):
+            if current is not None:
+                sections[current] = "\n".join(buffer).rstrip()
+            current = line[3:].strip()
+            buffer = [line]
+        elif current is not None:
+            buffer.append(line)
+    if current is not None:
+        sections[current] = "\n".join(buffer).rstrip()
+    names = ("包结构地图", "阅读与协作", "红线", "完成标准", "模板、数据库与运行边界")
+    missing = [name for name in names if name not in sections]
+    if missing:
+        raise PrepareRejected("render.py 缺少章节：" + "、".join(missing))
+    return (
+        module_chain.strip(),
+        sections["包结构地图"],
+        sections["阅读与协作"],
+        sections["红线"],
+        sections["完成标准"],
+        sections["模板、数据库与运行边界"],
+    )
+
+
+def _runtime_os_of(rows, required):
+    matches = []
+    for name, command in rows:
+        if name == "启动":
+            matches.extend(re.findall(r"scripts/runtime/(macos|linux|windows)/", command))
+    values = set(matches)
+    if len(values) == 1:
+        return matches[0]
+    if required:
+        raise PrepareRejected("无法唯一提取 scripts/runtime/(macos|linux|windows)/ 启动脚本")
+    return ""
+
+
+def _observe_scaffold(
+    workspace,
+    project,
+    existing,
+    children,
+    database_name,
+    *,
+    boot,
+    include_boot,
+    require_runtime_os,
+):
+    workspace = Path(workspace)
+    name = dig(project, "project", "name") if project else None
+    project_name = str(name).strip() if name else workspace.name
+    readonly_flag = dig(project, "repositories", "reference", "readOnly") if project else None
+    readonly_path = dig(project, "repositories", "reference", "path") if project else None
+    if readonly_flag is True and readonly_path:
+        readonly = str(readonly_path).strip()
+    elif (workspace / "reference").is_dir():
+        readonly = "reference"
+    else:
+        readonly = "无"
+    branch_value = dig(project, "git", "branches", "feature") if project else None
+    test_value = dig(project, "git", "branches", "featureTest") if project else None
+    scope_value = dig(project, "git", "commit", "ancestorScope") if project else None
+    branch = (
+        str(branch_value).strip()
+        if branch_value
+        else existing_fact(existing, ("分支公式：", "分支公式:")) or "无"
+    )
+    test_branch = (
+        str(test_value).strip()
+        if test_value
+        else existing_fact(existing, ("测试写在 ", "测试所在分支：", "测试所在分支:")) or "无"
+    )
+    ancestor_scope = (
+        str(scope_value).strip()
+        if scope_value
+        else existing_fact(existing, ("祖先仓 scope：", "祖先仓 scope:", "祖先仓scope：")) or "无"
+    )
+    backend_value = dig(project, "repositories", "backend", "path") if project else None
+    frontend_value = dig(project, "repositories", "frontend", "path") if project else None
+    backend_dir = (
+        str(backend_value).strip()
+        if backend_value
+        else (backend_rel(workspace, project) or "")
+    )
+    frontend_dir = (
+        str(frontend_value).strip()
+        if frontend_value
+        else (frontend_rel(workspace, project) or "")
+    )
+    base_value = dig(project, "java", "basePackage") if project else None
+    group_value = dig(project, "java", "groupId") if project else None
+    development_value = dig(project, "git", "branches", "development") if project else None
+    base_package = str(base_value).strip() if base_value else ""
+    group_id = str(group_value).strip() if group_value else ""
+    development_branch = str(development_value).strip() if development_value else ""
+    dialect = dialect_of(project) or ""
+    executable_module = SERVER_NAMES.get(dialect, "无")
+    rows, extra_install = command_rows(workspace, project, boot)
+    command_pairs = tuple((label, command) for label, command in rows)
+    runtime_os = _runtime_os_of(command_pairs, require_runtime_os)
+    module_list = tuple(modules_of(workspace, backend_dir)) if backend_dir else ()
+    module_chain = ""
+    package_map = ""
+    reading = ""
+    redlines = ""
+    completion = ""
+    boundaries = ""
+    if boot and include_boot:
+        module_chain, package_map, reading, redlines, completion, boundaries = _boot_parts(
+            dialect, "v1.0.0"
+        )
+    facts = ScaffoldFacts(
+        version="v1.0.0",
+        project_name=project_name,
+        dialect=dialect,
+        readonly=readonly,
+        project_sentence=project_sentence(existing, workspace),
+        directory_table=directory_table(workspace, children),
+        branch=branch,
+        test_branch=test_branch,
+        ancestor_scope=ancestor_scope,
+        today=datetime.date.today().isoformat(),
+        database_name=blank_database(database_name) or "",
+        executable_module=executable_module,
+        runtime_os=runtime_os,
+        base_package=base_package,
+        backend_dir=backend_dir,
+        frontend_dir=frontend_dir,
+        module_chain=module_chain,
+        package_map=package_map,
+        reading=reading,
+        redlines=redlines,
+        completion=completion,
+        boundaries=boundaries,
+        children=tuple(children),
+        module_list=module_list,
+        command_rows=command_pairs,
+        group_id=group_id,
+    )
+    return facts, extra_install, development_branch
+
+
+def collect_scaffold_facts(workspace, database_name):
+    workspace = Path(workspace)
+    project = load_project(workspace)
+    if not boot_enabled(project):
+        raise PrepareRejected("不是 Boot 工作区：缺少有效 project.yaml")
+    facts, _extra, _development = _observe_scaffold(
+        workspace,
+        project,
+        None,
+        tuple(child_repos(workspace)),
+        database_name,
+        boot=True,
+        include_boot=True,
+        require_runtime_os=True,
+    )
+    return facts
+
+
+def _substitute_slots(text, values):
+    return SLOT_PATTERN.sub(
+        lambda match: values.get(match.group(1), match.group(0)),
+        text,
+    )
+
+
+def _split_agents_sections(text):
+    lines = text.splitlines()
+    first = next((index for index, line in enumerate(lines) if line.startswith("## ")), None)
+    if first is None:
+        raise PrepareRejected("AGENTS 模板缺少章节")
+    preamble = "\n".join(lines[:first]).rstrip()
+    blocks = {}
+    title = None
+    buffer = []
+    for line in lines[first:]:
+        if line.startswith("## "):
+            if title is not None:
+                blocks[title] = "\n".join(buffer).rstrip()
+            title = line[3:].strip()
+            buffer = [line]
+        else:
+            buffer.append(line)
+    if title is not None:
+        blocks[title] = "\n".join(buffer).rstrip()
+    return preamble, blocks
+
+
+def _command_section(block, rows):
+    lines = block.splitlines()
+    start = next(
+        (index for index, line in enumerate(lines) if line.strip() == "| 事项 | 命令 |"),
+        None,
+    )
+    if start is None:
+        raise PrepareRejected("AGENTS 模板缺少命令表")
+    end = start
+    while end < len(lines) and lines[end].strip().startswith("|"):
+        end += 1
+    table = ["| 事项 | 命令 |", "|---|---|"]
+    table.extend(f"| {name} | {command} |" for name, command in rows)
+    return "\n".join(lines[:start] + table + lines[end:])
+
+
+def render_scaffold_agents(facts):
+    single, multi = section5_bodies()
+    values = {
+        "规范版本": facts.version,
+        "线名": facts.project_name,
+        "子仓目录": "、".join(facts.children) if facts.children else "无",
+        "只读目录": facts.readonly,
+        "项目一句话": facts.project_sentence,
+        "目录表": facts.directory_table,
+        "分支公式": facts.branch,
+        "测试所在分支": facts.test_branch,
+        "祖先仓scope": facts.ancestor_scope,
+        "修订日期": facts.today,
+    }
+    filled = _substitute_slots(AGENTS_TEMPLATE, values)
+    preamble, blocks = _split_agents_sections(filled)
+    anchor = "模块链以仓库里的模块目录为准。"
+    if anchor not in blocks.get("项目概览与目录", ""):
+        raise PrepareRejected("AGENTS 模板缺少模块链说明")
+    overview = blocks["项目概览与目录"].replace(
+        anchor,
+        anchor + "\n模块链：\n" + facts.module_chain.strip(),
+        1,
+    )
+    commands = _command_section(blocks.get("命令与分支", ""), facts.command_rows)
+    checkout = "## 检出与提交\n\n" + (multi if facts.children else single)
+    boundaries = _substitute_slots(
+        facts.boundaries.strip(),
+        {"库名": facts.database_name, "os": facts.runtime_os},
+    )
+    revision = "## 修订记录" + init_revision(facts.version, facts.today).rstrip()
+    elements = [
+        blocks.get("版本与优先级", ""),
+        blocks.get("工作区与仓库边界", ""),
+        overview,
+        commands,
+        checkout,
+        facts.package_map.strip(),
+        facts.reading.strip(),
+        facts.redlines.strip(),
+        facts.completion.strip(),
+        boundaries,
+        revision,
+    ]
+    if any(not element for element in elements):
+        raise PrepareRejected("AGENTS 骨架缺少章节正文")
+    return preamble + "\n\n" + "\n\n".join(elements) + "\n"
+
+
+def render_scaffold_config(facts):
+    required = (
+        ("project_name", facts.project_name),
+        ("dialect", facts.dialect),
+        ("base_package", facts.base_package),
+        ("group_id", facts.group_id),
+        ("backend_dir", facts.backend_dir),
+        ("frontend_dir", facts.frontend_dir),
+    )
+    missing = [
+        name
+        for name, value in required
+        if not str(value).strip() or str(value).strip() == "无"
+    ]
+    if not facts.module_list:
+        missing.append("module_list")
+    if missing:
+        raise PrepareRejected("缺少项目事实：" + ",".join(missing))
+    context = _boot_context_text(
+        facts.dialect,
+        facts.project_name,
+        facts.backend_dir,
+        facts.frontend_dir,
+        facts.group_id,
+        "、".join(facts.module_list),
+        facts.base_package,
+    )
+    text = _substitute_slots(
+        OPENSPEC_TEMPLATE,
+        {"名": facts.project_name, "scope": facts.ancestor_scope},
+    )
+    marker = "  <!-- project-context -->"
+    if marker not in text:
+        raise PrepareRejected("OpenSpec 模板缺少 project-context 标记")
+    block = "\n".join(
+        ("  " + line) if line else ""
+        for line in context.rstrip("\n").splitlines()
+    )
+    text = text.replace(marker, block, 1)
+    errors, missing_keys = check_openspec_config(
+        text,
+        base_package=facts.base_package,
+        backend=facts.backend_dir,
+        frontend=facts.frontend_dir,
+        modules=list(facts.module_list),
+    )
+    if errors or missing_keys:
+        details = []
+        if errors:
+            details.append("结构错误：" + ",".join(errors))
+        if missing_keys:
+            details.append("缺键：" + ",".join(missing_keys))
+        raise PrepareRejected("config 校验失败：" + "；".join(details))
+    return with_newline(text)
+
+
 def show_text(text):
     if text is None:
         return "无"
@@ -1093,64 +1494,49 @@ def show_text(text):
 def fact_block(workspace, project, existing, children, database_name):
     boot = boot_enabled(project)
     single, multi = section5_bodies()
-    name = dig(project, "project", "name") if project else None
-    line_name = str(name).strip() if name else Path(workspace).name
-    readonly_flag = dig(project, "repositories", "reference", "readOnly") if project else None
-    readonly_path = dig(project, "repositories", "reference", "path") if project else None
-    if readonly_flag is True and readonly_path:
-        readonly = str(readonly_path).strip()
-    elif (Path(workspace) / "reference").is_dir():
-        readonly = "reference"
-    else:
-        readonly = "无"
-    branch = dig(project, "git", "branches", "feature") if project else None
-    test_branch = dig(project, "git", "branches", "featureTest") if project else None
-    scope = dig(project, "git", "commit", "ancestorScope") if project else None
-    branch = str(branch).strip() if branch else existing_fact(existing, ("分支公式：", "分支公式:")) or "无"
-    test_branch = (
-        str(test_branch).strip()
-        if test_branch
-        else existing_fact(existing, ("测试写在 ", "测试所在分支：", "测试所在分支:")) or "无"
+    facts, extra_install, development_branch = _observe_scaffold(
+        workspace,
+        project,
+        existing,
+        children,
+        database_name,
+        boot=boot,
+        include_boot=False,
+        require_runtime_os=False,
     )
-    scope = str(scope).strip() if scope else existing_fact(existing, ("祖先仓 scope：", "祖先仓 scope:", "祖先仓scope：")) or "无"
-    server = SERVER_NAMES.get(dialect_of(project) or "", "无")
-    rows, extra_install = command_rows(workspace, project, boot)
-    if database_name:
-        database_line = f"{brace('库名')}：{database_name}"
+    if facts.database_name:
+        database_line = f"{brace('库名')}：{facts.database_name}"
     else:
         database_line = f"{brace('库名')} 无值"
     lines = [
-        f"{brace('线名')}：{line_name}",
-        f"{brace('子仓目录')}：" + ("、".join(children) if children else "无"),
-        f"子仓个数：{len(children)}",
-        f"{brace('只读目录')}：{readonly}",
-        f"{brace('项目一句话')}：{project_sentence(existing, workspace)}",
+        f"{brace('线名')}：{facts.project_name}",
+        f"{brace('子仓目录')}：" + ("、".join(facts.children) if facts.children else "无"),
+        f"子仓个数：{len(facts.children)}",
+        f"{brace('只读目录')}：{facts.readonly}",
+        f"{brace('项目一句话')}：{facts.project_sentence}",
         f"{brace('目录表')}：",
-        directory_table(workspace, children),
-        f"{brace('分支公式')}：{code_span(branch)}",
-        f"{brace('测试所在分支')}：{code_span(test_branch)}",
-        f"{brace('祖先仓scope')}：{scope}",
-        f"{brace('可执行模块')}：{server}",
-        f"<修订日期>：{datetime.date.today().isoformat()}",
+        facts.directory_table,
+        f"{brace('分支公式')}：{code_span(facts.branch)}",
+        f"{brace('测试所在分支')}：{code_span(facts.test_branch)}",
+        f"{brace('祖先仓scope')}：{facts.ancestor_scope}",
+        f"{brace('可执行模块')}：{facts.executable_module}",
+        f"<修订日期>：{facts.today}",
         database_line,
         "第 5 节正文：",
-        multi if children else single,
+        multi if facts.children else single,
         "命令：",
         "| 事项 | 命令 |",
         "|---|---|",
     ]
-    lines.extend(f"| {name} | {command} |" for name, command in rows)
+    lines.extend(f"| {name} | {command} |" for name, command in facts.command_rows)
     if extra_install:
         lines.append(f"安装脚本其余：{extra_install}")
-    base_package = dig(project, "java", "basePackage") if project else None
-    group_id = dig(project, "java", "groupId") if project else None
-    development = dig(project, "git", "branches", "development") if project else None
-    if base_package:
-        lines.append(f"java.basePackage：{base_package}")
-    if group_id:
-        lines.append(f"java.groupId：{group_id}")
-    if development:
-        lines.append(f"开发线：{development}")
+    if facts.base_package:
+        lines.append(f"java.basePackage：{facts.base_package}")
+    if facts.group_id:
+        lines.append(f"java.groupId：{facts.group_id}")
+    if development_branch:
+        lines.append(f"开发线：{development_branch}")
     reds = project_red_lines(existing)
     if reds:
         lines.append(f"{brace('项目红线')}：")
@@ -1534,21 +1920,189 @@ def apply(workspace, model_text, database_name=None):
     return 0
 
 
+def _missing_scaffold_facts(facts):
+    missing = []
+    for name in (
+        "project_name",
+        "dialect",
+        "base_package",
+        "group_id",
+        "backend_dir",
+        "frontend_dir",
+        "branch",
+        "test_branch",
+        "ancestor_scope",
+        "database_name",
+        "runtime_os",
+        "executable_module",
+    ):
+        value = getattr(facts, name)
+        text = "" if value is None else str(value).strip()
+        if not text or text == "无":
+            missing.append(name)
+    if not facts.module_list:
+        missing.append("module_list")
+    return missing
+
+
+def _scaffold_slot_error(text):
+    for name in ("os", "库名"):
+        if brace(name) in text or f"<{name}>" in text:
+            return f"校验失败：{name} 仍是槽"
+    return None
+
+
+def _write_scaffold_files(workspace, agents_text, config_text):
+    agents_path = Path(workspace) / "AGENTS.md"
+    config_path = Path(workspace) / "openspec" / "config.yaml"
+    entries = ((agents_path, agents_text), (config_path, config_text))
+    originals = {path: path.read_bytes() for path, _ in entries}
+    prepared = []
+    replaced = []
+    try:
+        for path, text in entries:
+            payload = text if text.endswith("\n") else text + "\n"
+            fd, name = tempfile.mkstemp(prefix="." + path.name + ".", dir=str(path.parent))
+            try:
+                with os.fdopen(fd, "w", encoding="utf-8") as handle:
+                    handle.write(payload)
+            except Exception:
+                try:
+                    os.unlink(name)
+                except OSError:
+                    pass
+                raise
+            prepared.append((path, name))
+        for path, name in prepared:
+            os.replace(name, path)
+            replaced.append(path)
+    except Exception:
+        for _, name in prepared:
+            try:
+                os.unlink(name)
+            except OSError:
+                pass
+        for path in reversed(replaced):
+            try:
+                path.write_bytes(originals[path])
+            except OSError:
+                pass
+        raise
+
+
+def scaffold(workspace, database_name):
+    workspace = Path(workspace)
+    if not workspace.is_dir():
+        print(f"校验失败：工作区不存在：{workspace}")
+        return 1
+    database_name = blank_database(database_name)
+    if not database_name:
+        print("缺少项目事实：database_name 必须非空")
+        return 1
+    try:
+        project = load_project(workspace)
+    except Exception as exc:
+        print(f"校验失败：project.yaml 无法解析：{exc}")
+        return 1
+    if not boot_enabled(project):
+        print("校验失败：不是 Boot 工作区：project.yaml 缺失、dialect 无效或缺少规则边界")
+        return 1
+    try:
+        templates = (
+            (workspace / "AGENTS.md", (ROOT / "references" / "AGENTS.md").read_bytes()),
+            (
+                workspace / "openspec" / "config.yaml",
+                (ROOT / "references" / "openspec.yaml").read_bytes(),
+            ),
+        )
+    except OSError as exc:
+        print(f"校验失败：原始模板不可读：{exc}")
+        return 1
+    existing_agents = ""
+    for path, expected in templates:
+        if path.is_symlink() or not path.is_file():
+            print(
+                "目标不是原始模板：缺失或为符号链接；"
+                "先由 f-workspace-git 写出原始模板，不覆盖"
+            )
+            return 3
+        try:
+            actual = path.read_bytes()
+        except OSError:
+            actual = None
+        if actual != expected:
+            print("目标不是原始模板；先由 f-workspace-git 写出原始模板，不覆盖")
+            return 3
+        if path.name == "AGENTS.md":
+            existing_agents = actual.decode("utf-8")
+    try:
+        facts = collect_scaffold_facts(workspace, database_name)
+        missing = _missing_scaffold_facts(facts)
+        if missing:
+            raise PrepareRejected("缺少项目事实：" + ",".join(missing))
+        agents_text = render_scaffold_agents(facts)
+        config_text = render_scaffold_config(facts)
+        error = validate_agents(
+            agents_text, config_text, workspace, existing_agents, True, database_name
+        )
+        if error:
+            raise PrepareRejected(error)
+        slot_problem = _scaffold_slot_error(agents_text) or _scaffold_slot_error(config_text)
+        if slot_problem:
+            raise PrepareRejected(slot_problem)
+        errors, missing_keys = check_openspec_config(
+            config_text,
+            base_package=facts.base_package,
+            backend=facts.backend_dir,
+            frontend=facts.frontend_dir,
+            modules=list(facts.module_list),
+        )
+        if errors or missing_keys:
+            details = []
+            if errors:
+                details.append("结构错误：" + ",".join(errors))
+            if missing_keys:
+                details.append("缺键：" + ",".join(missing_keys))
+            raise PrepareRejected("config 校验失败：" + "；".join(details))
+    except PrepareRejected as exc:
+        print(exc.message)
+        return 1
+    except Exception as exc:
+        print(f"校验失败：骨架渲染失败：{exc}")
+        return 1
+    try:
+        _write_scaffold_files(workspace, agents_text, config_text)
+    except Exception as exc:
+        print(f"校验失败：骨架写入失败：{exc}")
+        return 1
+    print(
+        f"骨架已生成：{facts.project_name}（{facts.dialect}），"
+        "AGENTS.md、openspec/config.yaml 已写入"
+    )
+    return 0
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--workspace", required=True)
     parser.add_argument("--prepare", action="store_true")
     parser.add_argument("--apply", action="store_true")
+    parser.add_argument("--scaffold", action="store_true")
     parser.add_argument("--database-name", default=None)
     args = parser.parse_args()
     given = Path(args.workspace)
-    if not given.is_dir():
-        print(f"workspace not found: {given}", file=sys.stderr)
-        return 2
-    workspace = given.resolve()
     if args.prepare and args.apply:
         print("校验失败：--prepare 与 --apply 不能同时使用")
         return 2
+    if args.scaffold and (args.prepare or args.apply):
+        print("校验失败：--scaffold 不能与 --prepare 或 --apply 同时使用")
+        return 2
+    if not given.is_dir() and not args.scaffold:
+        print(f"workspace not found: {given}", file=sys.stderr)
+        return 2
+    workspace = given.resolve()
+    if args.scaffold:
+        return scaffold(workspace, args.database_name)
     if args.prepare:
         try:
             text = prepare(workspace, database_name=args.database_name)

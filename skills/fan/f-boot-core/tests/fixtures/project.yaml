@@ -1,0 +1,35 @@
+schemaVersion: 2
+project:
+  name: boot-mini
+  dialect: fan
+repositories:
+  backend:
+    path: backend
+  frontend:
+    path: yudao-ui-admin-vue3
+  reference:
+    path: reference/yudao-ui-admin-vben
+    readOnly: true
+frontends:
+  - id: shop
+    role: user
+    framework: vue3
+    path: shop-vue3
+java:
+  basePackage: cn.iocoder.bootmini
+  groupId: cn.iocoder.boot
+database:
+  engine: mysql
+  sqlReadme: sql/mysql/README.md
+frontend:
+  framework: vue3
+  catalogFile: pnpm-workspace.yaml
+git:
+  commit:
+    ancestorScope: boot-mini
+  branches:
+    development: master
+    testing: master-test
+    feature: feature/<YYYYMM>/<DD>-<NNN>_<slug>
+    featureTest: feature/<YYYYMM>/<DD>-<NNN>_<slug>-test
+    excluded: []
