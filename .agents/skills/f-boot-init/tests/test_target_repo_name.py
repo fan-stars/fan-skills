@@ -55,5 +55,37 @@ class TargetRepoNameTest(unittest.TestCase):
                 self.assertEqual(result.stdout.strip(), "")
 
 
+    def test_rejects_whitespace_and_malformed_names(self):
+        cases = (
+            "https://gitee.com/owner/repo name",
+            "https://gitee.com/owner/repo\tname",
+            "https://gitee.com/owner/repo\n",
+            " https://gitee.com/owner/repo",
+            "https://gitee.com/owner name/repo",
+            "https://gitee.com/own\x01er/repo",
+            "https://gitee.com/owner/repo\x7f",
+            "git@gitee.com:owner/repo name",
+            "https://gitee.com/owner/.",
+            "https://gitee.com/owner/..",
+            "https://gitee.com/owner/.git",
+            "https://gitee.com/owner/..git",
+            "https://gitee.com/owner/...git",
+            "https://gitee.com/owner/repo.git.git",
+            "git@gitee.com:owner/.",
+            "git@gitee.com:owner/..",
+            "git@gitee.com:owner/.git",
+            "git@gitee.com:owner/..git",
+            "git@gitee.com:owner/repo.git.git",
+            "https://gitee.com/./repo",
+            "https://gitee.com/../repo",
+        )
+        for url in cases:
+            with self.subTest(url=url):
+                result = run_cli(url)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertTrue(result.stderr.strip())
+                self.assertEqual(result.stdout.strip(), "")
+
+
 if __name__ == "__main__":
     unittest.main()

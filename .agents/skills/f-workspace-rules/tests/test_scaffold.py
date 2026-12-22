@@ -234,6 +234,41 @@ class ScaffoldTest(unittest.TestCase):
                 )
             )
 
+    def test_path_token_error_rejects_angle_os_and_disallowed_os_slot(self):
+        sync = load_sync()
+        with tempfile.TemporaryDirectory() as raw:
+            workspace = build_workspace(raw)
+            for token in (
+                "scripts/runtime/<os>/start-all.sh",
+                "scripts/runtime/${os}/other.sh",
+                r"scripts\runtime\${os}\other.sh",
+            ):
+                with self.subTest(token=token):
+                    self.assertIsNotNone(
+                        sync.path_token_error(token, workspace, True)
+                    )
+
+    def test_path_token_error_rejects_windows_absolute_and_unc_paths(self):
+        sync = load_sync()
+        with tempfile.TemporaryDirectory() as raw:
+            workspace = build_workspace(raw)
+            nested = workspace / "C:" / "tools" / "run.bat"
+            nested.parent.mkdir(parents=True)
+            nested.write_text("@echo off\n", encoding="utf-8")
+            for token in (
+                r"C:\tools\run.bat",
+                "C:/tools/run.bat",
+                r"\\server\share\run.bat",
+                "//server/share/run.bat",
+                r"\\server\share",
+                "D:",
+            ):
+                with self.subTest(token=token):
+                    self.assertEqual(
+                        sync.path_token_error(token, workspace, False),
+                        "校验失败：安装路径越出工作区",
+                    )
+
     def test_scaffold_keeps_os_slot_and_windows_note(self):
         sync = load_sync()
         with tempfile.TemporaryDirectory() as raw:

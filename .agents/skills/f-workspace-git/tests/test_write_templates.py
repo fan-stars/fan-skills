@@ -126,6 +126,41 @@ class WriteTemplatesTest(unittest.TestCase):
             self.assertFalse((start / "AGENTS.md").exists())
             self.assertFalse((ancestor / "AGENTS.md").exists())
 
+    def test_non_regular_existing_targets_fail_without_writing(self):
+        module = load_module()
+        for rel in ("AGENTS.md", "openspec/config.yaml"):
+            with self.subTest(rel=rel):
+                with tempfile.TemporaryDirectory() as raw:
+                    ws = Path(raw)
+                    target = ws / rel
+                    target.mkdir(parents=True)
+                    code, out, err = run_main(module, ["--workspace", str(ws)])
+                    self.assertNotEqual(code, 0)
+                    self.assertEqual(out, "")
+                    self.assertIn(rel, err)
+                    self.assertIn("不是普通文件", err)
+                    self.assertTrue(target.is_dir())
+                    if rel != "AGENTS.md":
+                        self.assertFalse((ws / "AGENTS.md").exists())
+
+    def test_symlink_existing_target_fails_without_touching_target(self):
+        module = load_module()
+        with tempfile.TemporaryDirectory() as raw:
+            root = Path(raw)
+            ws = root / "ws"
+            ws.mkdir()
+            outside = root / "outside.txt"
+            outside.write_text("custom\n", encoding="utf-8")
+            link = ws / "AGENTS.md"
+            link.symlink_to(outside)
+            code, out, err = run_main(module, ["--workspace", str(ws)])
+            self.assertNotEqual(code, 0)
+            self.assertEqual(out, "")
+            self.assertIn("AGENTS.md", err)
+            self.assertTrue(link.is_symlink())
+            self.assertEqual(outside.read_text(encoding="utf-8"), "custom\n")
+            self.assertFalse((ws / "openspec" / "config.yaml").exists())
+
     def test_mismatch_rolls_back_new_files_only(self):
         module = load_module()
         with tempfile.TemporaryDirectory() as raw:
@@ -149,6 +184,26 @@ class WriteTemplatesTest(unittest.TestCase):
                 (ws / "openspec" / "config.yaml").read_bytes(),
                 b"custom config\n",
             )
+
+    def test_mismatch_rolls_back_new_empty_openspec_directory(self):
+        module = load_module()
+        with tempfile.TemporaryDirectory() as raw:
+            ws = Path(raw)
+            target = ws / "openspec" / "config.yaml"
+            original = Path.read_bytes
+
+            def fake_read_bytes(path):
+                data = original(path)
+                if path.resolve() == target.resolve():
+                    return b"tampered"
+                return data
+
+            with mock.patch.object(Path, "read_bytes", fake_read_bytes):
+                code, _out, _err = run_main(module, ["--workspace", str(ws)])
+            self.assertNotEqual(code, 0)
+            self.assertFalse((ws / "AGENTS.md").exists())
+            self.assertFalse(target.exists())
+            self.assertFalse((ws / "openspec").exists())
 
 
 if __name__ == "__main__":
