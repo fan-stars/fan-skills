@@ -48,7 +48,7 @@ requires:
 - [ ] 4. JDK 门禁后后端 mvn clean 与 package；`engines.node` 非空时运行 `check_node_engines.py` 预检；只要声明了 `packageManager`，即使 `engines.node` 为空也要核验 pnpm 并在不一致时询问 corepack；通过后用同一已验证 pnpm 安装与 build:prod
 - [ ] 5. 调用 f-project-runtime-manager；返回后写空的 `JAVA_HOME`、`PORT_WAIT_SECONDS`、`SERVER_PORT`、`VITE_PORT`、`VITE_PROXY_TARGET`，用户明确授权端口清理时写 `ALLOW_KILL_PORT=1`（已有非空不覆盖）；随后查找 MySQL、预检项目库并写入全部 `FAN_DB_*`；有 Redis 目录则写 Redis env
 - [ ] 6. 先写并校验 `.fan-skills/f-boot/project.yaml`；缺则 `f-workspace-git` 写出原始模板；`f-workspace-rules` 的 `--scaffold --database-name`；`f-boot-rules` 的 `sync`；`write_openspec.py` 共享校验；`f-boot-core` 的 `check-project.py` 复验；缺则写 `.fan-skills/f-boot/README.md`、`known-issues.md`；`check_identity.py --scope all`
-- [ ] 7. 未跳过验证时，启动前检查运行时有效端口；占用时按 `ALLOW_KILL_PORT` 字面规则清理，或询问清理/换端口/停止；启动后接口三步，界面三点可用备用浏览器工具；端口等待 360 秒；第 2 步登录前记录应用日志字节偏移，响应后只读新增切片并用 `classify_login.py` 分类
+- [ ] 7. 未跳过验证时，启动前检查运行时有效端口；占用时按 `ALLOW_KILL_PORT` 字面规则清理，或询问清理/换端口/停止；启动后接口三步，界面三点可用备用浏览器工具；端口等待 360 秒；第 2 步登录前记录应用日志字节偏移，响应后只读新增切片；登录失败时用 `classify_login.py` 分类；成功不跑分类器
 - [ ] 8. 身份迁移提交询问后写完成报告
 ```
 
@@ -208,13 +208,13 @@ python3 scripts/write_openspec.py --out openspec/config.yaml --dialect ${fan|yud
 
 ### 登录失败分类
 
-第 2 步接口或浏览器登录失败时，只根据响应与本次请求之后新增的后端应用日志分类；不新增数据库直连、不写库、不修改日志文件。发出登录请求前记录该应用日志当前的字节长度（offset）；响应后只读该 offset 之后的新增切片并运行：
+成功后不跑本分类器：第 2 步登录成功的判定仍是 HTTP 200、`code` 为 0 且 `data.accessToken` 非空，成功时报告写登录成功，不写 `unclassified`；HTTP 200、`code` 为 0 但 `data.accessToken` 为空时报告“登录响应缺少 accessToken”，同样不跑分类器。第 2 步接口或浏览器登录失败时，只根据响应与本次请求之后新增的后端应用日志分类；不新增数据库直连、不写库、不修改日志文件。发出登录请求前记录该应用日志当前的字节长度（offset）；响应后只读该 offset 之后的新增切片并运行：
 
 ```bash
 python3 <skills-root>/f-boot-init/scripts/classify_login.py --http-status <HTTP> --code <code> --msg <msg> --log-file <应用日志> --offset <offset>
 ```
 
-脚本只读日志并输出以下四个类别之一：
+脚本只读日志，失败时输出以下四个类别之一；成功响应若被调用则打印 `success`（退出 0，不进入失败类别）：
 
 - `infra_failure`：新增切片含 `Unknown database`、数据库连接失败或 Redis 失败。即使业务码是 `1002000000` 也先归此类；沿用 `stop-all`、跳过接口和界面并询问是否授权建库的规则。预检因没有客户端而跳过、启动后日志出现 `Unknown database` 时，仍按开场授权处理：已授权则在具备客户端或 Docker 时建库并重跑阶段 7；仍无法建库则弹出选择框。未授权则再问是否建库。不得在未授权时建库，也不得在已授权且工具可用时拒绝建库。
 - `authentication_rejected_with_user_row`：HTTP 200、`code=1002000000`、无上述基础设施失败标记，且新增切片中 `AdminUserMapper.selectList` 查询块在自身结束处显示 `Total: 1`。只报告“查询返回 1 个同名用户行且认证被拒绝”，不推断口令被谁修改。
@@ -243,7 +243,7 @@ JCE 失败时只在运行时 env 改 `JAVA_HOME` 后重试一次。
 
 报告列出后端与前端两个 env：两份真实运行时 env 的 `ALLOW_KILL_PORT` 键名与值都要写（未授权或空值也要列出），以及本次是否获得用户明确授权、是否写入或保留了已有非空值；只写键名与值，不写其它 env 内容或口令。同时列出实际 `SERVER_PORT`、`VITE_PORT`、`VITE_PROXY_TARGET` 键名与值。
 
-阶段 7 登录验证报告写：应用日志路径、登录请求前字节偏移、响应后只读新增切片是否可读，以及 `classify_login.py` 打印的类别；命令行只打印类别，证据摘要取自分类器返回的 `evidence` 或另行观察的日志片段。按类别附 HTTP 状态、`code`、`msg`。`infra_failure` 写命中标记（如 `Unknown database`）、已 `stop-all`、是否已按授权建库或询问是否授权建库。只有 `authentication_rejected_with_user_row` 与 `authentication_rejected` 写上述管理员初始化说明与“授权处理管理员账号/口令”“改用全新数据库重验”两个选项，并按 `未建库、未改表结构、未重置口令` 与 `区分应用登录审计日志`、`不自动重置口令`、`不混淆应用登录审计日志` 的用词说明；前者只写查询返回 1 个同名用户行且认证被拒绝，后者不断言用户存在或不存在。`unclassified` 只写 HTTP/code/msg 与未分类/证据不足，不附管理员选项、不断言用户存在或不存在，也不据此要求建库。报告不写口令。
+阶段 7 登录验证报告：成功写登录成功，不写 `unclassified`；失败时写应用日志路径、登录请求前字节偏移、响应后只读新增切片是否可读及 `classify_login.py` 打印的类别。命令行只打印类别，证据摘要取自分类器返回的 `evidence` 或另行观察的日志片段。按类别附 HTTP 状态、`code`、`msg`。`infra_failure` 写命中标记（如 `Unknown database`）、已 `stop-all`、是否已按授权建库或询问是否授权建库。只有 `authentication_rejected_with_user_row` 与 `authentication_rejected` 写上述管理员初始化说明与“授权处理管理员账号/口令”“改用全新数据库重验”两个选项，并按 `未建库、未改表结构、未重置口令` 与 `区分应用登录审计日志`、`不自动重置口令`、`不混淆应用登录审计日志` 的用词说明；前者只写查询返回 1 个同名用户行且认证被拒绝，后者不断言用户存在或不存在。`unclassified` 只写 HTTP/code/msg 与未分类/证据不足，不附管理员选项、不断言用户存在或不存在，也不据此要求建库。报告不写口令。
 
 ## 合理化
 
