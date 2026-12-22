@@ -319,3 +319,5 @@ Java `run` 用全限定主类名。`jar` 用 `target/<finalName>.jar`，工作�
 运行项放在静态项全部通过之后：
 
 - [ ] 逐个空跑 `*-status`：只报告状态，不启动应用进程；`run/` 下不出现新 PID 或 launcher 文件，`logs/` 不新增启动输出
+
+静态项核对对象是 `config/<app>.env.example`，不要求真实 `config/<app>.env` 事先存在。`*-status` 空跑会经 `ensure_env_file` 从 example 创建真实 env，这是运行时正常行为；创建出的真实 env 随后由初始化填写，不因该副作用判失败。

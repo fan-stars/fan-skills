@@ -166,7 +166,7 @@
 
 #### 主要覆盖内容
 
-覆盖闭包解析停止、开场两问、Docker 目录收取与 MySQL 查找、选定后 --source/--container 钉住实例、未解析 compose 口令询问、MYSQL_PWD 与 password-file 重跑、模板拉取与 origin 改名、双目标远程与仓库名解析比对及不一致确认、模板写出命令 write_templates.py、工作区根 .gitignore、身份迁移与 check_identity 扫描、JDK 门禁含 $HOME/devenvi、packageManager 核验与 corepack 询问、Node engines 预检、后端 package 与前端 build:prod、运行时脚本与 FAN_DB_*、运行前复查静态项与 *-status 空跑、确认换端口时覆盖 SERVER_PORT、VITE_PORT 与 VITE_PROXY_TARGET、已有库四选项与新库名校验、确定性骨架、start-all 与三步接口、浏览器备用顺序、登录成功不跑分类器、身份迁移提交三选项、RED-CO-04 与测试线报告及完成报告。
+覆盖闭包解析停止、开场两问、Docker 目录收取与 MySQL 查找、选定后 --source/--container 钉住实例、未解析 compose 口令询问、MYSQL_PWD 与 password-file 重跑、模板拉取与 origin 改名、双目标远程与仓库名解析比对及不一致确认、模板写出命令 write_templates.py、工作区根 .gitignore、身份迁移与 check_identity 扫描、JDK 门禁含 $HOME/devenvi、packageManager 核验与 corepack 询问、Node engines 预检、后端 package 与前端 build:prod、运行时脚本与 FAN_DB_*、运行前复查静态项与 *-status 空跑（静态项核对 env.example，不要求真实 env 事先存在）、确认换端口时覆盖 SERVER_PORT、VITE_PORT 与 VITE_PROXY_TARGET、已有库四选项与新库名校验、确定性骨架、start-all 与三步接口、浏览器备用顺序、登录成功不跑分类器、身份迁移提交三选项、RED-CO-04 与测试线报告及完成报告。
 
 #### 注意事项
 
@@ -226,11 +226,11 @@
 
 #### 主要覆盖内容
 
-覆盖候选根判定、Java 与 Node 主入口及脚本基名、run 与 jar 命令、PID 停止算法、gitignore 规则、再次生成差异确认、env example 键收集（含 SERVER_PORT、VITE_PORT、VITE_PROXY_TARGET）、空 FAN_DB_PASSWORD 仍导出，以及 macOS、Linux、Windows 三平台 ALLOW_KILL_PORT 字面读取、端口探测三态、共享探测失败关闭、Linux /proc socket inode 到 /proc/<pid>/fd 的归属映射与已知 PID 保留、confirm_port 自身确认与快速失败、命令行审计、发信号前复核、宽限期后仅对同一 PID 强制停止与停止后复测；还包括 reference.md 的 ## 7. 生成前复查（静态项先于首次 *-status、JAVA_HOME= 仅在 JAVA_REQUIRED 非空时出现、bash -n 与 Parser.ParseFile）。细节见 reference.md、examples.md 与 templates 下三份进程库。
+覆盖候选根判定、Java 与 Node 主入口及脚本基名、run 与 jar 命令、PID 停止算法、gitignore 规则、再次生成差异确认、env example 键收集（含 SERVER_PORT、VITE_PORT、VITE_PROXY_TARGET）、空 FAN_DB_PASSWORD 仍导出，以及 macOS、Linux、Windows 三平台 ALLOW_KILL_PORT 字面读取、端口探测三态、共享探测失败关闭、Linux /proc socket inode 到 /proc/<pid>/fd 的归属映射与已知 PID 保留、confirm_port 自身确认与快速失败、命令行审计、发信号前复核、宽限期后仅对同一 PID 强制停止与停止后复测；还包括 reference.md 的 ## 7. 生成前复查（静态项先于首次 *-status、JAVA_HOME= 仅在 JAVA_REQUIRED 非空时出现、bash -n 与 Parser.ParseFile；核对对象为 config/<app>.env.example，不要求真实 env 事先存在，*-status 经 ensure_env_file 创建真实 env 属正常行为）。细节见 reference.md、examples.md 与 templates 下三份进程库。
 
 #### 注意事项
 
-不改项目既有配置与源文件；主入口不明确时只列候选并等待。禁止 killall、pkill、taskkill /IM java 和按进程名模糊匹配。ALLOW_KILL_PORT 默认关闭，不得从 shell 环境继承；缺失、空值、0、change-me、多行或其它值都不开启，后端与前端 env 各自只管自己的端口。空 SERVER_PORT 仍跳过，yaml 或缺省端口保持有效；非空 SERVER_PORT 才覆盖。空 FAN_DB_PASSWORD 必须导出空字符串，Windows PowerShell 5.1 用 Win32 SetEnvironmentVariable 写入空值。无论开关开启还是关闭，端口探测不可读、占用却取不到完整 PID、Linux inode 无法映射到可读 /proc/<pid>/fd 或 fd 不可读都按失败关闭，不当作空闲也不清理；映射不完整时保留已知 PID，confirm_port 先识别本应用 PID，命中即成功，未命中且占用或不可读立即失败不等待超时；开启后 PID 消失或变化、出现新的监听 PID 也要停止，不扩大到父进程或其它端口。已有脚本不一致先展示 diff，真实 env 永不覆盖。三份进程库必须原样复制。生成前复查先完成全部静态项再空跑 *-status；本机没有 PowerShell 时静态核对并在交付说明写明未实机验证；JAVA_HOME= 仅在 JAVA_REQUIRED 非空时写入空值。Windows 运行时仅静态检查，未实机执行；Fan 本地自建 skill。 Step 7 不复述共享清单条目，静态项与运行项只在 reference.md 维护。
+不改项目既有配置与源文件；主入口不明确时只列候选并等待。禁止 killall、pkill、taskkill /IM java 和按进程名模糊匹配。ALLOW_KILL_PORT 默认关闭，不得从 shell 环境继承；缺失、空值、0、change-me、多行或其它值都不开启，后端与前端 env 各自只管自己的端口。空 SERVER_PORT 仍跳过，yaml 或缺省端口保持有效；非空 SERVER_PORT 才覆盖。空 FAN_DB_PASSWORD 必须导出空字符串，Windows PowerShell 5.1 用 Win32 SetEnvironmentVariable 写入空值。无论开关开启还是关闭，端口探测不可读、占用却取不到完整 PID、Linux inode 无法映射到可读 /proc/<pid>/fd 或 fd 不可读都按失败关闭，不当作空闲也不清理；映射不完整时保留已知 PID，confirm_port 先识别本应用 PID，命中即成功，未命中且占用或不可读立即失败不等待超时；开启后 PID 消失或变化、出现新的监听 PID 也要停止，不扩大到父进程或其它端口。已有脚本不一致先展示 diff，真实 env 永不覆盖。三份进程库必须原样复制。生成前复查先完成全部静态项再空跑 *-status；本机没有 PowerShell 时静态核对并在交付说明写明未实机验证；JAVA_HOME= 仅在 JAVA_REQUIRED 非空时写入空值。Windows 运行时仅静态检查，未实机执行；Fan 本地自建 skill。 Step 7 只指向共享清单并保留交付/声明，静态项与运行项只在 reference.md 维护。静态项核对 config/<app>.env.example，不要求真实 config/<app>.env 事先存在；*-status 经 ensure_env_file 从 example 创建真实 env 属正常行为，随后由初始化填写，不因该副作用判失败。
 
 ### `f-workspace-git`
 
@@ -238,7 +238,7 @@
 
 #### 核心能力
 
-没有结构化策略时只返回现场查询并拒绝写入。决策存在时先匹配授权，再复核项目根、仓根、HEAD、分支、引用和路径范围。祖仓写入若包含子仓路径、切换祖仓分支或创建祖仓 worktree，拒绝且不改 Git。缺文件时用 scripts/write_templates.py --workspace <工作区根> [--templates-dir <目录>] 整份写出 f-workspace-rules 的原始模板，写到判定出的工作区根，不写到祖先仓根；只写缺失的 AGENTS.md 或 openspec/config.yaml，已有文件不覆盖，写出后逐字节比对，不一致删除本次新写文件并非零退出，模板目录缺失退出 2。 目标路径已有目录、FIFO 等非普通文件或符号链接时非零失败且不写入，不静默跳过；失败回滚删除本次新建文件并移除本次新建的空目录（如 openspec/）。
+没有结构化策略时只返回现场查询并拒绝写入。决策存在时先匹配授权，再复核项目根、仓根、HEAD、分支、引用和路径范围。祖仓写入若包含子仓路径、切换祖仓分支或创建祖仓 worktree，拒绝且不改 Git。缺文件时用 scripts/write_templates.py --workspace <工作区根> [--templates-dir <目录>] 整份写出 f-workspace-rules 的原始模板，写到判定出的工作区根，不写到祖先仓根；只写缺失的 AGENTS.md 或 openspec/config.yaml，已有文件不覆盖，写出后逐字节比对，不一致删除本次新写文件并非零退出，模板目录缺失退出 2。 目标路径已有目录、FIFO 等非普通文件或符号链接时非零失败且不写入，不静默跳过；父目录或工作区路径含符号链接时同样拒绝写穿，失败回滚删除本次新建文件并移除本次新建的空目录（如 openspec/）。
 
 #### 适用场景
 
@@ -246,11 +246,11 @@
 
 #### 主要覆盖内容
 
-覆盖 RED-CO-01 至 RED-CO-05、五步检出判断、开发线与测试线来源，以及现场复核脚本；还覆盖原始模板写出命令 write_templates.py 的只写缺失文件、不覆盖已有文件、逐字节比对失败回滚与模板目录缺失退出码。测试线不存在时不创建。空 .git 且 toplevel 指向祖先仓时，工作区仍是该目录。 覆盖非普通目标（目录、FIFO）与符号链接目标非零拒绝、部分已存在时只写缺失文件、失败回滚删除本次新建文件及新建空目录。
+覆盖 RED-CO-01 至 RED-CO-05、五步检出判断、开发线与测试线来源，以及现场复核脚本；还覆盖原始模板写出命令 write_templates.py 的只写缺失文件、不覆盖已有文件、逐字节比对失败回滚与模板目录缺失退出码。测试线不存在时不创建。空 .git 且 toplevel 指向祖先仓时，工作区仍是该目录。 覆盖非普通目标（目录、FIFO）与符号链接目标非零拒绝、父目录符号链接拒绝写穿、空 .git 目录不误判为嵌套仓、部分已存在时只写缺失文件、失败回滚删除本次新建文件及新建空目录。
 
 #### 注意事项
 
-不写规则文件，不调用 f-boot-rules，不读 dialects.yaml。文档没写分支名时只读 project.yaml 的 development、feature、featureTest。未点名不 push。子仓要同时开发另一条分支时，只用该子仓根下的 .worktrees。write_templates.py 不手工复制或改写已有模板，模板目录缺失退出 2，写出不一致时删除本次新写文件并非零退出。 非普通文件与符号链接目标不得当成已有文件跳过，必须非零退出并说明目标不是普通文件；回滚不得删除原有文件或目录。
+不写规则文件，不调用 f-boot-rules，不读 dialects.yaml。文档没写分支名时只读 project.yaml 的 development、feature、featureTest。未点名不 push。子仓要同时开发另一条分支时，只用该子仓根下的 .worktrees。write_templates.py 不手工复制或改写已有模板，模板目录缺失退出 2，写出不一致时删除本次新写文件并非零退出。 非普通文件与符号链接目标不得当成已有文件跳过，必须非零退出并说明目标不是普通文件；父目录或工作区路径含符号链接也拒绝写入。空 .git 目录按 rev-parse --show-toplevel 比对判定，不算子仓；回滚不得删除原有文件或目录。
 
 ### `f-workspace-rules`
 

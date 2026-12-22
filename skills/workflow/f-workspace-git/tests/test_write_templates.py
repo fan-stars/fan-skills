@@ -126,6 +126,57 @@ class WriteTemplatesTest(unittest.TestCase):
             self.assertFalse((start / "AGENTS.md").exists())
             self.assertFalse((ancestor / "AGENTS.md").exists())
 
+    def test_workspace_leaf_with_empty_git_dir_resolves_to_leaf(self):
+        module = load_module()
+        with tempfile.TemporaryDirectory() as raw:
+            ancestor = Path(raw) / "ancestor"
+            ancestor.mkdir()
+            subprocess.check_call(["git", "init", "-q", str(ancestor)])
+            ws = ancestor / "project"
+            ws.mkdir()
+            (ws / ".git").mkdir()
+            add_workspace_marker(ws)
+            code, _out, err = run_main(module, ["--workspace", str(ws)])
+            self.assertEqual(code, 0, err)
+            self.assertTrue((ws / "AGENTS.md").is_file())
+            self.assertTrue((ws / "openspec" / "config.yaml").is_file())
+            self.assertFalse((ancestor / "AGENTS.md").exists())
+            self.assertFalse((ancestor / "openspec" / "config.yaml").exists())
+
+    def test_symlinked_openspec_directory_fails_without_writing_outside(self):
+        module = load_module()
+        with tempfile.TemporaryDirectory() as raw:
+            root = Path(raw)
+            ws = root / "ws"
+            ws.mkdir()
+            add_workspace_marker(ws)
+            outside = root / "outside"
+            outside.mkdir()
+            (ws / "openspec").symlink_to(outside, target_is_directory=True)
+            code, out, err = run_main(module, ["--workspace", str(ws)])
+            self.assertNotEqual(code, 0)
+            self.assertEqual(out, "")
+            self.assertIn("openspec", err)
+            self.assertIn("符号链接", err)
+            self.assertTrue((ws / "openspec").is_symlink())
+            self.assertFalse((ws / "AGENTS.md").exists())
+            self.assertFalse((outside / "config.yaml").exists())
+
+    def test_symlinked_workspace_path_writes_into_real_workspace(self):
+        module = load_module()
+        with tempfile.TemporaryDirectory() as raw:
+            root = Path(raw)
+            ws = root / "ws"
+            ws.mkdir()
+            add_workspace_marker(ws)
+            link = root / "ws-link"
+            link.symlink_to(ws, target_is_directory=True)
+            code, _out, err = run_main(module, ["--workspace", str(link)])
+            self.assertEqual(code, 0, err)
+            self.assertTrue((ws / "AGENTS.md").is_file())
+            self.assertTrue((ws / "openspec" / "config.yaml").is_file())
+            self.assertFalse((root / "AGENTS.md").exists())
+
     def test_non_regular_existing_targets_fail_without_writing(self):
         module = load_module()
         for rel in ("AGENTS.md", "openspec/config.yaml"):

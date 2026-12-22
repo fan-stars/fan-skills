@@ -277,7 +277,7 @@ git:
 
 ## 运行脚本生成前复查
 
-阶段 5 调用 `f-project-runtime-manager` 后，脚本按该技能 `reference.md` 的 `## 7. 生成前复查` 核对，不在本文件复制第二份清单。静态项必须在首次 `*-status` 前完成；任一项失败停在阶段 5，不写初始化要写的真实 env 字段，不进入阶段 6。
+阶段 5 调用 `f-project-runtime-manager` 后，脚本按该技能 `reference.md` 的 `## 7. 生成前复查` 核对，不在本文件复制第二份清单。静态项必须在首次 `*-status` 前完成；任一项失败停在阶段 5，不写初始化要写的真实 env 字段，不进入阶段 6。静态项核对 `config/<app>.env.example`，不要求真实 `config/<app>.env` 事先存在；`*-status` 经 `ensure_env_file` 创建真实 env 属正常行为，随后由本技能填写，不因该副作用判失败。
 
 ## 库查找、口令重读与建库
 
