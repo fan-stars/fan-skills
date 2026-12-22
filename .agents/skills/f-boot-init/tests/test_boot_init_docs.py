@@ -433,6 +433,7 @@ class BootInitConfirmFlowDocsTest(unittest.TestCase):
         )
         self.assertIn("默认浏览器工具", self.skill)
         self.assertIn("command -v agent-browser", self.skill)
+        self.assertIn("Windows", self.skill)
 
     def test_mysql_write_empty_password_and_existing_db_choices(self):
         self.assertIn("FAN_DB_HOST", self.skill)
