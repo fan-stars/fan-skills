@@ -1488,6 +1488,47 @@ function Test-PnpmLeafName([string]$Bin) {
     return ($leaf -eq 'pnpm' -or $leaf -eq 'pnpm.exe' -or $leaf -eq 'pnpm.cmd' -or $leaf -eq 'pnpm.bat')
 }
 
+function Get-CmdFileEncoding {
+    $codePage = 0
+    try {
+        $nls = Get-ItemProperty -LiteralPath 'HKLM:\SYSTEM\CurrentControlSet\Control\Nls\CodePage' -ErrorAction Stop
+        $raw = [string]$nls.OEMCP
+        if ($raw -match '^[0-9]+$') { $codePage = [int]$raw }
+    } catch {
+        $codePage = 0
+    }
+    $encoder = New-Object System.Text.EncoderExceptionFallback
+    $decoder = New-Object System.Text.DecoderExceptionFallback
+    if ($codePage -gt 0) {
+        try {
+            return [System.Text.Encoding]::GetEncoding($codePage, $encoder, $decoder)
+        } catch {
+            $codePage = 0
+        }
+    }
+    return [System.Text.Encoding]::GetEncoding([System.Text.Encoding]::Default.CodePage, $encoder, $decoder)
+}
+
+function Write-PnpmCmdShim([string]$Path, [string]$Text) {
+    $encoding = Get-CmdFileEncoding
+    $bytes = $null
+    try {
+        $bytes = $encoding.GetBytes($Text)
+    } catch {
+        die '无法把 pnpm 路径写入垫片：当前系统代码页无法表示该路径'
+    }
+    $roundtrip = ''
+    try {
+        $roundtrip = $encoding.GetString($bytes)
+    } catch {
+        die '无法把 pnpm 路径写入垫片：当前系统代码页无法表示该路径'
+    }
+    if ($roundtrip -cne $Text) {
+        die '无法把 pnpm 路径写入垫片：当前系统代码页无法表示该路径'
+    }
+    [System.IO.File]::WriteAllBytes($Path, $bytes)
+}
+
 function Activate-Pnpm([string]$Bin) {
     if ([string]::IsNullOrWhiteSpace($Bin)) { die '找不到声明版本的 pnpm' }
     $ext = [System.IO.Path]::GetExtension($Bin)
@@ -1509,8 +1550,7 @@ function Activate-Pnpm([string]$Bin) {
     } else {
         $line = '@echo off' + "`r`n" + $quoted + ' %*' + "`r`n"
     }
-    $utf8 = New-Object System.Text.UTF8Encoding $true
-    [System.IO.File]::WriteAllText((Join-Path $shimDir 'pnpm.cmd'), $line, $utf8)
+    Write-PnpmCmdShim (Join-Path $shimDir 'pnpm.cmd') $line
     $env:PATH = $shimDir + ';' + $env:PATH
 }
 

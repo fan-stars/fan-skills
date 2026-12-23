@@ -10,6 +10,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 LINUX_TEMPLATE = ROOT / "templates" / "linux" / "common.sh"
 MAC_TEMPLATE = ROOT / "templates" / "macos" / "common.sh"
+WIN_TEMPLATE = ROOT / "templates" / "windows" / "common.ps1"
 BASH = shutil.which("bash") or "/bin/bash"
 REAL_READLINK = shutil.which("readlink") or "/usr/bin/readlink"
 
@@ -559,6 +560,39 @@ class ToolchainResolveTests(unittest.TestCase):
             "11.16.0",
             "undeclared packageManager must keep PATH pnpm, stdout=%r stderr=%r"
             % (result.stdout, result.stderr),
+        )
+
+    def test_windows_pnpm_shim_uses_cmd_encoding_without_utf8_bom(self):
+        text = WIN_TEMPLATE.read_text(encoding="utf-8")
+        start = text.index("function Get-CmdFileEncoding")
+        end = text.index("function setup_pnpm")
+        body = text[start:end]
+        self.assertIn("function Write-PnpmCmdShim", body)
+        self.assertIn("function Activate-Pnpm", body)
+        self.assertIn("Write-PnpmCmdShim", body[body.index("function Activate-Pnpm") :])
+        self.assertNotRegex(
+            body,
+            r"UTF8Encoding\s+\$true",
+            "pnpm.cmd must not be written with a UTF-8 BOM; cmd.exe treats BOM as a bad first command",
+        )
+        self.assertNotIn(
+            "Encoding]::UTF8",
+            body,
+            "pnpm.cmd must use an encoding cmd.exe on Windows PowerShell 5.1 can parse",
+        )
+        self.assertTrue(
+            ("OEMCP" in body) or ("GetOEMCP" in body) or ("Encoding]::Default" in body),
+            "pnpm.cmd must be written as OEM or system ANSI, body=%r" % body,
+        )
+        self.assertIn(
+            "WriteAllBytes",
+            body,
+            "pnpm.cmd must be written as raw encoded bytes without a BOM",
+        )
+        self.assertRegex(
+            body,
+            r"无法把 pnpm 路径写入垫片",
+            "unencodable non-ASCII cache paths must fail with a clear message",
         )
 
 
