@@ -778,7 +778,9 @@ resolve_java_home() {
     "$HOME"/Library/Java/JavaVirtualMachines/*/Contents/Home \
     /opt/homebrew/opt/openjdk*/libexec/openjdk.jdk/Contents/Home \
     "$HOME"/.sdkman/candidates/java/* \
-    /usr/lib/jvm/*; do
+    /usr/lib/jvm/* \
+    "$HOME"/devenvi \
+    "$HOME"/devenvi/jdk*; do
     [[ -d "$cand" && -x "$cand/bin/java" ]] || continue
     major="$(java_major_of "$cand" 2>/dev/null || true)"
     [[ -n "$major" && "$major" -ge "$required" && "$major" -lt "$best_major" ]] || continue

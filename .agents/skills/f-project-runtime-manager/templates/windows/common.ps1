@@ -1169,6 +1169,18 @@ function Resolve-JavaHome([string]$Required) {
     foreach ($vendor in @('Java', 'Eclipse Adoptium', 'Microsoft', 'Amazon Corretto', 'Zulu', 'BellSoft', 'SapMachine')) {
         Add-JavaHomes (Join-Path $programFiles $vendor) $homes
     }
+    $userHome = [string]$HOME
+    if ([string]::IsNullOrWhiteSpace($userHome)) { $userHome = [string]$env:USERPROFILE }
+    $devenvi = Join-Path $userHome 'devenvi'
+    $devenviExe = Join-Path $devenvi 'bin\java.exe'
+    if (Test-Path -LiteralPath $devenviExe) { [void]$homes.Add($devenvi) }
+    if (Test-Path -LiteralPath $devenvi) {
+        foreach ($child in @(Get-ChildItem -LiteralPath $devenvi -Directory -ErrorAction SilentlyContinue | Sort-Object Name)) {
+            if ($child.Name -notlike 'jdk*') { continue }
+            $exe = Join-Path $child.FullName 'bin\java.exe'
+            if (Test-Path -LiteralPath $exe) { [void]$homes.Add($child.FullName) }
+        }
+    }
     $best = ''
     $bestMajor = 999
     foreach ($jdkHome in @($homes)) {

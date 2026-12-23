@@ -901,7 +901,10 @@ resolve_java_home() {
   for cand in \
     /usr/lib/jvm/* \
     /usr/lib64/jvm/* \
-    /usr/java/*; do
+    /usr/java/* \
+    "$HOME"/.sdkman/candidates/java/* \
+    "$HOME"/devenvi \
+    "$HOME"/devenvi/jdk*; do
     [[ -d "$cand" && -x "$cand/bin/java" ]] || continue
     major="$(java_major_of "$cand" 2>/dev/null || true)"
     [[ -n "$major" && "$major" -ge "$required" && "$major" -lt "$best_major" ]] || continue
