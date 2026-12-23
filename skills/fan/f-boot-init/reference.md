@@ -319,7 +319,7 @@ MYSQL_PWD=<口令> python3 <skills-root>/f-boot-init/scripts/resolve_mysql.py --
 python3 <skills-root>/f-boot-init/scripts/check_node_engines.py --package-json <FRONTEND_DIR>/package.json --pnpm <已验证路径>
 ```
 
-后续 `pnpm install`、`pnpm build:prod` 和 `start-all` 把该 pnpm 所在目录放到 PATH 前面。`node_modules` 缺失时的自动 install 使用同一可执行文件。
+后续 `pnpm install` 与 `pnpm build:prod` 仍使用该已验证 pnpm。未声明 `packageManager` 时，阶段 4 仍允许 PATH 上的 pnpm。`start-all` 由运行时进程库按 `packageManager` 解析；`node_modules` 缺失时的自动 install 也走同一套解析。初始化不得把本机 pnpm 绝对路径写进提交物。
 
 ## 身份迁移提交
 

@@ -778,7 +778,9 @@ resolve_java_home() {
     "$HOME"/Library/Java/JavaVirtualMachines/*/Contents/Home \
     /opt/homebrew/opt/openjdk*/libexec/openjdk.jdk/Contents/Home \
     "$HOME"/.sdkman/candidates/java/* \
-    /usr/lib/jvm/*; do
+    /usr/lib/jvm/* \
+    "$HOME"/devenvi \
+    "$HOME"/devenvi/jdk*; do
     [[ -d "$cand" && -x "$cand/bin/java" ]] || continue
     major="$(java_major_of "$cand" 2>/dev/null || true)"
     [[ -n "$major" && "$major" -ge "$required" && "$major" -lt "$best_major" ]] || continue
@@ -800,6 +802,322 @@ setup_java() {
   export JAVA_HOME="$home"
   export PATH="$JAVA_HOME/bin:$PATH"
   echo "JAVA_HOME=$JAVA_HOME"
+}
+
+cmd_is_mvn() {
+  case "$1" in
+    mvn|mvn.cmd) return 0 ;;
+  esac
+  return 1
+}
+
+java_arrays_call_mvn() {
+  if array_ready JAVA_PREPARE_ARGV && [[ "${#JAVA_PREPARE_ARGV[@]}" -gt 0 ]] && cmd_is_mvn "${JAVA_PREPARE_ARGV[0]}"; then
+    return 0
+  fi
+  if array_ready JAVA_RUN_ARGV && [[ "${#JAVA_RUN_ARGV[@]}" -gt 0 ]] && cmd_is_mvn "${JAVA_RUN_ARGV[0]}"; then
+    return 0
+  fi
+  if array_ready JAVA_PACKAGE_ARGV && [[ "${#JAVA_PACKAGE_ARGV[@]}" -gt 0 ]] && cmd_is_mvn "${JAVA_PACKAGE_ARGV[0]}"; then
+    return 0
+  fi
+  return 1
+}
+
+real_path() {
+  local path="$1" target="" dir="" hops=0 seen=""
+  [[ -n "$path" ]] || return 1
+  while [[ -L "$path" ]]; do
+    hops=$((hops + 1))
+    [[ "$hops" -le 40 ]] || return 1
+    case "$seen" in
+      *$'\n'"$path"$'\n'*) return 1 ;;
+    esac
+    seen="$seen"$'\n'"$path"
+    target="$(readlink "$path" 2>/dev/null || true)"
+    [[ -n "$target" ]] || break
+    case "$target" in
+      /*) path="$target" ;;
+      *) path="$(dirname "$path")/$target" ;;
+    esac
+  done
+  dir="$(dirname "$path")"
+  dir="$(cd "$dir" 2>/dev/null && pwd)" || return 1
+  printf '%s\n' "$dir/$(basename "$path")"
+}
+
+maven_home_from_bin() {
+  local bin="$1" resolved=""
+  [[ -n "$bin" ]] || return 1
+  resolved="$(real_path "$bin" 2>/dev/null || true)"
+  if [[ -z "$resolved" ]]; then
+    resolved="$bin"
+  fi
+  case "$resolved" in
+    */bin/mvn|*/bin/mvn.cmd)
+      printf '%s\n' "${resolved%/bin/mvn*}"
+      ;;
+    *)
+      return 1
+      ;;
+  esac
+}
+
+resolve_maven_home() {
+  local cand=""
+  for cand in "$HOME"/devenvi/apache-maven-*; do
+    [[ -d "$cand" && -x "$cand/bin/mvn" ]] || continue
+    printf '%s\n' "$cand"
+    return 0
+  done
+  return 1
+}
+
+setup_maven() {
+  local home="" bin="" bindir=""
+  java_arrays_call_mvn || return 0
+  if [[ -n "${MAVEN_HOME:-}" && -x "$MAVEN_HOME/bin/mvn" ]]; then
+    export MAVEN_HOME
+    export PATH="$MAVEN_HOME/bin:$PATH"
+    echo "MAVEN_HOME=$MAVEN_HOME"
+    return 0
+  fi
+  bin="$(command -v mvn 2>/dev/null || true)"
+  if [[ -n "$bin" && -x "$bin" ]]; then
+    home="$(maven_home_from_bin "$bin" || true)"
+    if [[ -n "$home" && -x "$home/bin/mvn" ]]; then
+      export MAVEN_HOME="$home"
+      export PATH="$MAVEN_HOME/bin:$PATH"
+      echo "MAVEN_HOME=$MAVEN_HOME"
+      return 0
+    fi
+    bindir="${bin%/*}"
+    [[ "$bindir" != "$bin" ]] || bindir="."
+    export PATH="$bindir:$PATH"
+    return 0
+  fi
+  home="$(resolve_maven_home || true)"
+  if [[ -z "$home" ]]; then
+    die "找不到 Maven；把 MAVEN_HOME 写到 ${ENV_FILE:-该应用真实 env}"
+  fi
+  export MAVEN_HOME="$home"
+  export PATH="$MAVEN_HOME/bin:$PATH"
+  echo "MAVEN_HOME=$MAVEN_HOME"
+}
+
+pnpm_shell_quote() {
+  printf "'%s'" "${1//\'/\'\\\'\'}"
+}
+
+read_package_manager_field() {
+  local file="$1" py=""
+  [[ -f "$file" ]] || return 2
+  if command -v python3 >/dev/null 2>&1; then
+    py="python3"
+  elif command -v python >/dev/null 2>&1; then
+    py="python"
+  else
+    die "需要 python3 才能读取 package.json 的 packageManager"
+  fi
+  "$py" - "$file" <<'PY'
+import json
+import sys
+
+path = sys.argv[1]
+try:
+    with open(path, encoding="utf-8") as handle:
+        data = json.load(handle)
+except Exception as error:
+    sys.stderr.write("无法读取 package.json: %s (%s)\n" % (path, error))
+    sys.exit(1)
+if not isinstance(data, dict) or "packageManager" not in data:
+    sys.exit(2)
+value = data.get("packageManager")
+if not isinstance(value, str):
+    sys.stdout.write("\n")
+    sys.exit(0)
+sys.stdout.write(value + "\n")
+PY
+}
+
+parse_declared_pnpm() {
+  local raw="$1"
+  if [[ "$raw" =~ ^pnpm@([0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?)(\+[0-9A-Za-z._-]+)?$ ]]; then
+    printf '%s\n' "${BASH_REMATCH[1]}"
+    return 0
+  fi
+  return 1
+}
+
+pnpm_resolved_path() {
+  local bin="$1" resolved=""
+  resolved="$(real_path "$bin" 2>/dev/null || true)"
+  if [[ -z "$resolved" ]]; then
+    resolved="$bin"
+  fi
+  printf '%s\n' "$resolved"
+}
+
+pnpm_is_corepack() {
+  local bin="$1" resolved=""
+  resolved="$(pnpm_resolved_path "$bin" || true)"
+  [[ -n "$resolved" ]] || resolved="$bin"
+  case "$bin:$resolved" in
+    *corepack*|*Corepack*) return 0 ;;
+  esac
+  if [[ -f "$resolved" ]] && grep -a -q -i corepack "$resolved" 2>/dev/null; then
+    return 0
+  fi
+  return 1
+}
+
+run_pnpm_bin() {
+  local bin="$1" probe_dir="" rc=0
+  shift
+  [[ -n "$bin" && -f "$bin" ]] || return 1
+  probe_dir="$(mktemp -d "${TMPDIR:-/tmp}/fan-pnpm-probe.XXXXXX")" || return 1
+  if [[ -x "$bin" ]]; then
+    (
+      cd "$probe_dir" || exit 1
+      COREPACK_ENABLE_NETWORK=0 "$bin" "$@"
+    )
+    rc=$?
+  else
+    case "$bin" in
+      *.cjs|*.mjs|*.js)
+        command -v node >/dev/null 2>&1 || {
+          rm -rf "$probe_dir"
+          return 1
+        }
+        (
+          cd "$probe_dir" || exit 1
+          COREPACK_ENABLE_NETWORK=0 node "$bin" "$@"
+        )
+        rc=$?
+        ;;
+      *)
+        rm -rf "$probe_dir"
+        return 1
+        ;;
+    esac
+  fi
+  rm -rf "$probe_dir"
+  return "$rc"
+}
+
+pnpm_reported_version() {
+  local bin="$1" out="" line=""
+  out="$(run_pnpm_bin "$bin" --version 2>/dev/null || true)"
+  while IFS= read -r line || [[ -n "$line" ]]; do
+    line="${line#"${line%%[![:space:]]*}"}"
+    line="${line%"${line##*[![:space:]]}"}"
+    [[ -n "$line" ]] || continue
+    if [[ "$line" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
+      printf '%s\n' "$line"
+      return 0
+    fi
+    return 1
+  done <<< "$out"
+  return 1
+}
+
+find_cached_pnpm() {
+  local version="$1" root="" name="" cand=""
+  for root in \
+    "${COREPACK_HOME:-}" \
+    "${XDG_CACHE_HOME:+$XDG_CACHE_HOME/node/corepack}" \
+    "$HOME/Library/Caches/node/corepack" \
+    "$HOME/.cache/node/corepack"; do
+    [[ -n "$root" ]] || continue
+    for name in pnpm pnpm.exe pnpm.cmd pnpm.cjs pnpm.mjs pnpm.js; do
+      cand="$root/v1/pnpm/$version/bin/$name"
+      [[ -f "$cand" ]] || continue
+      printf '%s\n' "$cand"
+      return 0
+    done
+  done
+  return 1
+}
+
+activate_pnpm() {
+  local bin="$1" name="" dir="" shimdir="" quoted=""
+  name="$(basename "$bin")"
+  if [[ "$name" == "pnpm" || "$name" == "pnpm.exe" || "$name" == "pnpm.cmd" ]]; then
+    dir="${bin%/*}"
+    [[ "$dir" != "$bin" ]] || dir="."
+    export PATH="$dir:$PATH"
+    return 0
+  fi
+  shimdir="$(mktemp -d "${TMPDIR:-/tmp}/fan-pnpm.XXXXXX")" || die "无法创建 pnpm 临时垫片目录"
+  quoted="$(pnpm_shell_quote "$bin")"
+  if [[ -x "$bin" ]]; then
+    printf '#!/bin/sh\nexec %s "$@"\n' "$quoted" > "$shimdir/pnpm"
+  else
+    printf '#!/bin/sh\nexec node %s "$@"\n' "$quoted" > "$shimdir/pnpm"
+  fi
+  chmod 755 "$shimdir/pnpm"
+  export PATH="$shimdir:$PATH"
+}
+
+setup_pnpm() {
+  local raw="" status=0 declared="" path_bin="" path_ver="" cached="" cached_ver="" seen=""
+  if [[ -z "${NODE_PM:-}" ]] && array_ready NODE_ARGV && [[ "${#NODE_ARGV[@]}" -gt 0 ]]; then
+    NODE_PM="${NODE_ARGV[0]}"
+  fi
+  [[ "${NODE_PM:-}" == "pnpm" ]] || return 0
+  if [[ -n "${WORK_DIR:-}" && -f "$WORK_DIR/package.json" ]]; then
+    status=0
+    raw="$(read_package_manager_field "$WORK_DIR/package.json")" || status=$?
+    if [[ "$status" -eq 1 ]]; then
+      die "无法读取 $WORK_DIR/package.json 的 packageManager"
+    fi
+    if [[ "$status" -eq 0 ]]; then
+      declared="$(parse_declared_pnpm "$raw" || true)"
+      if [[ -z "$declared" ]]; then
+        die "packageManager 必须是 pnpm@<semver> 或 pnpm@<semver>+<hash>，实际是 $raw"
+      fi
+    fi
+  fi
+  if [[ -z "$declared" && -n "${PACKAGE_DIR:-}" && -f "$PACKAGE_DIR/package.json" ]]; then
+    status=0
+    raw="$(read_package_manager_field "$PACKAGE_DIR/package.json")" || status=$?
+    if [[ "$status" -eq 1 ]]; then
+      die "无法读取 $PACKAGE_DIR/package.json 的 packageManager"
+    fi
+    if [[ "$status" -eq 0 ]]; then
+      declared="$(parse_declared_pnpm "$raw" || true)"
+      if [[ -z "$declared" ]]; then
+        die "packageManager 必须是 pnpm@<semver> 或 pnpm@<semver>+<hash>，实际是 $raw"
+      fi
+    fi
+  fi
+  if [[ -z "$declared" ]]; then
+    return 0
+  fi
+  path_bin="$(command -v pnpm 2>/dev/null || true)"
+  if [[ -n "$path_bin" ]] && ! pnpm_is_corepack "$path_bin"; then
+    path_ver="$(pnpm_reported_version "$path_bin" || true)"
+    if [[ "$path_ver" == "$declared" ]]; then
+      activate_pnpm "$path_bin"
+      return 0
+    fi
+    seen="$path_ver"
+  fi
+  cached="$(find_cached_pnpm "$declared" || true)"
+  if [[ -n "$cached" ]]; then
+    cached_ver="$(pnpm_reported_version "$cached" || true)"
+    if [[ "$cached_ver" == "$declared" ]]; then
+      activate_pnpm "$cached"
+      return 0
+    fi
+    if [[ -n "$cached_ver" ]]; then
+      seen="$cached_ver"
+    fi
+  fi
+  if [[ -z "$seen" ]]; then
+    seen="未找到"
+  fi
+  die "需要 pnpm $declared，实际看到的是 $seen"
 }
 
 run_logged() {
@@ -912,6 +1230,7 @@ runtime_start() {
   ensure_env_file
   load_env_file "$ENV_FILE"
   setup_java
+  setup_maven
   refuse_port_conflict
   printf '\n===== %s %s =====\n' "$mode" "$(date '+%Y-%m-%d %H:%M:%S')" >> "$LOG_FILE"
   if [[ "$APP_KIND" == "java" && "$mode" == "jar" ]]; then
@@ -921,6 +1240,7 @@ runtime_start() {
     start_java_run
     app_pid="$(read_pid_file "$PID_FILE")"
   else
+    setup_pnpm
     start_node
     app_pid="$(read_pid_file "$PID_FILE")"
   fi

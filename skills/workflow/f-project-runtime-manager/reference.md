@@ -140,7 +140,7 @@ scripts/runtime/*/logs/
 
 ## 6. 进程文件
 
-`macos` 的进程控制以 [templates/macos/common.sh](templates/macos/common.sh) 为准，生成时原样复制为 `scripts/runtime/macos/lib/common.sh`。`linux` 的进程控制以 [templates/linux/common.sh](templates/linux/common.sh) 为准，生成时原样复制为 `scripts/runtime/linux/lib/common.sh`。`windows` 的进程控制以 [templates/windows/common.ps1](templates/windows/common.ps1) 为准，生成时原样复制为 `scripts/runtime/windows/lib/common.ps1`。不要改写这三份进程库，也不要跨系统复制。6.2 与 6.3 是 bash 进程库的行为；平台差别在 6.5、6.6 与 6.7，端口清理开关见 6.8。
+`macos` 的进程控制以 [templates/macos/common.sh](templates/macos/common.sh) 为准，生成时原样复制为 `scripts/runtime/macos/lib/common.sh`。`linux` 的进程控制以 [templates/linux/common.sh](templates/linux/common.sh) 为准，生成时原样复制为 `scripts/runtime/linux/lib/common.sh`。`windows` 的进程控制以 [templates/windows/common.ps1](templates/windows/common.ps1) 为准，生成时原样复制为 `scripts/runtime/windows/lib/common.ps1`。不要改写这三份进程库，也不要跨系统复制。6.2 与 6.3 是 bash 进程库的行为；平台差别在 6.5、6.6 与 6.7，端口清理开关见 6.8，启动时工具链解析见 6.9。
 
 | 文件 | 内容 |
 | --- | --- |
@@ -234,7 +234,7 @@ Node 的应用进程是 dev server 本身，不是包管理器包装进程。Vit
 
 发现候选进程时用 `pgrep -f` 读取完整参数，再用 `ps -p <pid> -ww -o command=` 复核。跳过 `pgrep` 自己。停完再扫一次，仍有匹配进程就列出 PID 并失败。
 
-Java 的 JAVA_REQUIRED 来自构建文件里的 java.version 或 release，没有则留空。已设置的 JAVA_HOME 满足该主版本就用它，不用更高版本替换。不满足时再用 `/usr/libexec/java_home`，然后才查找常见安装位置。找不到就失败，并提示写到 `config/<app>.env`。
+Java 的 JAVA_REQUIRED 来自构建文件里的 java.version 或 release，没有则留空。已设置的 JAVA_HOME 满足该主版本就用它，不用更高版本替换。不满足时再用 `/usr/libexec/java_home`，然后才查找常见安装位置，并追加 `$HOME/devenvi` 与 `$HOME/devenvi/jdk*`。只收集目录内有 `bin/java` 的实际目录；在主版本足够的候选中取最接近要求的一个。找不到就失败，并提示写到 `config/<app>.env`。
 
 example 按第 5 节收集。加载时跳过空值和 `change-me`；`FAN_DB_PASSWORD` 值为空时仍导出空字符串。
 
@@ -246,7 +246,7 @@ example 按第 5 节收集。加载时跳过空值和 `change-me`；`FAN_DB_PASS
 
 启动分三段：先停命令行和工作目录都核对得上的本应用进程；开关关闭（默认）时端口上还有其他 PID 就列出并失败，不杀它们，已开启 `ALLOW_KILL_PORT` 时按 6.8 只清理外来 PID；60 秒内在启动器子孙里找到恰好一个应用进程；探测到端口后的等待与 6.5 第 3 段相同。没有探测到端口则跳过等待。Java `run` 要有全限定主类名，且工作目录在可执行单元目录下。`jar` 用 `target/<finalName>.jar` 识别，工作目录是 reactor 根或该单元目录。Node 用 `APP_CMD_MARKER`；Vite 填 `vite/bin/vite`。停完再扫一次，仍有匹配进程就列出 PID 并失败。父进程只沿本次的 pnpm、npm 或 yarn 上溯，遇到 PID 1 或不属于该应用就停止。已设置且主版本符合的 `JAVA_HOME` 直接使用，不用更高版本替换。找不到要求的 JDK 就失败。
 
-和 macOS 的差别只有读取进程和查找 JDK。工作目录读 `/proc/<pid>/cwd`，命令行读 `/proc/<pid>/cmdline`。不要依赖 lsof，也不要调用 `/usr/libexec/java_home`。监听 PID 只从 `/proc/net/tcp` 与 `/proc/net/tcp6` 的监听套接字 inode 映射到 `/proc/<pid>/fd` 的 `socket:[inode]` 链接，不解析 `ss -ltnp` 等自由文本里的进程名或 `pid=`；任何 inode 读不到、对应 PID 找不到或 `/proc/<pid>/fd` 不可读都按探测不完整失败，不猜测也不杀进程。候选进程可以用 `pgrep -f`，但必须再用 `/proc` 里的完整命令行复核，并跳过 pgrep 自己。JDK 只查已设置的 `JAVA_HOME`、当前 `java`，以及 `/usr/lib/jvm` 这类系统约定位置。不要写死家目录或某一台机器上的安装路径。
+和 macOS 的差别只有读取进程和查找 JDK。工作目录读 `/proc/<pid>/cwd`，命令行读 `/proc/<pid>/cmdline`。不要依赖 lsof，也不要调用 `/usr/libexec/java_home`。监听 PID 只从 `/proc/net/tcp` 与 `/proc/net/tcp6` 的监听套接字 inode 映射到 `/proc/<pid>/fd` 的 `socket:[inode]` 链接，不解析 `ss -ltnp` 等自由文本里的进程名或 `pid=`；任何 inode 读不到、对应 PID 找不到或 `/proc/<pid>/fd` 不可读都按探测不完整失败，不猜测也不杀进程。候选进程可以用 `pgrep -f`，但必须再用 `/proc` 里的完整命令行复核，并跳过 pgrep 自己。JDK 先用已设置且主版本足够的 `JAVA_HOME`，不用更高版本替换。否则查当前 `java`、`/usr/lib/jvm`、`/usr/java`、`$HOME/.sdkman/candidates/java`、`$HOME/devenvi` 与 `$HOME/devenvi/jdk*`。只收集目录内有 `bin/java` 的实际目录；在主版本足够的候选中取最接近要求的一个。不要写死某一台机器的版本号路径。
 
 ### 6.7 Windows 模板
 
@@ -277,7 +277,7 @@ Java `run` 用全限定主类名。`jar` 用 `target/<finalName>.jar`，工作�
 - 新进程用 `Start-Process -PassThru` 启动，记下返回的进程 ID。标准输出和标准错误追加到 `logs/<app>.log`。`.cmd` 由系统启动，返回的进程 ID 仍是这次 `Start-Process` 的结果。
 - 失败摘要按 UTF-8 读 `logs/<app>.log`，打开时使用 `FileShare.ReadWrite`，日志泵占着文件也能读。读失败只写一行说明，然后继续原来的失败退出。进程刚退出时先等日志泵结束，最多 1 秒。控制台按 UTF-8 写，不沿用代码页 936。
 - 启动 Java 时把 `stdout.encoding`、`stderr.encoding`、`sun.stdout.encoding`、`sun.stderr.encoding` 设为 UTF-8。`jar` 写在 `java` 命令里、`-jar` 之前。`run` 写进 `JAVA_TOOL_OPTIONS`，让 Maven 或 Gradle 拉起的 JVM 继承。这样 `System.out` 不再按代码页 936 写入日志。
-- JDK 只查已设置的 `JAVA_HOME`、当前 `java`，以及 Program Files 下的 Java、Eclipse Adoptium 这类安装目录。不要写死某一台机器的用户目录。
+- JDK 先用已设置且主版本足够的 `JAVA_HOME`，不用更高版本替换。否则查当前 `java`、Program Files 下的 Java、Eclipse Adoptium 这类安装目录，以及 `$HOME/devenvi` 与 `$HOME/devenvi/jdk*`。只收集目录内有 `bin/java.exe` 的实际目录；在主版本足够的候选中取最接近要求的一个。不要写死某一台机器的版本号路径。
 
 ### 6.8 端口清理开关（macOS/Linux/Windows）
 
@@ -295,6 +295,16 @@ Java `run` 用全限定主类名。`jar` 用 `target/<finalName>.jar`，工作�
 - 对每个外部 PID 按顺序处理：发信号前重新 `port_probe`（Windows 为 `Get-ListenInfo`）同一端口，复核该 PID 仍存活、仍在监听 PID 集合、命令行仍与最初记录完全一致且仍未匹配本应用。Windows 用 `Get-ProcessCommandLine` 复核命令行，任何 `Unreadable`、端口不匹配或命令行变化都不调用 `Stop-Process -Id`。若出现不属于最初外部集合的新监听 PID，或已停止的 PID 又出现，立即失败。任何一项不满足都不对该 PID 发信号并退出非零。读取命令行与发信号之间无法消除操作系统级 PID 复用窗口，因此用紧邻发信号前的复核加只操作这个 PID 来缩小，不扩大到父进程、其它端口或同名进程。
 - 只通过 `stop_pid <pid> <port> <cmd>`（Windows 为 `Stop-PortPid`）逐个 PID 终止（TERM，等待现有宽限，必要时仅对同一 PID 发 KILL；Windows 用 `Stop-Process -Id`，等待 25 秒后仅在复核通过时对同一 PID 用 `Stop-Process -Id -Force`）。发 TERM 前和宽限期结束发 KILL 前都重新校验同一端口可读、该 PID 仍存活且在监听者集合里、命令行仍等于最初记录；任何一项变化或探测不可读都中止并返回失败，不发 TERM/KILL。输出终止成功或失败的审计文本（含端口、PID、记录的命令行）。停止失败立即非零退出，不继续后续 PID。
 - 每停一个 PID 后以及全部结束后重新探测（Windows 重新调用 `Get-ListenInfo`）：不可读、该 PID 仍监听、已停止 PID 残留、出现新监听 PID 或端口仍有监听都立即非零退出。全程不杀本应用 PID、不沿父进程上溯、不操作其它端口；不打印 env 内容或口令。
+
+### 6.9 启动时解析 JDK、Maven、pnpm
+
+`runtime_start` 在加载真实 env 之后解析工具链。解析结果只作用于本次启动进程：前置本次 PATH，不回写 env，不写进 example 或提交物。
+
+JDK：已设置且主版本足够的 `JAVA_HOME` 优先。否则按各系统模板查找，含 `$HOME/devenvi` 与 `$HOME/devenvi/jdk*`。只保留主版本足够的 JDK，再取其中最接近要求的一个。找不到则失败，提示把 `JAVA_HOME` 写到该应用真实 env。
+
+Maven：仅当 `JAVA_PREPARE_ARGV`、`JAVA_RUN_ARGV` 或 `JAVA_PACKAGE_ARGV` 实际调用 `mvn` 或 `mvn.cmd` 时才解析。Gradle 启动不解析 Maven。顺序为：已设置且 `bin/mvn` 可执行的 `MAVEN_HOME`；PATH 上的 `mvn`；`$HOME/devenvi/apache-maven-*` 中带 `bin/mvn` 的目录。不校验 Maven 最低版本。找不到则失败，说明找不到 Maven，可把 `MAVEN_HOME` 写到该应用真实 env。example 不新增 `MAVEN_HOME` 键。
+
+pnpm：仅 Node 应用且包管理器为 pnpm 时，由运行时进程库按 `packageManager` 解析。先读 `$WORK_DIR/package.json`，没有该字段再读 `$PACKAGE_DIR/package.json`。两处都没有才视为未声明，沿用 PATH 上的 pnpm。字段存在时只接受 `pnpm@<semver>` 或 `pnpm@<semver>+<hash>`，按 semver 与 `pnpm --version` 精确比较；形式非法则失败，不退回 PATH 上的 pnpm。声明版本后的候选依次为 PATH 上的 pnpm 与当前用户家目录下 corepack 默认缓存中的该版本。PATH 上的 Corepack 垫片不算已找到声明版本。找到后前置 PATH；可执行文件名不是 `pnpm` 时，在系统临时目录写仅含 `pnpm` 垫片的目录，不写入工作区。对不上则失败，说明需要的版本和实际看到的版本。启动时不执行 `corepack enable`、`corepack prepare --activate`，也不下载 pnpm。`node_modules` 缺失时的 `install` 与随后的启动都使用解析后的 pnpm。
 
 ## 7. 生成前复查
 

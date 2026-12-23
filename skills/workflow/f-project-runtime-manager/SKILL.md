@@ -15,7 +15,7 @@ description: >-
 
 1. 先探测并展示清单。主入口集合明确后再写文件。集合不明确时停下来等用户指定。
 2. 只在 `<workspace>/scripts/runtime/<os>/` 新增运行脚本。`<os>` 只能是 `macos`、`linux`、`windows`。
-3. 默认只生成当前系统的目录。用户点名目标系统时只生成那一个目录，即使当前机器不是该系统。
+3. 默认只生成当前系统的目录。用户点名目标系统时只生成那一个目录，即使当前机器不是该系统。启动时由进程库解析 JDK、Maven 和声明版本的 pnpm，不改变“只生成当前系统”。
 4. 不修改项目自带的 `application*.yml`、`application*.yaml`、`bootstrap*`、`.env*`、`package.json`、`vite.config.*`、`nuxt.config.*`、`pom.xml`、`build.gradle*`、`settings.gradle*`。
 5. 不修改 `scripts/runtime/` 以外的已有脚本。工作区根 `.gitignore` 只允许追加本技能规定的运行时忽略规则。
 6. 脚本基名是项目名。不要用 `backend` 或 `frontend` 做前缀。
@@ -97,7 +97,7 @@ Node 基名取该包 `package.json` 的 `name`，去掉 scope，折成小写 `[a
 
 Java 默认模式 `run` 不要先做 `package`。单模块在候选根执行 `mvn spring-boot:run`，或 `./gradlew bootRun`。多模块的 `run` 分两步，都在 reactor 根执行：先 `mvn -pl <module> -am -DskipTests install`，再只对可执行模块执行 `mvn -pl <module> org.springframework.boot:spring-boot-maven-plugin:<version>:run`，这一步不要加 `-am`。插件坐标和 `<version>` 的读法见 [reference.md](reference.md)。Gradle 多模块仍用 `./gradlew :<gradlePath>:bootRun`。第一个参数为 `jar` 时才打包再 `java -jar`。Node 脚本收到 `jar` 时退出码为 2，并打印用法。`node_modules` 不存在时先 install 一次，不在 dev 之前做生产构建。
 
-配置写入 `scripts/runtime/<os>/config/<app>.env.example`。只从可执行模块 `src/main/resources` 的基础配置，加上 `spring.profiles.active` 的第一个字面 profile，收集 `${NAME}` 与 `${NAME:缺省}`。不读注释、其他 profile 和 `target/classes`。profile 本身是占位符时只读基础文件。名字匹配 `[A-Z][A-Z0-9_]*`，同名只写一次。含 `PASSWORD`、`SECRET`、`TOKEN`、`ACCESS_KEY`、`PRIVATE_KEY` 或 `_KEY` 的值写 `change-me`，注释不抄缺省口令；其余留空并注释配置缺省。始终写空的 `PORT_WAIT_SECONDS=` 和空的 `ALLOW_KILL_PORT=`。后者默认关闭，生成器不写 `1`；旧真实 env 缺少该键也等价关闭。`JAVA_REQUIRED` 非空时写空的 `JAVA_HOME=`。Java 应用另写空的 `SERVER_PORT=`，注释写明这是运行时覆盖，不改仓库 yaml。Node 应用另写空的 `VITE_PORT=` 与空的 `VITE_PROXY_TARGET=`。启动时加载真实 env：非空 `SERVER_PORT`、`VITE_PORT`、`VITE_PROXY_TARGET` 会被导出；`FAN_DB_PASSWORD` 值为空时仍导出空字符串，覆盖 yaml 缺省口令。其余空值和 `change-me` 仍跳过。真实 env 不存在时从 example 复制，之后不覆盖。细节见 [reference.md](reference.md)。项目原来没有 `--spring.config.additional-location` 约定时，不另造 yaml。已有该约定时，沿用原来的文件名和参数，把文件放到这个 `config/` 目录。
+配置写入 `scripts/runtime/<os>/config/<app>.env.example`。只从可执行模块 `src/main/resources` 的基础配置，加上 `spring.profiles.active` 的第一个字面 profile，收集 `${NAME}` 与 `${NAME:缺省}`。不读注释、其他 profile 和 `target/classes`。profile 本身是占位符时只读基础文件。名字匹配 `[A-Z][A-Z0-9_]*`，同名只写一次。含 `PASSWORD`、`SECRET`、`TOKEN`、`ACCESS_KEY`、`PRIVATE_KEY` 或 `_KEY` 的值写 `change-me`，注释不抄缺省口令；其余留空并注释配置缺省。始终写空的 `PORT_WAIT_SECONDS=` 和空的 `ALLOW_KILL_PORT=`。后者默认关闭，生成器不写 `1`；旧真实 env 缺少该键也等价关闭。`JAVA_REQUIRED` 非空时写空的 `JAVA_HOME=`。Java 应用另写空的 `SERVER_PORT=`，注释写明这是运行时覆盖，不改仓库 yaml。Node 应用另写空的 `VITE_PORT=` 与空的 `VITE_PROXY_TARGET=`。启动时加载真实 env：非空 `SERVER_PORT`、`VITE_PORT`、`VITE_PROXY_TARGET` 会被导出；`FAN_DB_PASSWORD` 值为空时仍导出空字符串，覆盖 yaml 缺省口令。其余空值和 `change-me` 仍跳过。真实 env 不存在时从 example 复制，之后不覆盖。加载 env 之后，`runtime_start` 解析工具链：Java 应用先解析满足 `JAVA_REQUIRED` 的 JDK；身份数组实际调用 `mvn` 或 `mvn.cmd` 时再解析 Maven，Gradle 启动不因缺少 Maven 失败。Node 应用且包管理器为 pnpm 时，由运行时进程库按 `packageManager` 解析声明版本。解析结果只作用于本次启动进程，不写进提交物或 example。找不到合格工具时启动失败，并说明缺的是 JDK、Maven 还是声明版本的 pnpm。启动时不执行 `corepack enable`、`corepack prepare --activate`，也不下载 pnpm。细节见 [reference.md](reference.md)。项目原来没有 `--spring.config.additional-location` 约定时，不另造 yaml。已有该约定时，沿用原来的文件名和参数，把文件放到这个 `config/` 目录。
 
 `ALLOW_KILL_PORT` 默认关闭，只从当前应用真实 `config/<app>.env` 字面读取（macOS、Linux、Windows 同一规则）：忽略注释，只有该键恰有一条未注释赋值且去首尾空白后精确等于 `1` 才开启；缺失、空值、`0`、`change-me`、多行或其它值一律关闭，调用 shell 里的同名变量不算。关闭时保持原行为，端口被其他 PID 占用就列出并失败，不杀它们；开启时只清理占该应用端口的外来 PID，逐个复核命令行、监听与 PID 并保留审计输出。细节见 [reference.md](reference.md) 6.8。
 
