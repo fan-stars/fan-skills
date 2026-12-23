@@ -333,6 +333,21 @@ class ToolchainResolveTests(unittest.TestCase):
         )
         return self.write_fake_pnpm(cached, version)
 
+    def write_pnpm11_launcher(self, path, version):
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(
+            "#!/bin/sh\n"
+            "# CommonJS shim for compatibility with older Corepack versions\n"
+            "if [ \"$1\" = \"--version\" ]; then\n"
+            "  printf '%%s\\n' '%s'\n"
+            "  exit 0\n"
+            "fi\n"
+            "printf '%%s\\n' 'pnpm11-launcher'\n" % version,
+            encoding="utf-8",
+        )
+        path.chmod(0o755)
+        return path
+
     def write_corepack_like_pnpm(self, path):
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(
@@ -376,6 +391,8 @@ class ToolchainResolveTests(unittest.TestCase):
         path_version="11.16.0",
         node_pm="pnpm",
         path_corepack=False,
+        path_corepack_shims=False,
+        path_pnpm11=False,
         chdir_work=False,
     ):
         work_dir = self.home / "order-web"
@@ -383,8 +400,25 @@ class ToolchainResolveTests(unittest.TestCase):
         self.write_package_json(work_dir, work_pm)
         self.write_package_json(package_dir, package_pm)
         path_dir = self.home / "path-bin"
-        if path_corepack:
-            self.write_corepack_like_pnpm(path_dir / "pnpm")
+        path_dir.mkdir(parents=True, exist_ok=True)
+        if path_corepack or path_corepack_shims:
+            shim_dir = "shims" if path_corepack_shims else "dist"
+            shim_name = "pnpm" if path_corepack_shims else "pnpm.js"
+            shim = (
+                self.home
+                / "lib"
+                / "node_modules"
+                / "corepack"
+                / shim_dir
+                / shim_name
+            )
+            self.write_corepack_like_pnpm(shim)
+            link = path_dir / "pnpm"
+            if link.exists() or link.is_symlink():
+                link.unlink()
+            link.symlink_to(shim)
+        elif path_pnpm11:
+            self.write_pnpm11_launcher(path_dir / "pnpm", path_version)
         else:
             self.write_fake_pnpm(path_dir / "pnpm", path_version)
         if cache_version:
@@ -548,6 +582,69 @@ class ToolchainResolveTests(unittest.TestCase):
         combined = (result.stderr or "") + (result.stdout or "")
         self.assertIn("10.28.0", combined)
 
+    def test_linux_corepack_path_shim_matching_version_is_not_enough(self):
+        result = self.run_linux_setup_pnpm(
+            work_pm="pnpm@11.16.0",
+            package_pm=None,
+            cache_version=None,
+            path_corepack=True,
+            chdir_work=True,
+        )
+        self.assertNotEqual(
+            result.returncode,
+            0,
+            "Corepack PATH shim must not satisfy declared pnpm even when versions match, stdout=%r stderr=%r"
+            % (result.stdout, result.stderr),
+        )
+        fetched = self.home / ".cache" / "node" / "corepack" / "FETCHED"
+        self.assertFalse(
+            fetched.exists(),
+            "matching Corepack PATH --version must not fetch, stdout=%r stderr=%r"
+            % (result.stdout, result.stderr),
+        )
+
+    def test_linux_corepack_shims_path_is_not_treated_as_real_pnpm(self):
+        result = self.run_linux_setup_pnpm(
+            work_pm="pnpm@11.16.0",
+            package_pm=None,
+            cache_version=None,
+            path_corepack_shims=True,
+            chdir_work=True,
+        )
+        self.assertNotEqual(
+            result.returncode,
+            0,
+            "Corepack shims/pnpm must not satisfy declared pnpm, stdout=%r stderr=%r"
+            % (result.stdout, result.stderr),
+        )
+        fetched = self.home / ".cache" / "node" / "corepack" / "FETCHED"
+        self.assertFalse(
+            fetched.exists(),
+            "Corepack shims PATH --version must not fetch, stdout=%r stderr=%r"
+            % (result.stdout, result.stderr),
+        )
+
+    def test_linux_real_pnpm11_comment_is_not_treated_as_corepack(self):
+        result = self.run_linux_setup_pnpm(
+            work_pm="pnpm@11.16.0",
+            package_pm=None,
+            cache_version=None,
+            path_version="11.16.0",
+            path_pnpm11=True,
+        )
+        self.assertEqual(
+            result.returncode,
+            0,
+            "real pnpm 11 launcher whose comment mentions Corepack must satisfy matching PATH pnpm, stdout=%r stderr=%r"
+            % (result.stdout, result.stderr),
+        )
+        self.assertEqual(
+            self.pnpm_version_from_stdout(result.stdout),
+            "11.16.0",
+            "matching real pnpm 11 on PATH must start without a Corepack cache entry, stdout=%r stderr=%r"
+            % (result.stdout, result.stderr),
+        )
+
     def test_linux_undeclared_package_manager_keeps_path_pnpm(self):
         result = self.run_linux_setup_pnpm(
             work_pm=None,
@@ -593,6 +690,26 @@ class ToolchainResolveTests(unittest.TestCase):
             body,
             r"无法把 pnpm 路径写入垫片",
             "unencodable non-ASCII cache paths must fail with a clear message",
+        )
+
+    def test_windows_corepack_detection_does_not_scan_pnpm_payload(self):
+        text = WIN_TEMPLATE.read_text(encoding="utf-8")
+        start = text.index("function Test-CorepackPnpm")
+        end = text.index("function Get-PnpmReportedVersion")
+        body = text[start:end]
+        self.assertIn("corepack", body)
+        self.assertIn("dist", body)
+        self.assertNotRegex(
+            body,
+            r"\$text -match 'corepack'",
+            "Windows Corepack detection must not classify a pnpm payload just because it mentions Corepack, body=%r"
+            % body,
+        )
+        self.assertNotRegex(
+            body,
+            r"\$Bin -match 'corepack'",
+            "Windows Corepack detection must not treat any path containing corepack as a shim, body=%r"
+            % body,
         )
 
 

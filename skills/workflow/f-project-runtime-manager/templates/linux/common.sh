@@ -1064,10 +1064,20 @@ pnpm_is_corepack() {
   local bin="$1" resolved=""
   resolved="$(pnpm_resolved_path "$bin" || true)"
   [[ -n "$resolved" ]] || resolved="$bin"
-  case "$bin:$resolved" in
-    *corepack*|*Corepack*) return 0 ;;
+  case "$resolved" in
+    */corepack/v1/pnpm/*) return 1 ;;
+    */corepack/dist/pnpm|*/corepack/dist/pnpm.*|*/corepack/dist/pnpx|*/corepack/dist/pnpx.*) return 0 ;;
+    */corepack/shims/pnpm|*/corepack/shims/pnpm.*|*/corepack/shims/pnpx|*/corepack/shims/pnpx.*) return 0 ;;
   esac
-  if [[ -f "$resolved" ]] && grep -a -q -i corepack "$resolved" 2>/dev/null; then
+  case "$bin" in
+    */corepack/v1/pnpm/*) return 1 ;;
+    */corepack/dist/pnpm|*/corepack/dist/pnpm.*|*/corepack/dist/pnpx|*/corepack/dist/pnpx.*) return 0 ;;
+    */corepack/shims/pnpm|*/corepack/shims/pnpm.*|*/corepack/shims/pnpx|*/corepack/shims/pnpx.*) return 0 ;;
+  esac
+  case "$resolved" in
+    *.cjs|*.mjs|*.js) return 1 ;;
+  esac
+  if [[ -f "$resolved" ]] && grep -a -q -E 'corepack[/\\](dist|shims)[/\\]pnpm' "$resolved" 2>/dev/null; then
     return 0
   fi
   return 1

@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "generatedAt": "2026-12-23T05:29:28Z",
+  "generatedAt": "2026-12-23T06:02:42Z",
   "skills": {
     "agent-browser": {
       "contentHash": "ecc7641aea05f85ca3b11e7759d32aaf52fe05946ab4b63739c7bf78a41237a2",
@@ -111,7 +111,7 @@
       "copyCount": 2
     },
     "f-project-runtime-manager": {
-      "contentHash": "44e614838d3f52c84c7a8bdba2950c3fc09da73600d642644ddc8ed58d2987e9",
+      "contentHash": "b07b7277963f09894cd5278bab3cde2c015d4470c37531c9527a7c9279856616",
       "copyCount": 2
     },
     "f-site-rewrite-implement": {

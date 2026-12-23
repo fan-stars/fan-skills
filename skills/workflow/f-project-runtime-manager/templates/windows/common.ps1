@@ -1369,17 +1369,24 @@ function Get-DeclaredPnpmVersion([string]$Raw) {
 
 function Test-CorepackPnpm([string]$Bin) {
     if ([string]::IsNullOrWhiteSpace($Bin)) { return $false }
-    if ($Bin -match 'corepack') { return $true }
+    $paths = New-Object System.Collections.Generic.List[string]
+    [void]$paths.Add($Bin)
     $item = Get-Item -LiteralPath $Bin -Force -ErrorAction SilentlyContinue
     if ($null -ne $item -and $item.Target) {
-        $target = [string](@($item.Target) | Select-Object -First 1)
-        if ($target -match 'corepack') { return $true }
+        [void]$paths.Add([string](@($item.Target) | Select-Object -First 1))
     }
-    try {
-        $text = [System.IO.File]::ReadAllText($Bin)
-        if ($text -match 'corepack') { return $true }
-    } catch {
-        return $false
+    foreach ($path in $paths) {
+        if ($path -match '[\\/]corepack[\\/]v1[\\/]pnpm[\\/]') { return $false }
+        if ($path -match '[\\/]corepack[\\/](dist|shims)[\\/]pnpm') { return $true }
+    }
+    $ext = [System.IO.Path]::GetExtension($Bin)
+    if ($ext -match '^\.(cmd|bat|ps1)$') {
+        try {
+            $text = [System.IO.File]::ReadAllText($Bin)
+            if ($text -match 'corepack[\\/]+(dist|shims)[\\/]+pnpm') { return $true }
+        } catch {
+            return $false
+        }
     }
     return $false
 }
