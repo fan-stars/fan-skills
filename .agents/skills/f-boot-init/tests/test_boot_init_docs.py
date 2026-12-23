@@ -369,7 +369,17 @@ class BootInitConfirmFlowDocsTest(unittest.TestCase):
         self.assertIn("pnpm 与 `packageManager` 不一致时询问 corepack", self.skill)
         self.assertIn("--pnpm", self.skill)
         self.assertIn("禁止 `corepack enable`", self.skill)
-        self.assertIn("运行时启动沿用已验证 pnpm", self.skill)
+
+    def test_runtime_start_resolves_declared_pnpm_in_process_library(self):
+        resolve = "由运行时进程库按 `packageManager` 解析"
+        for name, text in (
+            ("SKILL.md", self.skill),
+            ("reference.md", self.reference),
+        ):
+            with self.subTest(doc=name):
+                self.assertNotIn("把该 pnpm 所在目录放到 PATH 前面", text)
+                self.assertNotIn("运行时启动沿用已验证 pnpm", text)
+                self.assertIn(resolve, text)
 
     def test_jdk_search_includes_home_devenvi(self):
         self.assertIn("$HOME/devenvi", self.skill)
