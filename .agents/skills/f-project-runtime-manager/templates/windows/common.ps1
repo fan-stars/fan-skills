@@ -1210,6 +1210,79 @@ function setup_java {
     [Console]::Out.WriteLine("JAVA_HOME=$env:JAVA_HOME")
 }
 
+function Test-CmdIsMvn([string]$Name) {
+    if ([string]::IsNullOrWhiteSpace($Name)) { return $false }
+    $leaf = [System.IO.Path]::GetFileName($Name)
+    return ($leaf -eq 'mvn' -or $leaf -eq 'mvn.cmd')
+}
+
+function Test-JavaArraysCallMvn {
+    foreach ($name in @('JAVA_PREPARE_ARGV', 'JAVA_RUN_ARGV', 'JAVA_PACKAGE_ARGV')) {
+        $value = Get-Variable -Name $name -ErrorAction SilentlyContinue
+        if ($null -eq $value) { continue }
+        $argv = @(Get-Argv $value.Value)
+        if ($argv.Count -gt 0 -and (Test-CmdIsMvn ([string]$argv[0]))) { return $true }
+    }
+    return $false
+}
+
+function Get-MavenBin([string]$MavenHome) {
+    if ([string]::IsNullOrWhiteSpace($MavenHome)) { return '' }
+    foreach ($name in @('mvn.cmd', 'mvn.exe', 'mvn.bat', 'mvn')) {
+        $bin = Join-Path $MavenHome ('bin\' + $name)
+        if (Test-Path -LiteralPath $bin) { return $bin }
+    }
+    return ''
+}
+
+function Get-MavenHomeFromBin([string]$Bin) {
+    if ([string]::IsNullOrWhiteSpace($Bin)) { return '' }
+    $dir = Split-Path -Parent $Bin
+    if ([string]::IsNullOrWhiteSpace($dir)) { return '' }
+    if ([System.IO.Path]::GetFileName($dir) -ne 'bin') { return '' }
+    return (Split-Path -Parent $dir)
+}
+
+function Resolve-MavenHome {
+    if (-not [string]::IsNullOrWhiteSpace($env:MAVEN_HOME)) {
+        $existing = Get-MavenBin $env:MAVEN_HOME
+        if (-not [string]::IsNullOrWhiteSpace($existing)) { return $env:MAVEN_HOME }
+    }
+    $cmd = Get-Command mvn -ErrorAction SilentlyContinue | Select-Object -First 1
+    if ($null -ne $cmd) {
+        $src = [string]$cmd.Source
+        if ([string]::IsNullOrWhiteSpace($src)) { $src = [string]$cmd.Path }
+        $fromPath = Get-MavenHomeFromBin $src
+        if (-not [string]::IsNullOrWhiteSpace($fromPath) -and -not [string]::IsNullOrWhiteSpace((Get-MavenBin $fromPath))) {
+            return $fromPath
+        }
+    }
+    $userHome = [string]$HOME
+    if ([string]::IsNullOrWhiteSpace($userHome)) { $userHome = [string]$env:USERPROFILE }
+    $devenvi = Join-Path $userHome 'devenvi'
+    if (Test-Path -LiteralPath $devenvi) {
+        foreach ($child in @(Get-ChildItem -LiteralPath $devenvi -Directory -ErrorAction SilentlyContinue | Where-Object { $_.Name -like 'apache-maven-*' } | Sort-Object Name)) {
+            if (-not [string]::IsNullOrWhiteSpace((Get-MavenBin $child.FullName))) {
+                return $child.FullName
+            }
+        }
+    }
+    return ''
+}
+
+function setup_maven {
+    if (-not (Test-JavaArraysCallMvn)) { return }
+    $mavenHome = Resolve-MavenHome
+    if ([string]::IsNullOrWhiteSpace($mavenHome)) {
+        $envFile = [string]$script:ENV_FILE
+        if ([string]::IsNullOrWhiteSpace($envFile)) { $envFile = '该应用真实 env' }
+        die "找不到 Maven；把 MAVEN_HOME 写到 $envFile"
+    }
+    $env:MAVEN_HOME = $mavenHome
+    $env:PATH = (Join-Path $mavenHome 'bin') + ';' + $env:PATH
+    [Console]::Out.WriteLine("MAVEN_HOME=$env:MAVEN_HOME")
+}
+
 $script:HandleSource = @'
 using System;
 using System.Runtime.InteropServices;
@@ -1479,6 +1552,7 @@ function runtime_start {
     Ensure-EnvFile
     Import-RuntimeEnv $script:ENV_FILE
     setup_java
+    setup_maven
     refuse_port_conflict
     $stamp = Get-Date -Format 'yyyy-MM-dd HH:mm:ss'
     Add-LogText ("`r`n===== " + $Mode + ' ' + $stamp + " =====`r`n")

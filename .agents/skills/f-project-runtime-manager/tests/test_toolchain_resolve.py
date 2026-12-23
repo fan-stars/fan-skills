@@ -98,6 +98,81 @@ class ToolchainResolveTests(unittest.TestCase):
         )
         self.assertFalse(chosen.endswith("jdk-17"), chosen)
 
+    def path_without_mvn(self):
+        kept = []
+        for part in os.environ.get("PATH", "").split(os.pathsep):
+            if not part:
+                continue
+            mvn = Path(part) / "mvn"
+            if mvn.is_file() and os.access(str(mvn), os.X_OK):
+                continue
+            kept.append(part)
+        return os.pathsep.join(kept)
+
+    def write_fake_mvn(self, maven_home):
+        bin_dir = maven_home / "bin"
+        bin_dir.mkdir(parents=True, exist_ok=True)
+        mvn = bin_dir / "mvn"
+        mvn.write_text("#!/bin/sh\nprintf '%s\\n' fixture-mvn\n", encoding="utf-8")
+        mvn.chmod(0o755)
+        return mvn
+
+    def run_linux_setup_maven(self, argv_setup, extra_env=None):
+        script = (
+            "#!/usr/bin/env bash\n"
+            "set -euo pipefail\n"
+            ". %s\n"
+            "%s\n"
+            "setup_maven\n"
+            "command -v mvn || true\n"
+            % (shlex.quote(str(LINUX_TEMPLATE)), argv_setup)
+        )
+        env = os.environ.copy()
+        env["HOME"] = str(self.home)
+        env.pop("MAVEN_HOME", None)
+        env["PATH"] = self.path_without_mvn()
+        if extra_env:
+            env.update(extra_env)
+        return subprocess.run(
+            [BASH, "-c", script],
+            capture_output=True,
+            encoding="utf-8",
+            errors="replace",
+            env=env,
+            timeout=30,
+            check=False,
+        )
+
+    def test_linux_resolves_maven_from_devenvi_when_path_missing(self):
+        fixture_home = self.home / "devenvi" / "apache-maven-fixture"
+        fixture_mvn = self.write_fake_mvn(fixture_home)
+        result = self.run_linux_setup_maven(
+            "JAVA_PREPARE_ARGV=(mvn -DskipTests install)\n"
+            "JAVA_RUN_ARGV=(mvn spring-boot:run)\n"
+            "JAVA_PACKAGE_ARGV=(mvn -DskipTests package)\n"
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        chosen = result.stdout.strip().splitlines()[-1]
+        self.assertEqual(
+            Path(chosen).resolve(),
+            fixture_mvn.resolve(),
+            "expected mvn from devenvi fixture, got %r stderr=%r"
+            % (chosen, result.stderr),
+        )
+
+    def test_linux_gradle_start_skips_maven(self):
+        result = self.run_linux_setup_maven(
+            "JAVA_PREPARE_ARGV=()\n"
+            "JAVA_RUN_ARGV=(./gradlew bootRun)\n"
+            "JAVA_PACKAGE_ARGV=(./gradlew bootJar)\n"
+        )
+        self.assertEqual(
+            result.returncode,
+            0,
+            "gradle start must not fail for missing Maven, stderr=%r"
+            % result.stderr,
+        )
+
 
 if __name__ == "__main__":
     unittest.main()

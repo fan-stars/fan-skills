@@ -928,6 +928,77 @@ setup_java() {
   echo "JAVA_HOME=$JAVA_HOME"
 }
 
+cmd_is_mvn() {
+  case "$1" in
+    mvn|mvn.cmd) return 0 ;;
+  esac
+  return 1
+}
+
+java_arrays_call_mvn() {
+  if array_ready JAVA_PREPARE_ARGV && [[ "${#JAVA_PREPARE_ARGV[@]}" -gt 0 ]] && cmd_is_mvn "${JAVA_PREPARE_ARGV[0]}"; then
+    return 0
+  fi
+  if array_ready JAVA_RUN_ARGV && [[ "${#JAVA_RUN_ARGV[@]}" -gt 0 ]] && cmd_is_mvn "${JAVA_RUN_ARGV[0]}"; then
+    return 0
+  fi
+  if array_ready JAVA_PACKAGE_ARGV && [[ "${#JAVA_PACKAGE_ARGV[@]}" -gt 0 ]] && cmd_is_mvn "${JAVA_PACKAGE_ARGV[0]}"; then
+    return 0
+  fi
+  return 1
+}
+
+maven_home_from_bin() {
+  local bin="$1" resolved=""
+  [[ -n "$bin" ]] || return 1
+  resolved="$(readlink -f "$bin" 2>/dev/null || true)"
+  if [[ -z "$resolved" ]]; then
+    resolved="$bin"
+  fi
+  case "$resolved" in
+    */bin/mvn|*/bin/mvn.cmd)
+      printf '%s\n' "${resolved%/bin/mvn*}"
+      ;;
+    *)
+      return 1
+      ;;
+  esac
+}
+
+resolve_maven_home() {
+  local cand="" bin=""
+  if [[ -n "${MAVEN_HOME:-}" && -x "$MAVEN_HOME/bin/mvn" ]]; then
+    printf '%s\n' "$MAVEN_HOME"
+    return 0
+  fi
+  bin="$(command -v mvn 2>/dev/null || true)"
+  if [[ -n "$bin" ]]; then
+    cand="$(maven_home_from_bin "$bin" || true)"
+    if [[ -n "$cand" && -x "$cand/bin/mvn" ]]; then
+      printf '%s\n' "$cand"
+      return 0
+    fi
+  fi
+  for cand in "$HOME"/devenvi/apache-maven-*; do
+    [[ -d "$cand" && -x "$cand/bin/mvn" ]] || continue
+    printf '%s\n' "$cand"
+    return 0
+  done
+  return 1
+}
+
+setup_maven() {
+  local home
+  java_arrays_call_mvn || return 0
+  home="$(resolve_maven_home || true)"
+  if [[ -z "$home" ]]; then
+    die "找不到 Maven；把 MAVEN_HOME 写到 ${ENV_FILE:-该应用真实 env}"
+  fi
+  export MAVEN_HOME="$home"
+  export PATH="$MAVEN_HOME/bin:$PATH"
+  echo "MAVEN_HOME=$MAVEN_HOME"
+}
+
 run_logged() {
   if ! "$@" >>"$LOG_FILE" 2>&1; then
     tail_log
@@ -1038,6 +1109,7 @@ runtime_start() {
   ensure_env_file
   load_env_file "$ENV_FILE"
   setup_java
+  setup_maven
   refuse_port_conflict
   printf '\n===== %s %s =====\n' "$mode" "$(date '+%Y-%m-%d %H:%M:%S')" >> "$LOG_FILE"
   if [[ "$APP_KIND" == "java" && "$mode" == "jar" ]]; then
