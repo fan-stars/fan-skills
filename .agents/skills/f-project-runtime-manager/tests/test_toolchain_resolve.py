@@ -1,3 +1,4 @@
+import json
 import os
 import shlex
 import shutil
@@ -277,6 +278,206 @@ class ToolchainResolveTests(unittest.TestCase):
             )
         except subprocess.TimeoutExpired:
             self.fail("real_path hung on symlink cycle a -> b -> a")
+
+    def path_without_pnpm(self):
+        kept = []
+        for part in os.environ.get("PATH", "").split(os.pathsep):
+            if not part:
+                continue
+            hit = False
+            for name in ("pnpm", "pnpm.cmd", "pnpm.exe"):
+                candidate = Path(part) / name
+                if candidate.is_file() and os.access(str(candidate), os.X_OK):
+                    hit = True
+                    break
+            if not hit:
+                kept.append(part)
+        return os.pathsep.join(kept)
+
+    def write_fake_pnpm(self, path, version):
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(
+            "#!/bin/sh\n"
+            "if [ \"$1\" = \"--version\" ]; then\n"
+            "  printf '%%s\\n' '%s'\n"
+            "  exit 0\n"
+            "fi\n"
+            "printf '%%s\\n' 'fake-pnpm-%s'\n" % (version, version),
+            encoding="utf-8",
+        )
+        path.chmod(0o755)
+        return path
+
+    def write_package_json(self, directory, package_manager=None):
+        directory.mkdir(parents=True, exist_ok=True)
+        data = {"name": "fixture", "private": True}
+        if package_manager is not None:
+            data["packageManager"] = package_manager
+        (directory / "package.json").write_text(
+            json.dumps(data, indent=2) + "\n",
+            encoding="utf-8",
+        )
+
+    def write_corepack_pnpm(self, version):
+        cached = (
+            self.home
+            / ".cache"
+            / "node"
+            / "corepack"
+            / "v1"
+            / "pnpm"
+            / version
+            / "bin"
+            / "pnpm.cjs"
+        )
+        return self.write_fake_pnpm(cached, version)
+
+    def run_linux_setup_pnpm(
+        self,
+        work_pm=None,
+        package_pm=None,
+        cache_version=None,
+        path_version="11.16.0",
+        node_pm="pnpm",
+    ):
+        work_dir = self.home / "order-web"
+        package_dir = work_dir / "apps" / "shop-console"
+        self.write_package_json(work_dir, work_pm)
+        self.write_package_json(package_dir, package_pm)
+        path_dir = self.home / "path-bin"
+        self.write_fake_pnpm(path_dir / "pnpm", path_version)
+        if cache_version:
+            self.write_corepack_pnpm(cache_version)
+        script = (
+            "#!/usr/bin/env bash\n"
+            "set -euo pipefail\n"
+            ". %s\n"
+            "WORK_DIR=%s\n"
+            "PACKAGE_DIR=%s\n"
+            "NODE_PM=%s\n"
+            "setup_pnpm\n"
+            "printf 'PNPM_VERSION=%%s\\n' \"$(pnpm --version)\"\n"
+            "command -v pnpm\n"
+            % (
+                shlex.quote(str(LINUX_TEMPLATE)),
+                shlex.quote(str(work_dir)),
+                shlex.quote(str(package_dir)),
+                shlex.quote(node_pm),
+            )
+        )
+        env = os.environ.copy()
+        env["HOME"] = str(self.home)
+        env.pop("COREPACK_HOME", None)
+        env.pop("XDG_CACHE_HOME", None)
+        env["PATH"] = str(path_dir) + os.pathsep + self.path_without_pnpm()
+        return subprocess.run(
+            [BASH, "-c", script],
+            capture_output=True,
+            encoding="utf-8",
+            errors="replace",
+            env=env,
+            timeout=30,
+            check=False,
+        )
+
+    def pnpm_version_from_stdout(self, stdout):
+        for line in stdout.splitlines():
+            if line.startswith("PNPM_VERSION="):
+                return line.split("=", 1)[1]
+        return ""
+
+    def test_linux_reads_package_manager_from_work_dir_first(self):
+        result = self.run_linux_setup_pnpm(
+            work_pm="pnpm@10.28.0",
+            package_pm=None,
+            cache_version="10.28.0",
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(
+            self.pnpm_version_from_stdout(result.stdout),
+            "10.28.0",
+            "WORK_DIR packageManager must win when PACKAGE_DIR has no field, stdout=%r stderr=%r"
+            % (result.stdout, result.stderr),
+        )
+
+    def test_linux_package_manager_hash_compares_semver(self):
+        result = self.run_linux_setup_pnpm(
+            work_pm="pnpm@10.28.0+sha512.deadbeef",
+            package_pm=None,
+            cache_version="10.28.0",
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(
+            self.pnpm_version_from_stdout(result.stdout),
+            "10.28.0",
+            "hash suffix must be ignored when comparing --version, stdout=%r stderr=%r"
+            % (result.stdout, result.stderr),
+        )
+
+    def test_linux_invalid_package_manager_fails(self):
+        result = self.run_linux_setup_pnpm(
+            work_pm="pnpm@^10",
+            package_pm=None,
+            cache_version="10.28.0",
+        )
+        self.assertNotEqual(
+            result.returncode,
+            0,
+            "invalid packageManager must fail instead of using PATH pnpm, stdout=%r stderr=%r"
+            % (result.stdout, result.stderr),
+        )
+        self.assertNotIn("PNPM_VERSION=11.16.0", result.stdout)
+        combined = (result.stderr or "") + (result.stdout or "")
+        self.assertIn(
+            "pnpm@^10",
+            combined,
+            "invalid packageManager must be named in the failure, stdout=%r stderr=%r"
+            % (result.stdout, result.stderr),
+        )
+
+    def test_linux_uses_cached_declared_pnpm_when_path_mismatches(self):
+        result = self.run_linux_setup_pnpm(
+            work_pm="pnpm@10.28.0",
+            package_pm=None,
+            cache_version="10.28.0",
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(
+            self.pnpm_version_from_stdout(result.stdout),
+            "10.28.0",
+            "PATH 11.16.0 must yield to cached declared 10.28.0, stdout=%r stderr=%r"
+            % (result.stdout, result.stderr),
+        )
+
+    def test_linux_missing_declared_pnpm_fails(self):
+        result = self.run_linux_setup_pnpm(
+            work_pm="pnpm@10.28.0",
+            package_pm=None,
+            cache_version=None,
+        )
+        self.assertNotEqual(
+            result.returncode,
+            0,
+            "missing declared pnpm must fail, stdout=%r stderr=%r"
+            % (result.stdout, result.stderr),
+        )
+        combined = (result.stderr or "") + (result.stdout or "")
+        self.assertIn("10.28.0", combined)
+        self.assertIn("11.16.0", combined)
+
+    def test_linux_undeclared_package_manager_keeps_path_pnpm(self):
+        result = self.run_linux_setup_pnpm(
+            work_pm=None,
+            package_pm=None,
+            cache_version="10.28.0",
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(
+            self.pnpm_version_from_stdout(result.stdout),
+            "11.16.0",
+            "undeclared packageManager must keep PATH pnpm, stdout=%r stderr=%r"
+            % (result.stdout, result.stderr),
+        )
 
 
 if __name__ == "__main__":

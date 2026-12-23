@@ -1324,6 +1324,215 @@ function setup_maven {
     [Console]::Out.WriteLine("MAVEN_HOME=$env:MAVEN_HOME")
 }
 
+function Read-PackageManagerField([string]$Path) {
+    $result = New-Object psobject
+    Add-Member -InputObject $result -NotePropertyName Present -NotePropertyValue $false
+    Add-Member -InputObject $result -NotePropertyName Value -NotePropertyValue ''
+    Add-Member -InputObject $result -NotePropertyName Error -NotePropertyValue ''
+    if ([string]::IsNullOrWhiteSpace($Path) -or -not (Test-Path -LiteralPath $Path)) {
+        return $result
+    }
+    $text = ''
+    try {
+        $text = [System.IO.File]::ReadAllText($Path)
+    } catch {
+        $result.Error = "无法读取 package.json: $Path"
+        return $result
+    }
+    $data = $null
+    try {
+        $data = $text | ConvertFrom-Json
+    } catch {
+        $result.Error = "无法读取 package.json: $Path"
+        return $result
+    }
+    if ($null -eq $data) {
+        $result.Error = "无法读取 package.json: $Path"
+        return $result
+    }
+    $prop = $data.PSObject.Properties['packageManager']
+    if ($null -eq $prop) { return $result }
+    $result.Present = $true
+    if ($prop.Value -is [string]) {
+        $result.Value = [string]$prop.Value
+    }
+    return $result
+}
+
+function Get-DeclaredPnpmVersion([string]$Raw) {
+    if ([string]::IsNullOrWhiteSpace($Raw)) { return '' }
+    if ($Raw -match '^pnpm@([0-9]+\.[0-9]+\.[0-9]+(?:-[0-9A-Za-z.-]+)?)(?:\+[0-9A-Za-z._-]+)?$') {
+        return [string]$Matches[1]
+    }
+    return ''
+}
+
+function Get-PnpmReportedVersion([string]$Bin) {
+    if ([string]::IsNullOrWhiteSpace($Bin) -or -not (Test-Path -LiteralPath $Bin)) { return '' }
+    $ext = [System.IO.Path]::GetExtension($Bin)
+    $file = $Bin
+    $argLine = '--version'
+    if ($ext -match '^\.(cmd|bat)$') {
+        $file = Join-Path $env:SystemRoot 'System32\cmd.exe'
+        $argLine = '/c ' + (ConvertTo-CommandArgument $Bin) + ' --version'
+    } elseif ($ext -match '^\.(cjs|mjs|js)$') {
+        $node = Get-Command node -ErrorAction SilentlyContinue | Select-Object -First 1
+        if ($null -eq $node) { return '' }
+        $nodeSrc = [string]$node.Source
+        if ([string]::IsNullOrWhiteSpace($nodeSrc)) { $nodeSrc = [string]$node.Path }
+        if ([string]::IsNullOrWhiteSpace($nodeSrc)) { return '' }
+        $file = $nodeSrc
+        $argLine = (ConvertTo-CommandArgument $Bin) + ' --version'
+    }
+    $psi = New-Object System.Diagnostics.ProcessStartInfo
+    $psi.FileName = $file
+    $psi.Arguments = $argLine
+    $psi.UseShellExecute = $false
+    $psi.CreateNoWindow = $true
+    $psi.RedirectStandardError = $true
+    $psi.RedirectStandardOutput = $true
+    $proc = New-Object System.Diagnostics.Process
+    $proc.StartInfo = $psi
+    try {
+        [void]$proc.Start()
+    } catch {
+        return ''
+    }
+    $outTask = $proc.StandardOutput.ReadToEndAsync()
+    $errTask = $proc.StandardError.ReadToEndAsync()
+    [void]$proc.WaitForExit()
+    if ($proc.ExitCode -ne 0) { return '' }
+    $text = [string]$outTask.Result
+    if ([string]::IsNullOrWhiteSpace($text)) { $text = [string]$errTask.Result }
+    foreach ($line in @($text -split "\r\n|\n|\r")) {
+        $trim = ([string]$line).Trim()
+        if ($trim.Length -eq 0) { continue }
+        if ($trim -match '^[0-9]+\.[0-9]+\.[0-9]+(?:-[0-9A-Za-z.-]+)?$') { return $trim }
+        return ''
+    }
+    return ''
+}
+
+function Get-CorepackCacheRoots {
+    $roots = New-Object System.Collections.Generic.List[string]
+    if (-not [string]::IsNullOrWhiteSpace([string]$env:COREPACK_HOME)) {
+        [void]$roots.Add([string]$env:COREPACK_HOME)
+    }
+    if (-not [string]::IsNullOrWhiteSpace([string]$env:LOCALAPPDATA)) {
+        [void]$roots.Add((Join-Path $env:LOCALAPPDATA 'node\corepack'))
+    }
+    $userHome = [string]$HOME
+    if ([string]::IsNullOrWhiteSpace($userHome)) { $userHome = [string]$env:USERPROFILE }
+    if (-not [string]::IsNullOrWhiteSpace($userHome)) {
+        [void]$roots.Add((Join-Path $userHome 'AppData\Local\node\corepack'))
+        [void]$roots.Add((Join-Path $userHome '.cache\node\corepack'))
+    }
+    return $roots
+}
+
+function Find-CachedPnpm([string]$Version) {
+    if ([string]::IsNullOrWhiteSpace($Version)) { return '' }
+    foreach ($root in @(Get-CorepackCacheRoots)) {
+        if ([string]::IsNullOrWhiteSpace($root)) { continue }
+        $binDir = Join-Path $root ('v1\pnpm\' + $Version + '\bin')
+        foreach ($name in @('pnpm.cmd', 'pnpm.exe', 'pnpm.bat', 'pnpm', 'pnpm.cjs', 'pnpm.mjs', 'pnpm.js')) {
+            $cand = Join-Path $binDir $name
+            if (Test-Path -LiteralPath $cand) { return $cand }
+        }
+    }
+    return ''
+}
+
+function Test-PnpmLeafName([string]$Bin) {
+    $leaf = [System.IO.Path]::GetFileName($Bin)
+    if ([string]::IsNullOrWhiteSpace($leaf)) { return $false }
+    return ($leaf -eq 'pnpm' -or $leaf -eq 'pnpm.exe' -or $leaf -eq 'pnpm.cmd' -or $leaf -eq 'pnpm.bat')
+}
+
+function Activate-Pnpm([string]$Bin) {
+    if ([string]::IsNullOrWhiteSpace($Bin)) { die '找不到声明版本的 pnpm' }
+    if (Test-PnpmLeafName $Bin) {
+        $dir = Split-Path -Parent $Bin
+        if ([string]::IsNullOrWhiteSpace($dir)) { $dir = '.' }
+        $env:PATH = $dir + ';' + $env:PATH
+        return
+    }
+    $shimDir = Join-Path ([System.IO.Path]::GetTempPath()) ('fan-pnpm-' + [guid]::NewGuid().ToString('N'))
+    New-Item -ItemType Directory -Path $shimDir -Force | Out-Null
+    $ext = [System.IO.Path]::GetExtension($Bin)
+    $line = ''
+    if ($ext -match '^\.(cjs|mjs|js)$') {
+        $line = '@echo off' + "`r`n" + 'node "' + $Bin + '" %*' + "`r`n"
+    } else {
+        $line = '@echo off' + "`r`n" + '"' + $Bin + '" %*' + "`r`n"
+    }
+    [System.IO.File]::WriteAllText((Join-Path $shimDir 'pnpm.cmd'), $line, [System.Text.Encoding]::ASCII)
+    $env:PATH = $shimDir + ';' + $env:PATH
+}
+
+function setup_pnpm {
+    $nodePm = [string]$NODE_PM
+    if ([string]::IsNullOrWhiteSpace($nodePm)) {
+        $argv = @(Get-Argv $NODE_ARGV)
+        if ($argv.Count -gt 0) { $nodePm = [string]$argv[0] }
+    }
+    if ($nodePm -ne 'pnpm') { return }
+    $declared = ''
+    $workJson = ''
+    if (-not [string]::IsNullOrWhiteSpace([string]$script:WORK_DIR)) {
+        $workJson = Join-Path $script:WORK_DIR 'package.json'
+    }
+    if (-not [string]::IsNullOrWhiteSpace($workJson) -and (Test-Path -LiteralPath $workJson)) {
+        $field = Read-PackageManagerField $workJson
+        if (-not [string]::IsNullOrWhiteSpace([string]$field.Error)) { die ([string]$field.Error) }
+        if ($field.Present) {
+            $declared = Get-DeclaredPnpmVersion ([string]$field.Value)
+            if ([string]::IsNullOrWhiteSpace($declared)) {
+                die ("packageManager 必须是 pnpm@<semver> 或 pnpm@<semver>+<hash>，实际是 " + [string]$field.Value)
+            }
+        }
+    }
+    if ([string]::IsNullOrWhiteSpace($declared) -and -not [string]::IsNullOrWhiteSpace([string]$script:PACKAGE_DIR)) {
+        $pkgJson = Join-Path $script:PACKAGE_DIR 'package.json'
+        if (Test-Path -LiteralPath $pkgJson) {
+            $field = Read-PackageManagerField $pkgJson
+            if (-not [string]::IsNullOrWhiteSpace([string]$field.Error)) { die ([string]$field.Error) }
+            if ($field.Present) {
+                $declared = Get-DeclaredPnpmVersion ([string]$field.Value)
+                if ([string]::IsNullOrWhiteSpace($declared)) {
+                    die ("packageManager 必须是 pnpm@<semver> 或 pnpm@<semver>+<hash>，实际是 " + [string]$field.Value)
+                }
+            }
+        }
+    }
+    if ([string]::IsNullOrWhiteSpace($declared)) { return }
+    $seen = ''
+    $cmd = Get-Command pnpm -ErrorAction SilentlyContinue | Select-Object -First 1
+    if ($null -ne $cmd) {
+        $src = [string]$cmd.Source
+        if ([string]::IsNullOrWhiteSpace($src)) { $src = [string]$cmd.Path }
+        if (-not [string]::IsNullOrWhiteSpace($src) -and (Test-Path -LiteralPath $src)) {
+            $pathVer = Get-PnpmReportedVersion $src
+            if ($pathVer -eq $declared) {
+                Activate-Pnpm $src
+                return
+            }
+            $seen = $pathVer
+        }
+    }
+    $cached = Find-CachedPnpm $declared
+    if (-not [string]::IsNullOrWhiteSpace($cached)) {
+        $cachedVer = Get-PnpmReportedVersion $cached
+        if ($cachedVer -eq $declared) {
+            Activate-Pnpm $cached
+            return
+        }
+        if (-not [string]::IsNullOrWhiteSpace($cachedVer)) { $seen = $cachedVer }
+    }
+    if ([string]::IsNullOrWhiteSpace($seen)) { $seen = '未找到' }
+    die "需要 pnpm $declared，实际看到的是 $seen"
+}
+
 $script:HandleSource = @'
 using System;
 using System.Runtime.InteropServices;
@@ -1602,6 +1811,7 @@ function runtime_start {
     } elseif ([string]$APP_KIND -eq 'java') {
         start_java_run
     } else {
+        setup_pnpm
         start_node
     }
     $appPid = Read-PidFile $script:PID_FILE
