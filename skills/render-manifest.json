@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "generatedAt": "2026-12-23T06:02:42Z",
+  "generatedAt": "2026-12-23T08:19:29Z",
   "skills": {
     "agent-browser": {
       "contentHash": "ecc7641aea05f85ca3b11e7759d32aaf52fe05946ab4b63739c7bf78a41237a2",
@@ -99,11 +99,11 @@
       "copyCount": 3
     },
     "f-git-origin-doc": {
-      "contentHash": "e3b079b349a8d343cdcd830b41d641afa8286eecf0e2453d6cb728fefb66ca09",
+      "contentHash": "4949a95f82530423e4fa013f0c63c1fcfffc3f8181edb7f8ed60787cbf836dbe",
       "copyCount": 1
     },
     "f-git-origin-pull": {
-      "contentHash": "72ceb62a6dcd9658b19cfe3d766e085c7fce6af63ca3a30f8d26cade0b94ee83",
+      "contentHash": "b4d35629e4138c1cb447a7aa0a79e56d7497ec411c08a5de3476cf44416e1ac0",
       "copyCount": 1
     },
     "f-java-springboot": {
@@ -139,7 +139,7 @@
       "copyCount": 2
     },
     "f-yudao-mcp-upgrade": {
-      "contentHash": "15a908d04121ed09956f3b6d0aee7b317ae7ca57ce30da38df2dbcbe5d515180",
+      "contentHash": "eb130b2e8a91adbb10c441eddc5be60022911c0da5bb6b81b5632dae9d8a5224",
       "copyCount": 1
     },
     "f-yudao-upstream-upgrade": {

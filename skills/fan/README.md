@@ -22,8 +22,8 @@ Fan 团队自行编写、非来自公开开源项目的 skills
 | `f-boot-spec` | `skills/fan/f-boot-spec/` | 把项目要求用于提案、设计和任务。中文是设计与计划正文的语言。 | 暂无 | [本仓库](../../.agents/skills/f-boot-spec/SKILL.md) |
 | `f-boot-vue3` | `skills/fan/f-boot-vue3/` | fan-base 派生项目的 Vue3 前端细则，含租户标识读写约定，目录与版本以 project.yaml 为准。 | 暂无 | [本仓库](../../.agents/skills/f-boot-vue3/SKILL.md) |
 | `f-enterprise-source-reverse-engineering` | `skills/fan/f-enterprise-source-reverse-engineering/` | 面向双 PHP 遗留系统的项目强隔离、增量证据索引、可恢复运行与失败关闭质量门禁技能。 | 暂无 | [GitHub](https://github.com/fan-stars/fan-skills/blob/master/.agents/skills/f-enterprise-source-reverse-engineering/SKILL.md) |
-| `f-git-origin-doc` | `skills/fan/f-git-origin-doc/` | 读旧机器块与本机盘点合并后覆盖写回工作区 .git-origin/README.md。 | 暂无 | [GitHub](https://github.com/fan-stars/fan-skills/blob/master/.agents/skills/f-git-origin-doc/SKILL.md) |
-| `f-git-origin-pull` | `skills/fan/f-git-origin-pull/` | 按 .git-origin 机器块 clone 或 fetch 独立仓，不合并不切换分支。 | 暂无 | [GitHub](https://github.com/fan-stars/fan-skills/blob/master/.agents/skills/f-git-origin-pull/SKILL.md) |
+| `f-git-origin-doc` | `skills/fan/f-git-origin-doc/` | 读旧机器块与本机盘点合并后覆盖写回工作区 .fan-skills/f-git-origin-doc/README.md。 | 暂无 | [GitHub](https://github.com/fan-stars/fan-skills/blob/master/.agents/skills/f-git-origin-doc/SKILL.md) |
+| `f-git-origin-pull` | `skills/fan/f-git-origin-pull/` | 按 .fan-skills/f-git-origin-doc 机器块 clone 或 fetch 独立仓，不合并不切换分支。 | 暂无 | [GitHub](https://github.com/fan-stars/fan-skills/blob/master/.agents/skills/f-git-origin-pull/SKILL.md) |
 | `f-java-springboot` | `skills/fan/f-java-springboot/` | Fan 后端 Spring Boot 硬性约定：MyBatis-Plus、Lombok 日志与仓库外本地配置。 | 暂无 | [GitHub](https://github.com/fan-stars/fan-skills/blob/master/.agents/skills/f-java-springboot/SKILL.md) |
 | `f-project-runtime-manager` | `skills/fan/f-project-runtime-manager/` | 按探测结果为 Java/Spring Boot 与 Node 应用生成可移植启停脚本；启动时由进程库解析 JDK、Maven 与声明版本的 pnpm，运行时导出端口与空 FAN_DB_PASSWORD，默认拒绝端口冲突，ALLOW_KILL_PORT 仅在当前应用 env 字面为 1 时清理外来 PID，生成前复查先静态项再空跑 status。 | 暂无 | [GitHub](https://github.com/fan-stars/fan-skills/blob/master/.agents/skills/f-project-runtime-manager/SKILL.md) |
 | `f-site-rewrite-implement` | `skills/fan/f-site-rewrite-implement/` | 按既有脚手架推进站点重写实现与对照。。用于目录浏览与选型。 | 暂无 | [GitHub](https://github.com/fan-stars/fan-skills/blob/master/.agents/skills/f-site-rewrite-implement/SKILL.md) |
@@ -328,7 +328,7 @@ project.yaml 先决、RED-FE 与测试红线、STD-FE-09 租户正反例与检�
 
 #### 适用场景
 
-需要生成或刷新工作区仓库来源文档、盘点独立仓与软连接边界、独立子仓或远程变更后跨机器刷新 .git-origin 时使用；按文档拉取子仓请改用 f-git-origin-pull。
+需要生成或刷新工作区仓库来源文档、盘点独立仓与软连接边界、独立子仓或远程变更后跨机器刷新 .fan-skills/f-git-origin-doc 清单时使用；按文档拉取子仓请改用 f-git-origin-pull。
 
 #### 主要覆盖内容
 

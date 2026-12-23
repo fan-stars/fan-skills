@@ -31,8 +31,8 @@ resolve_workspace() {
     esac
   done
   ws="$(cd "$ws" && pwd -P)"
-  [[ -f "$ws/AGENTS.md" || -f "$ws/.git-origin/README.md" ]] ||
-    die "not an MCP workspace (need AGENTS.md or .git-origin/README.md): $ws"
+  [[ -f "$ws/AGENTS.md" || -f "$ws/.fan-skills/f-git-origin-doc/README.md" ]] ||
+    die "not an MCP workspace (need AGENTS.md or .fan-skills/f-git-origin-doc/README.md): $ws"
   printf '%s\n' "$ws"
 }
 

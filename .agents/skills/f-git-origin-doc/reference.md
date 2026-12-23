@@ -4,7 +4,7 @@
 
 ## 文件位置
 
-工作区根目录：`.git-origin/README.md`
+工作区根目录：`.fan-skills/f-git-origin-doc/README.md`
 
 ## 机器块
 
@@ -64,7 +64,7 @@ symlinks:
 
 ## 更新语义
 
-重新生成或更新 `.git-origin/README.md` 时：
+重新生成或更新 `.fan-skills/f-git-origin-doc/README.md` 时：
 
 1. **读旧 → 合并 → 写回**：先解析既有机器块，再与本机盘点合并，最后写回；禁止仅按本机盘点整表覆盖导致丢条目。
 2. **仅文档有的条目默认保留**：旧机器块中有、本机不存在的 `repos[]` / `symlinks[]` 默认保留，并向用户报告 `kept_absent`（软连接可用 `kept_absent_symlink`）。
@@ -103,7 +103,7 @@ symlinks:
 - 独立子仓的 Git 操作使用 `git -C <dir> ...`，勿误用到祖先工作区。
 - 日常推送默认走各仓 `origin`；其它远程用于上游对照/fetch，除非用户明确要求否则不对其 push。
 - 若已写入「推送与镜像约定」：维护约定中可再点一句「Gitee → GitHub 自动同步，勿对 `github` push」。
-- `.git-origin/` 可由祖先仓跟踪；独立子仓目录应由工作区根 `.gitignore` 忽略（本契约不强制改 ignore；用户明确要求时再改）。
+- `.fan-skills/f-git-origin-doc/` 可由祖先仓跟踪；独立子仓目录应由工作区根 `.gitignore` 忽略（本契约不强制改 ignore；用户明确要求时再改）。
 - 不记录 commit hash，以免过期。
 - 路径一律相对工作区根；**禁止绝对路径**。
 
