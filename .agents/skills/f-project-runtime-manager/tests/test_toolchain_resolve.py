@@ -254,6 +254,30 @@ class ToolchainResolveTests(unittest.TestCase):
             % (result.stdout, result.stderr),
         )
 
+    def test_macos_real_path_stops_on_symlink_cycle(self):
+        cycle_a = self.home / "cycle-a"
+        cycle_b = self.home / "cycle-b"
+        cycle_a.symlink_to(cycle_b.name)
+        cycle_b.symlink_to(cycle_a.name)
+        script = (
+            "#!/usr/bin/env bash\n"
+            "set -euo pipefail\n"
+            ". %s\n"
+            "real_path %s\n"
+            % (shlex.quote(str(MAC_TEMPLATE)), shlex.quote(str(cycle_a)))
+        )
+        try:
+            subprocess.run(
+                [BASH, "-c", script],
+                capture_output=True,
+                encoding="utf-8",
+                errors="replace",
+                timeout=3,
+                check=False,
+            )
+        except subprocess.TimeoutExpired:
+            self.fail("real_path hung on symlink cycle a -> b -> a")
+
 
 if __name__ == "__main__":
     unittest.main()

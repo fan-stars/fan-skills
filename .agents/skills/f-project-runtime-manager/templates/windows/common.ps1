@@ -1243,7 +1243,20 @@ function Get-MavenHomeFromBin([string]$Bin) {
         if ($null -ne $item) {
             if ($item.Target) {
                 $target = [string](@($item.Target) | Select-Object -First 1)
-                if (-not [string]::IsNullOrWhiteSpace($target)) { $resolved = $target }
+                if (-not [string]::IsNullOrWhiteSpace($target)) {
+                    if ([System.IO.Path]::IsPathRooted($target)) {
+                        $resolved = $target
+                    } else {
+                        $linkDir = Split-Path -Parent $Bin
+                        if ([string]::IsNullOrWhiteSpace($linkDir)) { $linkDir = '.' }
+                        $resolved = Join-Path $linkDir $target
+                        try {
+                            $resolved = [System.IO.Path]::GetFullPath($resolved)
+                        } catch {
+                            $resolved = Join-Path $linkDir $target
+                        }
+                    }
+                }
             } elseif (-not [string]::IsNullOrWhiteSpace([string]$item.FullName)) {
                 $resolved = [string]$item.FullName
             }

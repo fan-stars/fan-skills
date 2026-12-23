@@ -825,9 +825,15 @@ java_arrays_call_mvn() {
 }
 
 real_path() {
-  local path="$1" target="" dir=""
+  local path="$1" target="" dir="" hops=0 seen=""
   [[ -n "$path" ]] || return 1
   while [[ -L "$path" ]]; do
+    hops=$((hops + 1))
+    [[ "$hops" -le 40 ]] || return 1
+    case "$seen" in
+      *$'\n'"$path"$'\n'*) return 1 ;;
+    esac
+    seen="$seen"$'\n'"$path"
     target="$(readlink "$path" 2>/dev/null || true)"
     [[ -n "$target" ]] || break
     case "$target" in
