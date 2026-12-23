@@ -8,7 +8,9 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 LINUX_TEMPLATE = ROOT / "templates" / "linux" / "common.sh"
+MAC_TEMPLATE = ROOT / "templates" / "macos" / "common.sh"
 BASH = shutil.which("bash") or "/bin/bash"
+REAL_READLINK = shutil.which("readlink") or "/usr/bin/readlink"
 
 
 def path_without_qualified_java(required_major):
@@ -117,20 +119,24 @@ class ToolchainResolveTests(unittest.TestCase):
         mvn.chmod(0o755)
         return mvn
 
-    def run_linux_setup_maven(self, argv_setup, extra_env=None):
+    def run_setup_maven(self, template, argv_setup, extra_env=None, path_prefix=None):
         script = (
             "#!/usr/bin/env bash\n"
             "set -euo pipefail\n"
             ". %s\n"
             "%s\n"
             "setup_maven\n"
+            "printf 'MAVEN_HOME=%%s\\n' \"${MAVEN_HOME:-}\"\n"
             "command -v mvn || true\n"
-            % (shlex.quote(str(LINUX_TEMPLATE)), argv_setup)
+            % (shlex.quote(str(template)), argv_setup)
         )
         env = os.environ.copy()
         env["HOME"] = str(self.home)
         env.pop("MAVEN_HOME", None)
-        env["PATH"] = self.path_without_mvn()
+        path = self.path_without_mvn()
+        if path_prefix:
+            path = path_prefix + os.pathsep + path
+        env["PATH"] = path
         if extra_env:
             env.update(extra_env)
         return subprocess.run(
@@ -142,6 +148,23 @@ class ToolchainResolveTests(unittest.TestCase):
             timeout=30,
             check=False,
         )
+
+    def run_linux_setup_maven(self, argv_setup, extra_env=None):
+        return self.run_setup_maven(LINUX_TEMPLATE, argv_setup, extra_env=extra_env)
+
+    def maven_argv_setup(self):
+        return (
+            "JAVA_PREPARE_ARGV=(mvn -DskipTests install)\n"
+            "JAVA_RUN_ARGV=(mvn spring-boot:run)\n"
+            "JAVA_PACKAGE_ARGV=(mvn -DskipTests package)\n"
+        )
+
+    def write_path_mvn(self, directory):
+        directory.mkdir(parents=True, exist_ok=True)
+        mvn = directory / "mvn"
+        mvn.write_text("#!/bin/sh\nprintf '%s\\n' path-mvn\n", encoding="utf-8")
+        mvn.chmod(0o755)
+        return mvn
 
     def test_linux_resolves_maven_from_devenvi_when_path_missing(self):
         fixture_home = self.home / "devenvi" / "apache-maven-fixture"
@@ -171,6 +194,64 @@ class ToolchainResolveTests(unittest.TestCase):
             0,
             "gradle start must not fail for missing Maven, stderr=%r"
             % result.stderr,
+        )
+
+    def test_linux_path_mvn_without_standard_home_still_starts(self):
+        shim_dir = self.home / "mvn-shim"
+        shim_mvn = self.write_path_mvn(shim_dir)
+        result = self.run_setup_maven(
+            LINUX_TEMPLATE,
+            self.maven_argv_setup(),
+            path_prefix=str(shim_dir),
+        )
+        self.assertEqual(
+            result.returncode,
+            0,
+            "PATH mvn must count even when it is not under */bin/mvn, stderr=%r"
+            % result.stderr,
+        )
+        lines = result.stdout.strip().splitlines()
+        chosen = lines[-1]
+        self.assertEqual(
+            Path(chosen).resolve(),
+            shim_mvn.resolve(),
+            "expected PATH shim mvn, got %r stderr=%r" % (chosen, result.stderr),
+        )
+
+    def test_macos_restores_maven_home_from_symlink_without_readlink_f(self):
+        real_home = self.home / "real-maven"
+        real_mvn = self.write_fake_mvn(real_home)
+        tools = self.home / "tools"
+        tools.mkdir(parents=True, exist_ok=True)
+        link = tools / "mvn"
+        link.symlink_to(real_mvn)
+        stub = self.home / "stub-bin"
+        stub.mkdir(parents=True, exist_ok=True)
+        stub_readlink = stub / "readlink"
+        stub_readlink.write_text(
+            "#!/bin/sh\n"
+            "if [ \"$1\" = \"-f\" ]; then\n"
+            "  exit 1\n"
+            "fi\n"
+            "exec %s \"$@\"\n" % shlex.quote(REAL_READLINK),
+            encoding="utf-8",
+        )
+        stub_readlink.chmod(0o755)
+        result = self.run_setup_maven(
+            MAC_TEMPLATE,
+            self.maven_argv_setup(),
+            path_prefix=str(stub) + os.pathsep + str(tools),
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        home_line = ""
+        for line in result.stdout.splitlines():
+            if line.startswith("MAVEN_HOME="):
+                home_line = line.split("=", 1)[1]
+        self.assertEqual(
+            Path(home_line).resolve() if home_line else None,
+            real_home.resolve(),
+            "macOS must restore MAVEN_HOME via portable real path, stdout=%r stderr=%r"
+            % (result.stdout, result.stderr),
         )
 
 

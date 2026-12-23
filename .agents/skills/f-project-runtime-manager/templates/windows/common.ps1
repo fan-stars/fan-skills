@@ -1237,26 +1237,27 @@ function Get-MavenBin([string]$MavenHome) {
 
 function Get-MavenHomeFromBin([string]$Bin) {
     if ([string]::IsNullOrWhiteSpace($Bin)) { return '' }
-    $dir = Split-Path -Parent $Bin
+    $resolved = $Bin
+    try {
+        $item = Get-Item -LiteralPath $Bin -Force -ErrorAction Stop
+        if ($null -ne $item) {
+            if ($item.Target) {
+                $target = [string](@($item.Target) | Select-Object -First 1)
+                if (-not [string]::IsNullOrWhiteSpace($target)) { $resolved = $target }
+            } elseif (-not [string]::IsNullOrWhiteSpace([string]$item.FullName)) {
+                $resolved = [string]$item.FullName
+            }
+        }
+    } catch {
+        $resolved = $Bin
+    }
+    $dir = Split-Path -Parent $resolved
     if ([string]::IsNullOrWhiteSpace($dir)) { return '' }
     if ([System.IO.Path]::GetFileName($dir) -ne 'bin') { return '' }
     return (Split-Path -Parent $dir)
 }
 
 function Resolve-MavenHome {
-    if (-not [string]::IsNullOrWhiteSpace($env:MAVEN_HOME)) {
-        $existing = Get-MavenBin $env:MAVEN_HOME
-        if (-not [string]::IsNullOrWhiteSpace($existing)) { return $env:MAVEN_HOME }
-    }
-    $cmd = Get-Command mvn -ErrorAction SilentlyContinue | Select-Object -First 1
-    if ($null -ne $cmd) {
-        $src = [string]$cmd.Source
-        if ([string]::IsNullOrWhiteSpace($src)) { $src = [string]$cmd.Path }
-        $fromPath = Get-MavenHomeFromBin $src
-        if (-not [string]::IsNullOrWhiteSpace($fromPath) -and -not [string]::IsNullOrWhiteSpace((Get-MavenBin $fromPath))) {
-            return $fromPath
-        }
-    }
     $userHome = [string]$HOME
     if ([string]::IsNullOrWhiteSpace($userHome)) { $userHome = [string]$env:USERPROFILE }
     $devenvi = Join-Path $userHome 'devenvi'
@@ -1272,6 +1273,33 @@ function Resolve-MavenHome {
 
 function setup_maven {
     if (-not (Test-JavaArraysCallMvn)) { return }
+    if (-not [string]::IsNullOrWhiteSpace($env:MAVEN_HOME)) {
+        $existing = Get-MavenBin $env:MAVEN_HOME
+        if (-not [string]::IsNullOrWhiteSpace($existing)) {
+            $env:PATH = (Join-Path $env:MAVEN_HOME 'bin') + ';' + $env:PATH
+            [Console]::Out.WriteLine("MAVEN_HOME=$env:MAVEN_HOME")
+            return
+        }
+    }
+    $cmd = Get-Command mvn -ErrorAction SilentlyContinue | Select-Object -First 1
+    if ($null -ne $cmd) {
+        $src = [string]$cmd.Source
+        if ([string]::IsNullOrWhiteSpace($src)) { $src = [string]$cmd.Path }
+        if (-not [string]::IsNullOrWhiteSpace($src) -and (Test-Path -LiteralPath $src)) {
+            $fromPath = Get-MavenHomeFromBin $src
+            if (-not [string]::IsNullOrWhiteSpace($fromPath) -and -not [string]::IsNullOrWhiteSpace((Get-MavenBin $fromPath))) {
+                $env:MAVEN_HOME = $fromPath
+                $env:PATH = (Join-Path $fromPath 'bin') + ';' + $env:PATH
+                [Console]::Out.WriteLine("MAVEN_HOME=$env:MAVEN_HOME")
+                return
+            }
+            $binDir = Split-Path -Parent $src
+            if (-not [string]::IsNullOrWhiteSpace($binDir)) {
+                $env:PATH = $binDir + ';' + $env:PATH
+                return
+            }
+        }
+    }
     $mavenHome = Resolve-MavenHome
     if ([string]::IsNullOrWhiteSpace($mavenHome)) {
         $envFile = [string]$script:ENV_FILE

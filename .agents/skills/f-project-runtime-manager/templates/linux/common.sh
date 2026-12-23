@@ -966,19 +966,7 @@ maven_home_from_bin() {
 }
 
 resolve_maven_home() {
-  local cand="" bin=""
-  if [[ -n "${MAVEN_HOME:-}" && -x "$MAVEN_HOME/bin/mvn" ]]; then
-    printf '%s\n' "$MAVEN_HOME"
-    return 0
-  fi
-  bin="$(command -v mvn 2>/dev/null || true)"
-  if [[ -n "$bin" ]]; then
-    cand="$(maven_home_from_bin "$bin" || true)"
-    if [[ -n "$cand" && -x "$cand/bin/mvn" ]]; then
-      printf '%s\n' "$cand"
-      return 0
-    fi
-  fi
+  local cand=""
   for cand in "$HOME"/devenvi/apache-maven-*; do
     [[ -d "$cand" && -x "$cand/bin/mvn" ]] || continue
     printf '%s\n' "$cand"
@@ -988,8 +976,28 @@ resolve_maven_home() {
 }
 
 setup_maven() {
-  local home
+  local home="" bin="" bindir=""
   java_arrays_call_mvn || return 0
+  if [[ -n "${MAVEN_HOME:-}" && -x "$MAVEN_HOME/bin/mvn" ]]; then
+    export MAVEN_HOME
+    export PATH="$MAVEN_HOME/bin:$PATH"
+    echo "MAVEN_HOME=$MAVEN_HOME"
+    return 0
+  fi
+  bin="$(command -v mvn 2>/dev/null || true)"
+  if [[ -n "$bin" && -x "$bin" ]]; then
+    home="$(maven_home_from_bin "$bin" || true)"
+    if [[ -n "$home" && -x "$home/bin/mvn" ]]; then
+      export MAVEN_HOME="$home"
+      export PATH="$MAVEN_HOME/bin:$PATH"
+      echo "MAVEN_HOME=$MAVEN_HOME"
+      return 0
+    fi
+    bindir="${bin%/*}"
+    [[ "$bindir" != "$bin" ]] || bindir="."
+    export PATH="$bindir:$PATH"
+    return 0
+  fi
   home="$(resolve_maven_home || true)"
   if [[ -z "$home" ]]; then
     die "找不到 Maven；把 MAVEN_HOME 写到 ${ENV_FILE:-该应用真实 env}"
