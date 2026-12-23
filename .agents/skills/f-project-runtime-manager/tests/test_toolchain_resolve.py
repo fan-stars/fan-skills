@@ -332,6 +332,41 @@ class ToolchainResolveTests(unittest.TestCase):
         )
         return self.write_fake_pnpm(cached, version)
 
+    def write_corepack_like_pnpm(self, path):
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(
+            "#!/bin/sh\n"
+            "# corepack shim\n"
+            "marker=\"$HOME/.cache/node/corepack/FETCHED\"\n"
+            "declared=\"\"\n"
+            "if [ -f package.json ]; then\n"
+            "  case \"$(cat package.json)\" in\n"
+            "    *pnpm@10.28.0*) declared=\"10.28.0\" ;;\n"
+            "  esac\n"
+            "fi\n"
+            "if [ \"$1\" = \"--version\" ]; then\n"
+            "  if [ -n \"$declared\" ]; then\n"
+            "    if [ \"${COREPACK_ENABLE_NETWORK:-1}\" != \"0\" ]; then\n"
+            "      mkdir -p \"$HOME/.cache/node/corepack/v1/pnpm/$declared/bin\"\n"
+            "      printf '%s\\n' fetched > \"$marker\"\n"
+            "      cat > \"$HOME/.cache/node/corepack/v1/pnpm/$declared/bin/pnpm.cjs\" <<'EOF'\n"
+            "#!/bin/sh\n"
+            "printf '%s\\n' 10.28.0\n"
+            "EOF\n"
+            "      chmod 755 \"$HOME/.cache/node/corepack/v1/pnpm/$declared/bin/pnpm.cjs\"\n"
+            "    fi\n"
+            "    printf '%s\\n' \"$declared\"\n"
+            "    exit 0\n"
+            "  fi\n"
+            "  printf '%s\\n' '11.16.0'\n"
+            "  exit 0\n"
+            "fi\n"
+            "printf '%s\\n' 'corepack-shim'\n",
+            encoding="utf-8",
+        )
+        path.chmod(0o755)
+        return path
+
     def run_linux_setup_pnpm(
         self,
         work_pm=None,
@@ -339,15 +374,23 @@ class ToolchainResolveTests(unittest.TestCase):
         cache_version=None,
         path_version="11.16.0",
         node_pm="pnpm",
+        path_corepack=False,
+        chdir_work=False,
     ):
         work_dir = self.home / "order-web"
         package_dir = work_dir / "apps" / "shop-console"
         self.write_package_json(work_dir, work_pm)
         self.write_package_json(package_dir, package_pm)
         path_dir = self.home / "path-bin"
-        self.write_fake_pnpm(path_dir / "pnpm", path_version)
+        if path_corepack:
+            self.write_corepack_like_pnpm(path_dir / "pnpm")
+        else:
+            self.write_fake_pnpm(path_dir / "pnpm", path_version)
         if cache_version:
             self.write_corepack_pnpm(cache_version)
+        cd_line = ""
+        if chdir_work:
+            cd_line = "cd %s\n" % shlex.quote(str(work_dir))
         script = (
             "#!/usr/bin/env bash\n"
             "set -euo pipefail\n"
@@ -355,6 +398,7 @@ class ToolchainResolveTests(unittest.TestCase):
             "WORK_DIR=%s\n"
             "PACKAGE_DIR=%s\n"
             "NODE_PM=%s\n"
+            "%s"
             "setup_pnpm\n"
             "printf 'PNPM_VERSION=%%s\\n' \"$(pnpm --version)\"\n"
             "command -v pnpm\n"
@@ -363,6 +407,7 @@ class ToolchainResolveTests(unittest.TestCase):
                 shlex.quote(str(work_dir)),
                 shlex.quote(str(package_dir)),
                 shlex.quote(node_pm),
+                cd_line,
             )
         )
         env = os.environ.copy()
@@ -464,6 +509,43 @@ class ToolchainResolveTests(unittest.TestCase):
         combined = (result.stderr or "") + (result.stdout or "")
         self.assertIn("10.28.0", combined)
         self.assertIn("11.16.0", combined)
+        fetched = self.home / ".cache" / "node" / "corepack" / "FETCHED"
+        cached = (
+            self.home / ".cache" / "node" / "corepack" / "v1" / "pnpm" / "10.28.0"
+        )
+        self.assertFalse(fetched.exists(), "missing declared pnpm must not fetch")
+        self.assertFalse(cached.exists(), "missing declared pnpm must not create a cache entry")
+
+    def test_linux_corepack_path_shim_missing_declared_fails_without_fetch(self):
+        result = self.run_linux_setup_pnpm(
+            work_pm="pnpm@10.28.0",
+            package_pm=None,
+            cache_version=None,
+            path_corepack=True,
+            chdir_work=True,
+        )
+        fetched = self.home / ".cache" / "node" / "corepack" / "FETCHED"
+        cached = (
+            self.home / ".cache" / "node" / "corepack" / "v1" / "pnpm" / "10.28.0"
+        )
+        self.assertNotEqual(
+            result.returncode,
+            0,
+            "Corepack PATH shim must not satisfy a missing declared pnpm, stdout=%r stderr=%r"
+            % (result.stdout, result.stderr),
+        )
+        self.assertFalse(
+            fetched.exists(),
+            "Corepack PATH --version must not fetch a missing declared pnpm, stdout=%r stderr=%r"
+            % (result.stdout, result.stderr),
+        )
+        self.assertFalse(
+            cached.exists(),
+            "missing declared pnpm must not create a cache entry, stdout=%r stderr=%r"
+            % (result.stdout, result.stderr),
+        )
+        combined = (result.stderr or "") + (result.stdout or "")
+        self.assertIn("10.28.0", combined)
 
     def test_linux_undeclared_package_manager_keeps_path_pnpm(self):
         result = self.run_linux_setup_pnpm(

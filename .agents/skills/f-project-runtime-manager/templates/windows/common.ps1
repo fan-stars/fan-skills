@@ -1367,40 +1367,79 @@ function Get-DeclaredPnpmVersion([string]$Raw) {
     return ''
 }
 
+function Test-CorepackPnpm([string]$Bin) {
+    if ([string]::IsNullOrWhiteSpace($Bin)) { return $false }
+    if ($Bin -match 'corepack') { return $true }
+    $item = Get-Item -LiteralPath $Bin -Force -ErrorAction SilentlyContinue
+    if ($null -ne $item -and $item.Target) {
+        $target = [string](@($item.Target) | Select-Object -First 1)
+        if ($target -match 'corepack') { return $true }
+    }
+    try {
+        $text = [System.IO.File]::ReadAllText($Bin)
+        if ($text -match 'corepack') { return $true }
+    } catch {
+        return $false
+    }
+    return $false
+}
+
 function Get-PnpmReportedVersion([string]$Bin) {
     if ([string]::IsNullOrWhiteSpace($Bin) -or -not (Test-Path -LiteralPath $Bin)) { return '' }
-    $ext = [System.IO.Path]::GetExtension($Bin)
+    $probeDir = Join-Path ([System.IO.Path]::GetTempPath()) ('fan-pnpm-probe-' + [guid]::NewGuid().ToString('N'))
+    New-Item -ItemType Directory -Path $probeDir -Force | Out-Null
     $file = $Bin
     $argLine = '--version'
-    if ($ext -match '^\.(cmd|bat)$') {
-        $file = Join-Path $env:SystemRoot 'System32\cmd.exe'
-        $argLine = '/c ' + (ConvertTo-CommandArgument $Bin) + ' --version'
-    } elseif ($ext -match '^\.(cjs|mjs|js)$') {
-        $node = Get-Command node -ErrorAction SilentlyContinue | Select-Object -First 1
-        if ($null -eq $node) { return '' }
-        $nodeSrc = [string]$node.Source
-        if ([string]::IsNullOrWhiteSpace($nodeSrc)) { $nodeSrc = [string]$node.Path }
-        if ([string]::IsNullOrWhiteSpace($nodeSrc)) { return '' }
-        $file = $nodeSrc
-        $argLine = (ConvertTo-CommandArgument $Bin) + ' --version'
+    $ext = [System.IO.Path]::GetExtension($Bin)
+    try {
+        $launch = Resolve-ToolLaunch $Bin
+        $file = [string]$launch.File
+        $prefix = @($launch.Prefix)
+        if ($prefix.Count -gt 0) {
+            $argLine = (ConvertTo-ArgumentLine $prefix) + ' --version'
+        } elseif ($ext -match '^\.(cmd|bat)$') {
+            $file = Join-Path $env:SystemRoot 'System32\cmd.exe'
+            $argLine = '/c ' + (ConvertTo-CommandArgument $Bin) + ' --version'
+        } elseif ($ext -match '^\.(cjs|mjs|js)$') {
+            $node = Get-Command node -ErrorAction SilentlyContinue | Select-Object -First 1
+            if ($null -eq $node) {
+                Remove-Item -LiteralPath $probeDir -Recurse -Force -ErrorAction SilentlyContinue
+                return ''
+            }
+            $nodeSrc = [string]$node.Source
+            if ([string]::IsNullOrWhiteSpace($nodeSrc)) { $nodeSrc = [string]$node.Path }
+            if ([string]::IsNullOrWhiteSpace($nodeSrc)) {
+                Remove-Item -LiteralPath $probeDir -Recurse -Force -ErrorAction SilentlyContinue
+                return ''
+            }
+            $file = $nodeSrc
+            $argLine = (ConvertTo-CommandArgument $Bin) + ' --version'
+        }
+    } catch {
+        Remove-Item -LiteralPath $probeDir -Recurse -Force -ErrorAction SilentlyContinue
+        return ''
     }
     $psi = New-Object System.Diagnostics.ProcessStartInfo
     $psi.FileName = $file
     $psi.Arguments = $argLine
+    $psi.WorkingDirectory = $probeDir
     $psi.UseShellExecute = $false
     $psi.CreateNoWindow = $true
     $psi.RedirectStandardError = $true
     $psi.RedirectStandardOutput = $true
+    $psi.EnvironmentVariables['COREPACK_ENABLE_NETWORK'] = '0'
     $proc = New-Object System.Diagnostics.Process
     $proc.StartInfo = $psi
     try {
         [void]$proc.Start()
     } catch {
+        Remove-Item -LiteralPath $probeDir -Recurse -Force -ErrorAction SilentlyContinue
         return ''
     }
     $outTask = $proc.StandardOutput.ReadToEndAsync()
     $errTask = $proc.StandardError.ReadToEndAsync()
     [void]$proc.WaitForExit()
+    Remove-Item -LiteralPath $probeDir -Recurse -Force -ErrorAction SilentlyContinue
     if ($proc.ExitCode -ne 0) { return '' }
     $text = [string]$outTask.Result
     if ([string]::IsNullOrWhiteSpace($text)) { $text = [string]$errTask.Result }
@@ -1451,7 +1490,8 @@ function Test-PnpmLeafName([string]$Bin) {
 
 function Activate-Pnpm([string]$Bin) {
     if ([string]::IsNullOrWhiteSpace($Bin)) { die '找不到声明版本的 pnpm' }
-    if (Test-PnpmLeafName $Bin) {
+    $ext = [System.IO.Path]::GetExtension($Bin)
+    if ((Test-PnpmLeafName $Bin) -and ($ext -notmatch '^\.ps1$')) {
         $dir = Split-Path -Parent $Bin
         if ([string]::IsNullOrWhiteSpace($dir)) { $dir = '.' }
         $env:PATH = $dir + ';' + $env:PATH
@@ -1459,14 +1499,18 @@ function Activate-Pnpm([string]$Bin) {
     }
     $shimDir = Join-Path ([System.IO.Path]::GetTempPath()) ('fan-pnpm-' + [guid]::NewGuid().ToString('N'))
     New-Item -ItemType Directory -Path $shimDir -Force | Out-Null
-    $ext = [System.IO.Path]::GetExtension($Bin)
+    $quoted = ConvertTo-CommandArgument $Bin
     $line = ''
-    if ($ext -match '^\.(cjs|mjs|js)$') {
-        $line = '@echo off' + "`r`n" + 'node "' + $Bin + '" %*' + "`r`n"
+    if ($ext -match '^\.ps1$') {
+        $ps = Join-Path $PSHOME 'powershell.exe'
+        $line = '@echo off' + "`r`n" + (ConvertTo-CommandArgument $ps) + ' -NoProfile -ExecutionPolicy Bypass -File ' + $quoted + ' %*' + "`r`n"
+    } elseif ($ext -match '^\.(cjs|mjs|js)$') {
+        $line = '@echo off' + "`r`n" + 'node ' + $quoted + ' %*' + "`r`n"
     } else {
-        $line = '@echo off' + "`r`n" + '"' + $Bin + '" %*' + "`r`n"
+        $line = '@echo off' + "`r`n" + $quoted + ' %*' + "`r`n"
     }
-    [System.IO.File]::WriteAllText((Join-Path $shimDir 'pnpm.cmd'), $line, [System.Text.Encoding]::ASCII)
+    $utf8 = New-Object System.Text.UTF8Encoding $true
+    [System.IO.File]::WriteAllText((Join-Path $shimDir 'pnpm.cmd'), $line, $utf8)
     $env:PATH = $shimDir + ';' + $env:PATH
 }
 
@@ -1509,9 +1553,14 @@ function setup_pnpm {
     $seen = ''
     $cmd = Get-Command pnpm -ErrorAction SilentlyContinue | Select-Object -First 1
     if ($null -ne $cmd) {
-        $src = [string]$cmd.Source
-        if ([string]::IsNullOrWhiteSpace($src)) { $src = [string]$cmd.Path }
-        if (-not [string]::IsNullOrWhiteSpace($src) -and (Test-Path -LiteralPath $src)) {
+        $launch = Resolve-ToolLaunch 'pnpm'
+        $src = [string]$launch.File
+        $prefix = @($launch.Prefix)
+        $fileIndex = [array]::IndexOf($prefix, '-File')
+        if ($fileIndex -ge 0 -and ($fileIndex + 1) -lt $prefix.Count) {
+            $src = [string]$prefix[$fileIndex + 1]
+        }
+        if (-not [string]::IsNullOrWhiteSpace($src) -and (Test-Path -LiteralPath $src) -and -not (Test-CorepackPnpm $src)) {
             $pathVer = Get-PnpmReportedVersion $src
             if ($pathVer -eq $declared) {
                 Activate-Pnpm $src

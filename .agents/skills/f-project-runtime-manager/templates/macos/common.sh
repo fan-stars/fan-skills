@@ -949,22 +949,60 @@ parse_declared_pnpm() {
   return 1
 }
 
+pnpm_resolved_path() {
+  local bin="$1" resolved=""
+  resolved="$(real_path "$bin" 2>/dev/null || true)"
+  if [[ -z "$resolved" ]]; then
+    resolved="$bin"
+  fi
+  printf '%s\n' "$resolved"
+}
+
+pnpm_is_corepack() {
+  local bin="$1" resolved=""
+  resolved="$(pnpm_resolved_path "$bin" || true)"
+  [[ -n "$resolved" ]] || resolved="$bin"
+  case "$bin:$resolved" in
+    *corepack*|*Corepack*) return 0 ;;
+  esac
+  if [[ -f "$resolved" ]] && grep -a -q -i corepack "$resolved" 2>/dev/null; then
+    return 0
+  fi
+  return 1
+}
+
 run_pnpm_bin() {
-  local bin="$1"
+  local bin="$1" probe_dir="" rc=0
   shift
   [[ -n "$bin" && -f "$bin" ]] || return 1
+  probe_dir="$(mktemp -d "${TMPDIR:-/tmp}/fan-pnpm-probe.XXXXXX")" || return 1
   if [[ -x "$bin" ]]; then
-    "$bin" "$@"
-    return $?
+    (
+      cd "$probe_dir" || exit 1
+      COREPACK_ENABLE_NETWORK=0 "$bin" "$@"
+    )
+    rc=$?
+  else
+    case "$bin" in
+      *.cjs|*.mjs|*.js)
+        command -v node >/dev/null 2>&1 || {
+          rm -rf "$probe_dir"
+          return 1
+        }
+        (
+          cd "$probe_dir" || exit 1
+          COREPACK_ENABLE_NETWORK=0 node "$bin" "$@"
+        )
+        rc=$?
+        ;;
+      *)
+        rm -rf "$probe_dir"
+        return 1
+        ;;
+    esac
   fi
-  case "$bin" in
-    *.cjs|*.mjs|*.js)
-      command -v node >/dev/null 2>&1 || return 1
-      node "$bin" "$@"
-      return $?
-      ;;
-  esac
-  return 1
+  rm -rf "$probe_dir"
+  return "$rc"
 }
 
 pnpm_reported_version() {
@@ -1057,7 +1095,7 @@ setup_pnpm() {
     return 0
   fi
   path_bin="$(command -v pnpm 2>/dev/null || true)"
-  if [[ -n "$path_bin" ]]; then
+  if [[ -n "$path_bin" ]] && ! pnpm_is_corepack "$path_bin"; then
     path_ver="$(pnpm_reported_version "$path_bin" || true)"
     if [[ "$path_ver" == "$declared" ]]; then
       activate_pnpm "$path_bin"
