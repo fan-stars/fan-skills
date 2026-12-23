@@ -2,7 +2,7 @@
 name: f-git-origin-pull
 description: >-
   Use when cloning or fetching independent Git repos listed in
-  .git-origin/README.md, restoring workspace repos on a new machine, or
+  .fan-skills/f-git-origin-doc/README.md, restoring workspace repos on a new machine, or
   syncing remotes from that manifest. Do not use to regenerate the manifest
   (use f-git-origin-doc).
 ---
@@ -15,7 +15,7 @@ description: >-
 
 ## 何时使用
 
-- 用户要求按 `.git-origin` / 远程文档拉取、克隆、同步子仓远程
+- 用户要求按 `.fan-skills/f-git-origin-doc/README.md` / 远程文档拉取、克隆、同步子仓远程
 - 在新机器上按已有文档恢复工作区仓
 - **不要**用本技能重新生成或改写清单（用 `f-git-origin-doc`）
 
@@ -30,7 +30,7 @@ description: >-
 ## 流程
 
 ```text
-- [ ] 定位工作区根与 .git-origin/README.md
+- [ ] 定位工作区根与 .fan-skills/f-git-origin-doc/README.md
 - [ ] 提取并解析 git-origin-manifest YAML
 - [ ] 确定目标子集（默认全部 repos[]；用户点名则过滤）
 - [ ] 仅对 selected 逐个处理 repos[]
@@ -40,7 +40,7 @@ description: >-
 
 ### 1. 解析机器块
 
-读取 `.git-origin/README.md`，提取：
+读取 `.fan-skills/f-git-origin-doc/README.md`，提取：
 
 ```text
 <!-- git-origin-manifest:start -->

@@ -1,7 +1,7 @@
 ---
 name: f-git-origin-doc
 description: >-
-  Use when generating or updating .git-origin/README.md, inventorying
+  Use when generating or updating .fan-skills/f-git-origin-doc/README.md, inventorying
   independent Git repos or symlinks in a workspace, or refreshing
   cross-machine repo-origin docs. Do not use for git clone/fetch of those repos
   (use f-git-origin-pull).
@@ -9,11 +9,11 @@ description: >-
 
 # f-git-origin-doc
 
-读旧机器块 → 与本机盘点合并 → 覆盖写回工作区 `.git-origin/README.md`。格式、字段与合并语义以 [reference.md](reference.md) 为契约权威；本文件是触发与流程清单，不得替代契约全文。
+读旧机器块 → 与本机盘点合并 → 覆盖写回工作区 `.fan-skills/f-git-origin-doc/README.md`。格式、字段与合并语义以 [reference.md](reference.md) 为契约权威；本文件是触发与流程清单，不得替代契约全文。
 
 ## 何时使用
 
-- 用户要求生成/更新 `.git-origin/README.md`、仓库来源盘点、跨机器刷新 origin 文档
+- 用户要求生成/更新 `.fan-skills/f-git-origin-doc/README.md`、仓库来源盘点、跨机器刷新 origin 文档
 - 独立子仓或软连接变更后需刷新文档（默认合并保留，非整表按本机重写）
 
 ## 不要做
@@ -53,7 +53,7 @@ description: >-
 
 默认当前 Cursor 工作区根；用户指定则用之。
 
-若 `.git-origin/README.md` 已存在：
+若 `.fan-skills/f-git-origin-doc/README.md` 已存在：
 
 1. 提取 `<!-- git-origin-manifest:start -->` … `end` 内 YAML
 2. 若无法解析或 `version` ≠ `1`：**禁止覆盖写回**，保留原文件，向用户报告解析错误后停止
@@ -110,8 +110,8 @@ git rev-parse --show-toplevel
 
 ### 6. 覆盖写入 README
 
-1. 确保 `.git-origin/` 存在
-2. **整文件覆盖** `.git-origin/README.md`（内容为合并后的完整文档，非「仅本机盘点」）
+1. 确保 `.fan-skills/f-git-origin-doc/` 存在
+2. **整文件覆盖** `.fan-skills/f-git-origin-doc/README.md`（内容为合并后的完整文档，非「仅本机盘点」）
 3. 必须含契约规定的 `<!-- git-origin-manifest:start -->` … `end` YAML 块
 4. 人读部分用契约短模板；有祖先则加「勿混用」节；有软连接则逐条说明
 5. 若某仓同时有 Gitee `origin` 与 `github` 远程：按 reference 写入「推送与镜像约定」（Gitee 自动同步 GitHub，勿 push `github`）
@@ -128,4 +128,4 @@ git rev-parse --show-toplevel
 
 ## 用户明确要求改 ignore 时
 
-仅在用户明确说要忽略文件/同步 `.gitignore` 时：把各 `repos[].path` 以 `/<path>/` 形式写入工作区根 `.gitignore`（保留已有非仓条目），并忽略 `.idea/`、`.vscode/`、`.DS_Store` 等常见本地文件；**不要**忽略 `.cursor/` 或 `.git-origin/`。
+仅在用户明确说要忽略文件/同步 `.gitignore` 时：把各 `repos[].path` 以 `/<path>/` 形式写入工作区根 `.gitignore`（保留已有非仓条目），并忽略 `.idea/`、`.vscode/`、`.DS_Store` 等常见本地文件；**不要**忽略 `.cursor/` 或 `.fan-skills/f-git-origin-doc/`。
