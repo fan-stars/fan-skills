@@ -46,6 +46,18 @@ class SkillDocTest(unittest.TestCase):
             with self.subTest(old=old):
                 self.assertNotIn(old, docs)
 
+    def test_local_db_boundary_and_exit_codes_are_written(self) -> None:
+        config = json.loads((ROOT / "config.example.json").read_text(encoding="utf-8"))
+        self.assertIn("scanExcludeDirs", config)
+        skill = (ROOT / "SKILL.md").read_text(encoding="utf-8")
+        reference = (ROOT / "reference.md").read_text(encoding="utf-8")
+        for text in (skill, reference):
+            self.assertIn("MCP 数据源建表不等于本地库可用，本地 DDL 需要用户授权", text)
+            for verdict in ("通过", "未核对", "不可运行"):
+                self.assertIn(verdict, text)
+        self.assertIn("退出码 4", skill)
+        self.assertIn("`scanExcludeDirs`", reference)
+
     def test_config_path_is_fan_skills(self) -> None:
         from scripts.project_config import CONFIG_RELATIVE
         # 旧路径拆成两段拼接：整串会出现在活文件自查的 rg 命中里，

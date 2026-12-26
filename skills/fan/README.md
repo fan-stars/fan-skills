@@ -64,7 +64,7 @@ Ant Design 6 项目出现间距混乱、迁移或 PR 审计时使用。也可在
 
 #### 核心能力
 
-用 14 个 Streamable HTTP 工具串行完成列表、详情、导入、更新、建表、改表与 bundle；十二份列结论先写 .tmp，再一次性 codegen_update。字典 creates[].name 必填 2–8 个汉字且不能等于 dictType，写入 system_dict_type.name，并同步 vue3 dict.ts 的 DICT_TYPE 中文注释，新成员不加尾逗号。菜单与字典 INSERT 的 creator/updater 固定 '1'，增量按表包 BEGIN/COMMIT 事务，记录段顺序为字典类型→字典数据→菜单；新父菜单 sort 取号段起点除以 100。本页菜单名 2–6 个汉字且不带「管理」，按钮名保持模板原文；同父级同 path 跳过整组菜单，同父级同名但 path 不同则停止。默认 frontType=20；manifest 非 20 时只跳过 ZIP 前端，后端、SQL 与 dict.ts 仍写。frontendDictFlavor 必填且必须是 vue3。vben 已停止维护，写入分支保留但不再调用。MCP 侧已落地：application.yaml 默认 front-type: 20 → CodegenProperties → 导入/建表预览；CodegenMenuPlanBuilder 本页名不再加「管理」，按钮仍是类注释加操作。dry-run 也会校验全部 creates[] 的 name（含已存在、将被跳过的字典类型），不再只校验待新建项。
+通过 Streamable HTTP MCP 完成表与列配置，再落盘 boot/vue3 CRUD。将服务端逻辑路径映射到项目配置，过滤 worktree 和产物目录。关闭导出时同步移除生成的导入、导出与批量删除功能；前缀映射或关闭导出遇到三方合并冲突时先停止。生成前后只读核对本地表、字典和菜单。
 
 #### 适用场景
 
@@ -72,7 +72,7 @@ Ant Design 6 项目出现间距混乱、迁移或 PR 审计时使用。也可在
 
 #### 主要覆盖内容
 
-十二份结论与 prompts.md 列宽定稿、字典 bind/create/none 与 .tmp 结论文件、单表/树表/主子表判定、三字段切段与人工覆盖、register_module 号段登记、apply_bundle 按基线/当前文件/新结果三方合并、菜单种子与字典 SQL 及按表事务与号段取号排序、同父级同 path 跳过与同名异 path 停止、前端字典两种形态（vben dict-enum.ts 保留但停用、vue3 dict.ts 生效）、manifest 非 20 只跳前端、frontendFormatCommand 落盘前格式化、152 项脚本单测 + 1 项 MCP 源码检查（需 MCP_WS）覆盖。
+覆盖列结论、字典绑定与种子、表名分段、模块登记、模板路径映射、Controller 类注释和示例、Vue3 导入导出开关、基线与冲突检查。菜单核对包含按钮权限和父级，生成前后报告表、字典和菜单的缺失项。
 
 #### 注意事项
 
@@ -224,7 +224,7 @@ IDE 只用于查看，不写回仓库。不在这里切分支。没有 project.y
 
 #### 核心能力
 
-没有 project.yaml 就停止，未解决问题读 known-issues.md。约束新模块只依赖 starter 与 common，出站 HTTP 使用 Spring HTTP Interface，有 tenant_id 的 DO 继承 TenantBaseDO，错误码第二段取 ServiceErrorCodeRange 的下一号。基础 CRUD 只走既有生成入口。
+读取项目事实后约束模块依赖、分层和基础 CRUD。出站使用 Spring HTTP Interface、具名请求和响应，按工厂配置选择注解并保护敏感字段。失败计数采用固定窗口时，首次自增与过期时间由 Redis 原子设置。
 
 #### 适用场景
 
@@ -232,7 +232,7 @@ IDE 只用于查看，不写回仓库。不在这里切分支。没有 project.y
 
 #### 主要覆盖内容
 
-覆盖模块、依赖、framework、REST、租户、数据库、异常、返回值、错误码与安全红线。细则在 references，不在本文件展开第二份号段表。
+覆盖模块、依赖、framework、REST、租户、数据库、异常、返回值、错误码和日志。真实联调说明先登记恢复义务，并用有界轮询等待状态稳定。
 
 #### 注意事项
 

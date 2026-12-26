@@ -22,6 +22,29 @@ class TestProjectConfig(unittest.TestCase):
             with self.assertRaises(ConfigError):
                 load_project_config(Path(tmp))
 
+    def test_scan_exclude_dirs_only_append(self) -> None:
+        with TemporaryDirectory() as tmp:
+            workspace = Path(tmp)
+            path = workspace / ".fan-skills/f-base-codegen-mcp/config.json"
+            path.parent.mkdir(parents=True)
+            raw = {
+                "basePackage": "cn.fanstars", "bootRoot": "boot", "vbenRoot": "ui",
+                "frontendPathPrefix": "ui/", "backendPathPrefix": "module-", "sqlDir": "sql",
+                "sqlModulePrefix": "module-", "frontendDictFlavor": "vue3",
+            }
+            default = (".worktrees", "target", "node_modules")
+            for value, expected in ((None, default), ([], default),
+                                    (["backup", "target"], (*default, "backup"))):
+                raw["scanExcludeDirs"] = value
+                path.write_text(json.dumps(raw), encoding="utf-8")
+                self.assertEqual(load_project_config(workspace).scan_exclude_dirs, expected)
+            for value in ("backup", ["a/b"], ["a\\b"], [""], [1]):
+                raw["scanExcludeDirs"] = value
+                path.write_text(json.dumps(raw), encoding="utf-8")
+                with self.subTest(value=value), self.assertRaisesRegex(
+                        ConfigError, "scanExcludeDirs"):
+                    load_project_config(workspace)
+
     def test_legacy_config_path_is_ignored(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             workspace = Path(tmp)

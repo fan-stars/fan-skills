@@ -16,6 +16,7 @@
     "module-infra.sql"
   ],
   "sqlRulesPath": "boot/sql/mysql/README.md",
+  "scanExcludeDirs": [],
   "menuTable": "system_menu",
   "parentMenuPath": "",
   "moduleScaffold": {

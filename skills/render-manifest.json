@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "generatedAt": "2026-12-23T08:19:29Z",
+  "generatedAt": "2026-12-26T13:33:36Z",
   "skills": {
     "agent-browser": {
       "contentHash": "ecc7641aea05f85ca3b11e7759d32aaf52fe05946ab4b63739c7bf78a41237a2",
@@ -47,7 +47,7 @@
       "copyCount": 2
     },
     "f-base-codegen-mcp": {
-      "contentHash": "d5ae64e641a54882ad8f922d2cacbecce9d60cd3afddddb22fd2af53f4a0f84a",
+      "contentHash": "7a52cd2285ad86bbd1a44e1a0f24f2064a9a90398f567d48bbf07c203f5fc098",
       "copyCount": 3
     },
     "f-base-project-initializer": {
@@ -79,7 +79,7 @@
       "copyCount": 2
     },
     "f-boot-java": {
-      "contentHash": "3c2c8693f5cf9ab012b0dddb11413622c6509ffa0742aa66e40f6caa53733952",
+      "contentHash": "581a439f746d9e879fa05a5a7cdc5edf11882f71a4bec359bf3aa83cf0abf38c",
       "copyCount": 2
     },
     "f-boot-rules": {
