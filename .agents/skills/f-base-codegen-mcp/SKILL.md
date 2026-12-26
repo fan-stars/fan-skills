@@ -73,7 +73,7 @@ codegen_capabilities
 7. 名字按 `sqlRulesPath` 指向的 SQL README 切段结果核对 `moduleName`、`businessName`、`className`。人点名要改的字段才覆盖。三字段由这次更新显式写入。核对后必须在对话里写出三个字段的当前值（即使与切段结果相同、即使未覆盖）。
 8. 十二份都写全之后，调用一次 `codegen_update`。参数是 `{"reqVO":{"table":{...},"columns":[...]}}`，`table` 与 `columns` 不要放在顶层。载荷包含详情里的每一列，以及表类型和三个名字。每一列带上排序步的 `ordinalPosition`。每列 `dictType` 只取自 `.tmp/dict-decision.json`（`bind`/`create` 写类型名，`none` 为空），不按列名或语义指定该绑哪个字典。`frontType` 默认 `20`；用户显式要求 `40` 时才用 `40`。列表不展示的列把 `colWidth` 显式传 `null`。工具会丢掉 `null` 时停止。主键 `id` 的 `updateOperation` 保持 `true`。菜单结论写入 `.tmp/menu-decision.json`，列宽类别写入 `.tmp/column-categories.json`（键用 Java 属性名如 `createTime`，值是「编号 / 状态 / 时间 / 短名称 / 中等文本 / 长文本」）。字典结论写入 `.tmp/dict-decision.json`（不提交），形状见下。`table.parentMenuId` 固定传 `0`。它只用来通过远端 `CodegenTableSaveReqVO` 的非空校验。`menu.plan.json` 和 bundle 都不读它。不把本地菜单 id 写进这次 update。`codegen_preview` 里的 `parent_id=0` 是模板自己的根菜单，不作为落盘依据。
 9. 需要改表时使用 `codegen_alter_table(tableId, sql)`；只允许 `ADD`、`MODIFY`、`CHANGE` 和单独的表 `RENAME TO`，禁止 `DROP` 子句和多语句。表重命名只更新物理表名和 `codegen.tableName`，不改类名、业务名、菜单和路由。
-10. `codegen_bundle(tableId, basePackage)` 获取 ZIP。
+10. `codegen_bundle(tableId, basePackage)` 获取 ZIP。用户明确不要导入导出时加传 `exportEnable=false`；不传按开启处理。
 11. 本地运行：
 
 ```bash
@@ -82,10 +82,22 @@ python3 ~/.agents/skills/f-base-codegen-mcp/scripts/apply_bundle.py \
   --menu-decision .tmp/menu-decision.json \
   --dict-decision .tmp/dict-decision.json \
   --column-categories .tmp/column-categories.json \
+  --db-name <本地开发库> \
   --dry-run
 ```
 
-主子表每个表都给一个 `--ddl`（可重复）；脚本会合并全部 DDL。首次应用后会在 `.tmp/f-base-codegen-state.json` 记录源/目标哈希；后处理（`{@link}`、DictFormat、列对齐）完成后的新结果写入 `.tmp/f-base-codegen-base/` 作基线（不提交）。再次落盘时按基线、当前文件、新结果三方合并；同一单位两边都改则跳过该文件并报告，其它文件继续。没有基线时仍更新生成结构，并保留人对齐、已填链接和多出来的方法。目标 `views/.../index.vue` 或 `api/.../index.ts` 已存在且 `defineOptions.name` / `export const XxxApi` 属于另一个 `className` 时整次落盘停止（退出码 3），避免同 `businessName` 互盖；确认覆盖才加 `--force`。确认后可加 `--force` 整文件覆盖并重记基线。
+`--db-name` 与 `--db-host`、`--db-user`、`--docker-container` 只用来连本地开发库，口令走环境变量 `MYSQL_PWD`。
+
+脚本在写仓库之前依次做这些事，`--dry-run` 同样执行并输出：
+
+- **前缀映射**：把生成端固定的 `yudao-module-`、`yudao-ui-admin-vue3/` 换成配置的 `backendPathPrefix`、`frontendPathPrefix`，打印源前缀、目标前缀和每个文件。认不出的前缀停止（退出码 2），并给出实际路径与期望前缀。
+- **关闭导出**：`manifest.exportEnable` 明确为 `false` 时，去掉导入、导出、批量删除的接口、按钮、API 方法、菜单按钮和专用文件。生成物与已知模板形状不一致时整次停止（退出码 4），列出文件与行号，不写仓库。遇到退出码 4 不要用 `--force` 绕过，先看列出的位置。
+- **示例文案与类注释**：`@Schema` 里写死的示例值换成中性值；Controller 没有类注释时按 `@Tag` 补一行。
+- **本地库核对**：生成前后各一次，只读检查表、字典类型、字典数据和菜单编号。结论只有「通过」「未核对」「不可运行」三种。
+
+**MCP 数据源建表不等于本地库可用，本地 DDL 需要用户授权。** 核对不执行 DDL。结论是「不可运行」时，把缺失项和对应 SQL 文件报告给用户，取得授权后再执行。「未核对」不能写成通过。
+
+主子表每个表都给一个 `--ddl`（可重复）；脚本会合并全部 DDL。首次应用后会在 `.tmp/f-base-codegen-state.json` 记录源/目标哈希；后处理（前缀映射、关闭导出、示例文案、类注释、`{@link}`、DictFormat、列对齐）完成后的新结果写入 `.tmp/f-base-codegen-base/` 作基线（不提交）。再次落盘时按基线、当前文件、新结果三方合并；同一单位两边都改则跳过该文件并报告，其它文件继续。没有基线时仍更新生成结构，并保留人对齐、已填链接和多出来的方法。目标 `views/.../index.vue` 或 `api/.../index.ts` 已存在且 `defineOptions.name` / `export const XxxApi` 属于另一个 `className` 时整次落盘停止（退出码 3），避免同 `businessName` 互盖；确认覆盖才加 `--force`。确认后可加 `--force` 整文件覆盖并重记基线。
 
 确认目标清单后去掉 `--dry-run` 执行。
 
@@ -97,10 +109,10 @@ python3 ~/.agents/skills/f-base-codegen-mcp/scripts/apply_bundle.py \
 - **格式化**：`apply_bundle` 在落盘前对解压副本跑 Prettier，命令取配置 `frontendFormatCommand`（默认 `pnpm exec prettier --write`），需要 `vbenRoot/node_modules`；缺失或命令失败只警告并跳过。`--dry-run` 也会执行，只改解压副本，不写仓库；真正落盘时基线保存的就是格式化后的文本。
 - **Dayjs 导入（模板侧暂不改）**：上游 `codegen/vue3/api/api.ts.vm` 总会写出 `import type { Dayjs } from 'dayjs';`。落盘后对本次写入的 vue3 前端 API 文件做技能后处理——若正文里没有任何类型用到 `Dayjs`（无 `| Dayjs` / `: Dayjs`），删除该 import 行；若新增或编辑列含 `date` / `LocalDate` / `LocalDateTime` 等日期类型则保留。不在模板里写死条件，统一在技能侧收尾。
 
-12. 读本地 SQL：父菜单、字典、DDL。
+12. 读本地 SQL：父菜单、字典、DDL，并对照生成前的本地库核对结论。
 13. 基线 SQL + `sql/mysql/upgrade/` 增量 SQL 双写；无模块 SQL 时新建。增量文件名 `{date}-{moduleName}-{businessName}`，`businessName` 中 `/` 换成 `-`；重名时依次追加 `-2`、`-3`…。`parentMenuId` 不写入 `menu.plan.json`。父菜单先在本地 SQL 中按 path/name 查找；没有则新建一级菜单，同一条父菜单 INSERT 同时写入基线与增量。菜单多条 INSERT 之间不留空行。
 14. 补常量/枚举，合并错误码；常量文件已存在就合并，包括空接口；不存在且模块已登记错误码区间就新建。没有数字时首码取 ServiceErrorCodeRange 里该模块的段首。未登记则不写入编号。同名跳过并在标准输出报告名字。手工文件名保持 ErrorCodeConstants_手动操作.java。
-15. 只执行增量 SQL；菜单编号按 `sqlRulesPath` 号段取号，需要时用 `--menu-start-id` / `menuStartId` 抬高（不得越过段上界）；本机无 mysql 时使用 `--docker-container mysql8`，密码通过 `docker exec -e MYSQL_PWD=...` 传入；构建 boot/vue3 并报告结果。
+15. 只执行增量 SQL；菜单编号按 `sqlRulesPath` 号段取号，需要时用 `--menu-start-id` / `menuStartId` 抬高（不得越过段上界）；本机无 mysql 时使用 `--docker-container mysql8`，密码通过 `docker exec -e MYSQL_PWD=...` 传入；构建 boot/vue3 并报告结果。增量 SQL 执行后看生成后的本地库核对，仍是「不可运行」就不能报告功能可用。
 
 默认管理端是 vue3：配置里写 `"frontType": 20`、`"frontendAppRoot": "src"`、`"frontendDictFlavor": "vue3"`、`"frontendDictFile": "src/utils/dict.ts"`。`frontendDictFlavor` 必填且必须是 `vue3`；vben 已停止维护，`frontendDictFlavor` 不再由 `frontType` 推断。生成的 `DICT_TYPE` 键会追加到 `src/utils/dict.ts` 的枚举末尾。manifest 的 `frontType` 不是 `20` 时不写 ZIP 前端，`dict.ts` 仍更新。
 

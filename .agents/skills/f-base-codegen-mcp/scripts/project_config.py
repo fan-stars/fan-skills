@@ -6,6 +6,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 CONFIG_RELATIVE = Path(".fan-skills/f-base-codegen-mcp/config.json")
+# 全仓扫描始终跳过的目录名，配置 scanExcludeDirs 只能追加
+DEFAULT_SCAN_EXCLUDES = (".worktrees", "target", "node_modules")
 PACKAGE_PATTERN = re.compile(r"^[a-z_][a-z0-9_]*(\.[a-z_][a-z0-9_]*)*$")
 
 
@@ -37,6 +39,7 @@ class ProjectConfig:
     dict_bind_whitelist: dict = field(default_factory=dict)
     frontend_format_command: str = "pnpm exec prettier --write"
     frontend_prettier_config: str = "prettier.config.js"
+    scan_exclude_dirs: tuple[str, ...] = DEFAULT_SCAN_EXCLUDES
 
 
 def _read_json(path: Path) -> dict:
@@ -98,6 +101,11 @@ def load_project_config(workspace: Path) -> ProjectConfig:
     prettier_config = raw.get("frontendPrettierConfig")
     if prettier_config is None:
         prettier_config = "prettier.config.js"
+    excludes = raw.get("scanExcludeDirs") or []
+    if not isinstance(excludes, list) or not all(
+            isinstance(name, str) and name.strip() and "/" not in name and "\\" not in name
+            for name in excludes):
+        raise ConfigError("scanExcludeDirs 必须是目录名列表，每项只写一段，不含路径分隔符")
     return ProjectConfig(
         base_package=base_package,
         boot_root=boot_root,
@@ -121,6 +129,7 @@ def load_project_config(workspace: Path) -> ProjectConfig:
         dict_bind_whitelist=whitelist,
         frontend_format_command=format_command,
         frontend_prettier_config=prettier_config,
+        scan_exclude_dirs=tuple(dict.fromkeys([*DEFAULT_SCAN_EXCLUDES, *excludes])),
     )
 
 

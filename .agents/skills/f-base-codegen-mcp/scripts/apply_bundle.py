@@ -15,7 +15,15 @@ import zipfile
 from pathlib import Path
 
 try:
+    from scripts.bundle_rewrite import (
+        BundleShapeError,
+        normalize_prefixes,
+        polish_java,
+        strip_export_features,
+    )
+    from scripts.local_db_check import Expectation, print_local_db_check
     from scripts.project_config import (
+        DEFAULT_SCAN_EXCLUDES,
         ConfigError,
         ProjectConfig,
         enum_reference,
@@ -23,7 +31,15 @@ try:
     )
     from scripts.sql_rules import load_rules, next_id_in_segment, segment_bounds
 except ModuleNotFoundError:  # 直接运行脚本时，脚本目录在 sys.path 上
+    from bundle_rewrite import (
+        BundleShapeError,
+        normalize_prefixes,
+        polish_java,
+        strip_export_features,
+    )
+    from local_db_check import Expectation, print_local_db_check
     from project_config import (
+        DEFAULT_SCAN_EXCLUDES,
         ConfigError,
         ProjectConfig,
         enum_reference,
@@ -1734,11 +1750,26 @@ _README_MODULE_ROW = re.compile(
 )
 
 
-def error_code_segment_start(boot: Path, module: str) -> int:
+def find_error_code_ranges(boot: Path,
+                           excludes: tuple[str, ...] = DEFAULT_SCAN_EXCLUDES) -> list[Path]:
+    """在 boot 下找 ServiceErrorCodeRange.java。排除只看 boot 之内的目录名；多于一份即报错。"""
+    matches = []
+    for directory, names, files in os.walk(boot):
+        names[:] = sorted(name for name in names if name not in excludes)
+        if "ServiceErrorCodeRange.java" in files:
+            matches.append(Path(directory) / "ServiceErrorCodeRange.java")
+    if len(matches) > 1:
+        raise ConfigError("ServiceErrorCodeRange.java 不止一份，可用 scanExcludeDirs 追加排除目录："
+                          + "".join(f"\n  {path}" for path in matches))
+    return matches
+
+
+def error_code_segment_start(boot: Path, module: str,
+                             excludes: tuple[str, ...] = DEFAULT_SCAN_EXCLUDES) -> int:
     """从 ServiceErrorCodeRange 的区间注释读取模块段首。"""
-    matches = list(boot.rglob("ServiceErrorCodeRange.java"))
-    if len(matches) != 1:
-        raise ConfigError("ServiceErrorCodeRange.java 未找到或不止一份")
+    matches = find_error_code_ranges(boot, excludes)
+    if not matches:
+        raise ConfigError("ServiceErrorCodeRange.java 未找到")
     found = {name: int(start.replace("-", ""))
              for name, start in _RANGE_LINE.findall(matches[0].read_text(encoding="utf-8"))}
     if module not in found:
@@ -1790,7 +1821,7 @@ def preflight(config: ProjectConfig, manifest: dict, error_code_file: Path) -> N
     except ValueError as error:
         raise ConfigError(f"{error}; {hint}") from error
     try:
-        error_code_segment_start(config.boot_root, module)
+        error_code_segment_start(config.boot_root, module, config.scan_exclude_dirs)
     except ConfigError as error:
         raise ConfigError(f"{error}; {hint}") from error
     module_pom = config.boot_root / f"{config.backend_path_prefix}{module}" / "pom.xml"
@@ -1807,11 +1838,10 @@ def preflight(config: ProjectConfig, manifest: dict, error_code_file: Path) -> N
     _require_writable_dir(error_code_file, "error_code_file")
 
 
-def _resolve_error_code_file(boot: Path) -> Path:
-    matches = list(boot.rglob("ServiceErrorCodeRange.java"))
-    if len(matches) == 1:
-        return matches[0]
-    return boot / "ServiceErrorCodeRange.java"
+def _resolve_error_code_file(boot: Path,
+                             excludes: tuple[str, ...] = DEFAULT_SCAN_EXCLUDES) -> Path:
+    matches = find_error_code_ranges(boot, excludes)
+    return matches[0] if matches else boot / "ServiceErrorCodeRange.java"
 
 
 def _constants_source(config: ProjectConfig, module: str) -> str:
@@ -1853,7 +1883,7 @@ def apply_error_codes(boot: Path, manifest: dict, workdir: Path, config: Project
     if not fresh:
         return
     used = [int(value.replace("_", "")) for value in re.findall(r"new ErrorCode\((\d[\d_]*)", source)]
-    start_bound = error_code_segment_start(boot, module)
+    start_bound = error_code_segment_start(boot, module, config.scan_exclude_dirs)
     start = max(used) + 1 if used else start_bound
     merged = merge_error_code_entries(source, fresh, start)
     merged = ensure_error_code_import(merged, config.base_package)
@@ -1942,6 +1972,60 @@ def apply_upgrade(upgrade: Path, host: str, user: str, database: str,
         subprocess.run(command, stdin=stdin, check=True, env=os.environ)
 
 
+def collect_expectation(config: ProjectConfig, manifest: dict, workdir: Path,
+                        ddl_files: list[Path], menu_decision: Path | None,
+                        dict_decision: Path | None) -> Expectation:
+    """从 DDL、清单、菜单计划和本地 SQL 汇总本地库应有的表、字典与菜单。"""
+    sql = all_module_sql(config)
+    expected = Expectation(module_sql=module_sql_path(config, manifest["moduleName"]),
+                           menu_table=config.menu_table)
+    tables = [table for ddl in ddl_files for table in re.findall(
+        r"CREATE TABLE\s+(?:IF NOT EXISTS\s+)?`?(\w+)`?", ddl.read_text(encoding="utf-8"), re.I)]
+    if manifest.get("tableName"):
+        tables.append(manifest["tableName"])
+    expected.tables = list(dict.fromkeys(tables))
+
+    creates: dict[str, list[str]] = {}
+    if dict_decision is not None:
+        decision = json.loads(dict_decision.read_text(encoding="utf-8"))
+        types = [item["dictType"] for item in decision.get("columns") or []
+                 if item.get("action") != "none" and item.get("dictType")]
+        creates = {item["dictType"]: [str(entry["value"]) for entry in item["values"]]
+                   for item in decision.get("creates") or []}
+    else:
+        types = [item["dictType"] for item in manifest.get("dicts") or [] if item.get("dictType")]
+    for dict_type in [*types, *creates]:
+        values = [value for value, _label in parse_dict_values(sql, dict_type)]
+        expected.dicts[dict_type] = list(dict.fromkeys(values + creates.get(dict_type, [])))
+
+    menu_file = workdir / "menu.plan.json"
+    if not menu_file.exists():
+        return expected
+    plan = json.loads(menu_file.read_text(encoding="utf-8"))
+    if menu_decision is not None:
+        rewrite_menu_plan(plan, json.loads(menu_decision.read_text(encoding="utf-8")))
+    parent, page = plan["parent"], plan["menu"]
+    parent_path = parent.get("path") or config.parent_menu_path or "/" + manifest["moduleName"]
+    rows = find_menu_rows(sql, config.menu_table)
+    parent_id = find_menu_id(sql, parent_path, parent["name"], config.menu_table)
+    if parent_id is None:
+        expected.unnumbered_menus.append(parent["name"])
+    else:
+        expected.menus.append((parent_id, parent["name"], parent_path))
+    page_id = next((row_id for row_id, _name, path, row_parent in rows
+                    if row_parent == parent_id and path == page["path"]), None)
+    if page_id is None:
+        page_id = find_menu_id(sql, page["path"], page["name"], config.menu_table)
+    if page_id is None:
+        expected.unnumbered_menus += [page["name"],
+                                      *(button["name"] for button in plan.get("buttons") or [])]
+    else:
+        expected.menus.append((page_id, page["name"], page["path"]))
+        expected.menus += [(row_id, name, path) for row_id, name, path, row_parent in rows
+                           if row_parent == page_id]
+    return expected
+
+
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--zip", required=True, type=Path)
@@ -1967,13 +2051,31 @@ def main() -> int:
         return 2
     workdir = args.zip.with_suffix("")
     manifest = load_bundle(args.zip, workdir)
-    validate_manifest_module(manifest)
-    error_code_file = _resolve_error_code_file(config.boot_root)
     try:
+        normalize_prefixes(manifest, workdir, config)
+        validate_manifest_module(manifest)
+        error_code_file = _resolve_error_code_file(config.boot_root, config.scan_exclude_dirs)
         preflight(config, manifest, error_code_file)
     except ConfigError as error:
         print(f"配置错误：{error}")
         return 2
+
+    def query(sql: str) -> str | None:
+        return _query(sql, args.db_host, args.db_user, args.db_name, args.docker_container)
+
+    def check_local_db(stage: str) -> None:
+        expected = collect_expectation(config, manifest, workdir, args.ddl,
+                                       args.menu_decision, args.dict_decision)
+        print_local_db_check(stage, expected, config.sql_dir, query if args.db_name else None)
+
+    check_local_db("生成前")
+    # 改写放在任何写仓库的动作之前；改写后的内容才参与合并与基线保存
+    try:
+        strip_export_features(manifest, workdir)
+        polish_java(manifest, workdir)
+    except BundleShapeError as error:
+        print(f"生成物形状不匹配：{error}")
+        return 4
     ensure_module_scaffold(
         config, manifest["moduleName"], args.dry_run,
         tenant=bool(manifest.get("tenantEnabled")),
@@ -2009,6 +2111,7 @@ def main() -> int:
             parser.error("--apply-sql 需要 --db-name")
         apply_upgrade(upgrade, args.db_host, args.db_user, args.db_name,
                       args.docker_container)
+    check_local_db("生成后")
     return 0
 
 

@@ -1,8 +1,32 @@
 # f-base-codegen-mcp 缺口
 
-记录日期 2026-11-15。这里记未修缺口与已修状态（含模板侧），不改 `SKILL.md`、`reference.md` 和 `scripts/apply_bundle.py` 的行为。远程模板的对应条目在 MCP 工作区 `.fan-skills/f-boot/known-issues.md`。
+记录日期 2026-11-15。这里记未修缺口与已修状态（含模板侧）；技能行为以 `SKILL.md`、`reference.md` 和脚本为准。远程模板的对应条目在 MCP 工作区 `.fan-skills/f-boot/known-issues.md`。
 
 vben 已停止维护：vben Velocity 模板保留，但技能后处理不再调用 vben 写入分支；`vbenRoot` 仍是 vue3 工程根的字段名。
+
+## 技能侧已处理（2026-12-26）
+
+生成模板在远程 MCP 服务端，下面几项由 `scripts/bundle_rewrite.py` 在落盘前改解压副本，模板本身没有改。
+
+1. 路径前缀映射到配置的 `backendPathPrefix` / `frontendPathPrefix`。
+2. `exportEnable=false` 时去掉导入、导出、批量删除；形状不匹配就停止。
+3. `@Schema` 写死的示例值换成中性值。
+4. Controller 缺类级 Javadoc 时补上。
+
+## 服务端仍需修（2026-12-26）
+
+依据是对服务端模板与 `CodegenEngine` 源码的只读检查，没有拿到真实 bundle 复核。服务端修好后，对应的技能侧改写自然不再命中，可以删除。
+
+1. `CodegenEngine` 的落盘路径写死 `yudao-module-*`、`yudao-ui-admin-vue3/`，不接受项目前缀。
+2. `exportEnable=false` 只关导出：批量删除由 `deleteBatchEnable` 控制，导入取服务端配置，调用方没有参数可以关导入；菜单计划仍带导入按钮。
+3. `CodegenBuilder#processColumnExample` 写死姓名、网址和口语示例。
+4. Controller 模板没有类级 Javadoc。
+5. `voType=20` 时 DO 模板不看 `exportEnable`，总写 Excel 注解；技能侧会去掉。
+6. 主子表（`templateType=12`）的子表列表组件带一行用不到的 `isEmpty` 导入；不是关闭导出造成的，技能侧不处理。
+
+## 三方合并的已知限制（2026-12-26）
+
+生成的 Controller、ServiceImpl 里，人工改过的方法体、类注释和 import 都不会被识别为合并单元：再次落盘会用新结果覆盖，而且不报冲突。用模板渲染样本验证过，是原有合并器的缺口，本轮没有改。重复生成前先提交当前代码，落盘后看 diff。
 
 ## 本轮已修（2026-12-03）
 

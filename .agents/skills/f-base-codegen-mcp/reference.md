@@ -12,8 +12,9 @@
 | `bootRoot` | 是 | 无 | 后端仓库目录 |
 | `vbenRoot` | 是 | 无 | 前端工程根目录（vue3；键名保留） |
 | `frontType` | 否 | `20` | 前端类型：`20` 为 vue3（默认）；`40` 仅显式传入时保留（vben 已停止维护） |
-| `backendPathPrefix` | 是 | 无 | 清单后端路径前缀 |
-| `frontendPathPrefix` | 是 | 无 | 清单前端路径前缀 |
+| `backendPathPrefix` | 是 | 无 | 本项目后端路径前缀（目标）；清单里的 `yudao-module-` 会映射成它 |
+| `frontendPathPrefix` | 是 | 无 | 本项目前端路径前缀（目标）；清单里的 `yudao-ui-admin-vue3/` 会映射成它 |
+| `scanExcludeDirs` | 否 | `[]` | 在 `bootRoot` 下找 `ServiceErrorCodeRange.java` 时追加排除的目录名，每项只写一段。`.worktrees`、`target`、`node_modules` 始终排除 |
 | `frontendAppRoot` | 否 | `src` | 前端工程内源码根；vue3 工程通常就是 `src` |
 | `frontendDictFlavor` | 是 | 无 | 必须是 `vue3`：写入默认 `frontendDictFile`（`src/utils/dict.ts`）的 `DICT_TYPE` 枚举；文件缺失或没有该枚举时停止；vben 已停止维护 |
 | `frontendDictFile` | 否 | `src/utils/dict.ts` | 覆盖前端字典常量文件路径（相对 `vbenRoot`） |
@@ -54,8 +55,8 @@
 | `codegen_capabilities` | 无参数；返回当前密钥 scopes、数据源编号和当前数据源 |
 
 `codegen_db_tables` / `codegen_import` / `codegen_create_table` / `codegen_alter_table` 的 `dataSourceConfigId` 是可选参数；传入时必须等于当前 `X-Mcp-DataSource` 上下文，否则拒绝。
-| `codegen_preview` | `tableId, basePackage?, tenantEnabled?` |
-| `codegen_bundle` | `tableId, basePackage?, tenantEnabled?`；表必须属于当前数据源 |
+| `codegen_preview` | `tableId, basePackage?, tenantEnabled?, exportEnable?, deleteBatchEnable?` |
+| `codegen_bundle` | `tableId, basePackage?, tenantEnabled?, exportEnable?, deleteBatchEnable?`；表必须属于当前数据源；`exportEnable` 为空按开启处理 |
 | `menu_by_id` | `id` |
 | `dict_by_type` | `dictType` |
 
@@ -69,6 +70,15 @@
 - 表重命名只更新物理表名和 `codegen.tableName`，不改类名、菜单、路由。
 
 ## 路径映射
+
+生成端的逻辑前缀写死为 `yudao-module-` 与 `yudao-ui-admin-vue3/`。脚本先把清单路径和解压副本换成项目前缀，再计算落盘位置：
+
+```text
+prefix map: yudao-module- -> fan-module-
+  yudao-module-demo/src/... -> fan-module-demo/src/...
+```
+
+已经是项目前缀的路径不变。其他前缀、绝对路径、含 `..` 的路径、映射后重复的路径、清单列出但包内没有的文件都会停止（退出码 2）。
 
 后端：
 
@@ -92,9 +102,46 @@
 例：yudao-ui-admin-vue3/ + src/ → <工作区>/yudao-ui-admin-vue3/src/views/demo/demo/index.vue
 ```
 
+扫描 `ServiceErrorCodeRange.java` 时只看 `bootRoot` 之内的目录名，`bootRoot` 自己位于 `.worktrees/` 之下不受影响。排除后仍多于一份就停止，并列出全部路径。
+
 vben 已停止维护，前端路径不再走 vben 子应用；`vbenRoot` 只是前端工程根的字段名。
 
 `frontendPathPrefix` 与 `vbenRoot` 独立：逻辑前缀不一定等于实际仓库目录。
+
+## 落盘前改写
+
+只改解压副本，改写后的内容才参与三方合并并写入基线，重复运行结果相同。
+
+| 改写 | 触发条件 | 内容 |
+|---|---|---|
+| 关闭导出 | `manifest.exportEnable` 明确为 `false`；缺省或 `true` 不处理 | 去掉导入、导出、批量删除的接口、Service、Mapper、VO 的 Excel 注解、API 方法、按钮、弹窗、菜单按钮，以及由此不再使用的 import；`XxxImportExcelVO`、`XxxImportRespVO`、`XxxImportForm.vue` 不落盘 |
+| 示例文案 | 总是 | 只换 `@Schema` 的 `example`，整值与 `bundle_rewrite.py` 的 `EXAMPLE_REPLACEMENTS` 相同才换；不动 `description` |
+| 类注释 | Controller 没有类级 Javadoc | 取 `@Tag` 名称里 ` - ` 之后的部分；没有 `@Tag` 只警告 |
+
+单条删除、分页、按差集删除子表行，以及名字里带 import/export 的业务字段都保留。之前已经落盘的导入专用文件不会被删除，需要人工处理。
+
+## 本地库核对
+
+生成前后各输出一次，只发 SELECT，不改变退出码：
+
+| 结论 | 含义 |
+|---|---|
+| 通过 | 期望的表、字典类型、字典数据、菜单编号都在本地库 |
+| 未核对 | 没有传 `--db-name`，或查询失败、连不上 |
+| 不可运行 | 至少缺一项；逐项列出缺什么和对应的 SQL 文件 |
+
+- 表来自全部 `--ddl` 与 `manifest.tableName`；字典来自 `--dict-decision`，没有时取 `manifest.dicts`；字典数据的期望值和菜单编号来自本地模块 SQL。
+- 菜单编号存在但 `path` 不同，报告编号已被占用。本地 SQL 还没有编号的菜单也算缺失，所以新表第一次生成前通常是「不可运行」。
+- MCP 数据源建表不等于本地库可用，本地 DDL 需要用户授权。
+
+## 退出码
+
+| 码 | 含义 |
+|---|---|
+| 0 | 完成；本地库结论看输出 |
+| 2 | 配置、号段、错误码区间或路径前缀有误 |
+| 3 | 同 `businessName` 的 index 属于另一个 `className` |
+| 4 | `exportEnable=false`，但生成物与已知模板形状不一致 |
 
 ## 密钥语义
 
