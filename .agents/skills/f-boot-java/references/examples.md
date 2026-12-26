@@ -89,6 +89,78 @@ this.api = httpServiceFactory.createHttpService(SubmailSmsApi.class, BASE_URL,
 
 检查：`*ApiServiceImpl` 里搜 `FastJsonRestMessageConverters`，命中就是没按本规则写；再搜 `@RestLogMask`，没有就是漏了 `STD-REST-02`。
 
+## `STD-REST-04`
+
+正例：业务只看到 ReqVO，表单转换收在 `*Support`。
+
+```java
+public interface FooApiService {
+    FooOrderRespVO createOrder(FooOrderCreateReqVO reqVO);
+}
+
+// FooApiServiceImpl：FooApi 只在这里调用
+return fooApi.createOrder(FooFormSupport.toForm(reqVO));
+
+// FooFormSupport：唯一转换点
+static MultiValueMap<String, String> toForm(FooOrderCreateReqVO reqVO) {
+    return RestParamUtils.toFormMap(RestParamUtils.parseMap(reqVO));
+}
+```
+
+反例：`FooApiService.createOrder(MultiValueMap<String, String> form)`。调用方看不出要哪些参数，拼错键也能编译。
+
+反例：`toForm(Object reqVO)`。把响应 VO 传进来同样能编译。
+
+检查：在业务模块的 `rest` 包搜 `MultiValueMap`，命中只应在 `*Support`、内部 `*Api` 与 `*ApiServiceImpl`。
+
+## `STD-REST-05`
+
+正例：上游返回 `{"data": {"data": [...]}}`，层级写进类注释，每层都有类型。
+
+```java
+/**
+ * 流量点位响应
+ * <p>
+ * 报文是 {@code data.data}：外层 data 是对象，内层 data 才是点位数组。
+ */
+@Data
+public class FooFlowDataRespVO {
+
+    /**
+     * 点位列表，对应内层 data；没有流量时为空数组
+     */
+    @JsonProperty("data")
+    private List<FooFlowPointRespVO> points;
+}
+
+FooRespVO<FooFlowDataRespVO> flowData(...);
+```
+
+正例：4xx 报文只在异常分支解析成 `FooErrorRespVO`，成功体不带 `error`、`msg`。
+
+反例：`private JsonNode data`，Service 里写 `resp.getData().path("credit").asText()`。上游改名后不报错，只得到空串。
+
+反例：`private List<Object> host`，只为了取 `size()`。至少声明带 `id` 的具名 VO。
+
+反例：一个上游的 `status` 是业务码，另一个的 `status` 是运行状态，却抽成同一个 `BaseRespVO`。
+
+检查：在业务模块的 `rest` 包搜 `JsonNode`、`JSONObject`、`JSONArray`、`List<Object>`、`rawData`。框架包不在检查范围，`RestRawJsonDTO` 与 `RestLogMaskSpec` 按 `STD-REST-02`、`STD-REST-03` 使用。
+
+## `STD-REST-06`
+
+正例：登录接口用两参工厂，`FooLoginReqVO` 写 `@JSONField`。业务接口要加鉴权拦截器，用 `Consumer<RestClient.Builder>` 重载，VO 写 `@JsonProperty`：
+
+```java
+httpServiceFactory.createHttpService(FooApi.class, hostname,
+        builder -> builder.requestInterceptor(authInterceptor));
+```
+
+反例：只凭「三参」判断走 Jackson。`(Class, String, boolean)` 也是三参，挂的是 Fastjson。
+
+反例：Jackson 客户端的响应 VO 写 `@JSONField(name = "per_page")`，`perPage` 读出来是 `null`。
+
+检查：打开 `HttpServiceFactoryImpl`，看所用重载有没有调用 `FastJsonRestMessageConverters.apply`；有就是 Fastjson，没有就是默认转换器。`parseMap` 看 `RestParamUtils` 里 `JSON` 的 import。
+
 ## 升级前的老仓（`STD-REST-02` 的例外）
 
 识别分两档，两个条件都满足才算新版：
@@ -195,6 +267,22 @@ TenantUtils.execute(message.getTenantId(), () -> notifySendService.doSend(messag
 
 检查：新增缓存访问出现在 `dal/redis/`。
 
+## `STD-CACHE-02`
+
+正例：首次失败才设过期。
+
+```java
+Long count = stringRedisTemplate.opsForValue().increment(key);
+if (count != null && count == 1L) {
+    // 固定窗口：从首次失败起算，后续失败不续期
+    stringRedisTemplate.expire(key, TIMEOUT);
+}
+```
+
+反例：每次 `increment` 后都 `expire(key, TIMEOUT)`，却在注释里写「300 秒内失败满 3 次」。
+
+检查：搜 `increment(`，看紧随其后的 `expire` 是否只在计数为 1 时执行。
+
 ## `STD-LOG-01`
 
 正例：`@Slf4j` 后 `log.info`。
@@ -202,6 +290,19 @@ TenantUtils.execute(message.getTenantId(), () -> notifySendService.doSend(messag
 反例：`System.out.println(user)`。
 
 检查：本次新增的 Java 文件没有 `System.out`。
+
+## `STD-LOG-02`
+
+正例：强制登录路径用新令牌脱敏；复用缓存的路径先从 Redis DAO 取出缓存令牌，再和口令一起替换。
+
+```java
+@ToString.Exclude
+private String password;
+```
+
+反例：只在登录成功后给 `token` 赋值。走缓存的路径上它是 `null`，上游把旧令牌回显到错误文案里就原样入库。
+
+检查：列出写失败文案的每条路径，逐条写出该路径持有的凭证，再看脱敏入参是否全部覆盖。DO 里搜 `password`、`secret`、`token`，看有没有 `@ToString.Exclude`。
 
 ## `STD-SEC-01`
 
@@ -227,6 +328,35 @@ TenantUtils.execute(message.getTenantId(), () -> notifySendService.doSend(messag
 
 检查：新增公开方法的文档注释含换行。本次改动里，上面四类代码旁有注释。Getter、Setter 和直观循环没有注释。
 
+## `STD-JAVA-05`
+
+正例：
+
+```java
+/**
+ * 暂停原因：traffic 超流量、due 到期、other 其他；可空，空时上游按 other 处理
+ */
+private String type;
+
+/**
+ * 使用率，单位百分比；上游键是 float
+ */
+@JsonProperty("float")
+private BigDecimal percent;
+```
+
+反例：`type`、`sort`、`hostid` 没有任何说明。反例：给 `id` 写「编号」充数，却漏掉 `unit` 的取值。
+
+检查：逐个看本次新增字段，只凭名字说不出取值或单位的必须有注释。
+
+## `STD-JAVA-06`
+
+正例：把滑动窗口改成固定窗口，同一次提交改方法注释；证据是窗口内第二次计数后剩余过期时间没有变长。
+
+反例：代码已改成首次设过期，注释还写「每次失败续期」。反例：只跑了编译就写「窗口行为已验证」。
+
+检查：本次改动的方法，逐条对照注释里的行为描述。每个「已验证」都能指出命令和能区分新旧行为的结果。
+
 ## `STD-JAVA-04`
 
 正例：生成的 DO 使用模板那一组。新建的 RespVO 有 `@Data`。
@@ -242,6 +372,26 @@ TenantUtils.execute(message.getTenantId(), () -> notifySendService.doSend(messag
 反例：在 `feature/X` 上新增 `*Test.java`。
 
 检查：`git diff` 在 `src/test` 下只允许生成器工具文件。
+
+## `STD-TEST-02`
+
+正例：先登记再发送，等状态稳定后再继续。
+
+```java
+undo.add("on");
+try {
+    fooApiService.powerOff(id);
+    waitStatusSettled(id, properties.getSettleTimeout());
+} finally {
+    restore(undo);
+}
+```
+
+反例：`powerOff` 返回之后才 `undo.add("on")`。请求超时但上游已执行，`finally` 里没有义务可恢复。
+
+反例：`off` 之后立刻发 `on`，或用 `while (true)` 等状态，或把 60 秒写死在代码里。
+
+检查：每个改变状态的调用，前面有登记，后面有带上限的等待；上限来自配置。
 
 ## `STD-GEN-01`
 

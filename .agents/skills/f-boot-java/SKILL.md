@@ -86,7 +86,23 @@ requires:
 
 `STD-REST-03` 必须，前提同 `STD-REST-02`。消费方走工厂，不自己装转换器。纯 JSON 接口写一行 `createHttpService(XxxApi.class, BASE_URL)`；声明式客户端由 Service 内部持有，不放进容器。需要文本响应或原始 JSON 时用四参 `createHttpService(Class, String, RestJsonProfile, Consumer)`：`RestJsonProfile.TEXT_BODY_AND_RAW` 同时保留文本响应与原始 JSON，第四参是 `HttpServiceProxyFactory.Builder` 定制器，只能写参数解析、转换服务这类代理层配置，`RestClient.Builder` 的方法（如状态处理）写进去编译不过。不要自己调用 `FastJsonRestMessageConverters.createFastJsonConverter` 或 `apply(...)`：工厂已按接口掩码挂好转换器，自己再挂一遍会把掩码换回 `none()`，compare 日志随即打印明文凭证。配置前缀是 `yudao.rest`；`log.enabled` 默认打开，`log.compare-enabled` 默认关闭，只有 `fan-local` 打开。
 
-正例、反例、检查见 `references/examples.md` 的 `STD-REST-01`、`STD-REST-02`、`STD-REST-03`；命中老仓见同文件「升级前的老仓」。
+`STD-REST-04` 必须。业务能调用到的出站公开方法只收具名 `*ReqVO`：`*ApiService` 一律如此，收 JSON 体的 `*Api` 方法也直接收 ReqVO。底层只接受查询或表单映射时，转换集中在内部 `*Support`，经 `RestParamUtils.parseMap` 再 `toFormMap`；`MultiValueMap` 与参数 `Map` 只出现在 `*Support` 和仅供 `*ApiServiceImpl` 调用的内部适配声明里。`*Support` 的入参写具体 ReqVO 或带上界的泛型，不收 `Object`。
+
+`STD-REST-05` 必须。业务响应不用 `JsonNode`、`JSONObject`、`JSONArray`、裸 `Object`、`List<Object>` 承载字段，Service 与业务拦截器用 getter 取值，不写 `path(...)`。响应按真实报文分三类：带外壳的用 `XxxRespVO<T>`，外壳里的数据是具名数据 VO，失败报文是独立失败体。`error`、`status`、`msg` 语义不同就各写各的，不为了少写几行抽成基类。响应层级先看对照源码或真实报文再定，并写进类注释，例如 `data.data`。生产响应 VO 不留 `rawData`；原始报文只在测试或观察层。框架的日志与观察类型（`RestRawJsonDTO`、`RestLogMaskSpec`、日志拦截器、compare 转换器）不受本条约束。
+
+`STD-REST-06` 必须。注解跟着转换器走，转换器由 `createHttpService` 的重载决定，参数个数相同也可能不同：
+
+| 重载 | 转换器 | 报文 VO 用的注解 |
+|---|---|---|
+| `(Class, String)` | Fastjson | `@JSONField` |
+| `(Class, String, boolean)` | Fastjson | `@JSONField` |
+| `(Class, String, RestJsonProfile, Consumer<HttpServiceProxyFactory.Builder>)` | Fastjson，按档案可读文本响应 | `@JSONField` |
+| `(Class, String, Consumer<RestClient.Builder>)` | `RestClient` 默认转换器，JSON 走 Jackson | `@JsonProperty` |
+| `(Class, String, Consumer<RestClient.Builder>, Consumer<HttpServiceProxyFactory.Builder>)` | 同上一行 | `@JsonProperty` |
+
+Jackson 不认 `@JSONField`，写错时字段静默为空或发出 Java 字段名。`RestParamUtils.parseMap` 固定走 Fastjson，与工厂重载无关：`@JSONField` 与 `@JsonProperty` 都认，`@JsonIgnore` 生效，空值不进结果，两个注解同时存在时以 `@JSONField` 为准。同一个 VO 只写一种注解，既进报文体又进 `parseMap` 的按报文体的转换器选。要加鉴权拦截器就用 `Consumer<RestClient.Builder>` 重载，它同样带接口掩码，不要为了统一注解自己再挂转换器。升级 Fastjson 或工厂后按 `references/examples.md` 的检查重新核对本表。
+
+正例、反例、检查见 `references/examples.md` 的 `STD-REST-01` 至 `STD-REST-06`；命中老仓见同文件「升级前的老仓」。
 
 ## 数据访问
 
@@ -146,13 +162,17 @@ requires:
 
 `STD-CACHE-01` 必须。缓存读写放在 Redis DAO。Key 常量放在同包的 `RedisKeyConstants`。不要在 Service 里拼接另一套前缀。
 
-正例、反例、检查见 `references/examples.md` 的 `STD-CACHE-01`。
+`STD-CACHE-02` 必须。「N 秒内满 M 次」是固定窗口：只在计数返回 1 时设过期，后续计数不续期。每次计数都续期是滑动窗口，间隔略短于窗口的请求会一直累计、永不清零。需求要哪一种，写进方法注释。
+
+正例、反例、检查见 `references/examples.md` 的 `STD-CACHE-01`、`STD-CACHE-02`。
 
 ## 日志
 
 `STD-LOG-01` 必须。使用 SLF4J。生产代码不用 `System.out.println`。日志不打印口令、完整证件号和令牌。
 
-正例、反例、检查见 `references/examples.md` 的 `STD-LOG-01`。
+`STD-LOG-02` 必须。失败文案入库、返回或打日志前先脱敏，并逐条路径核对：强制登录、复用缓存、重试、异常分支各自能拿到哪些口令和令牌，就替换哪些，包括从缓存读出的令牌。DO 的口令、密钥、令牌字段加 `@ToString.Exclude`，密文也不例外。
+
+正例、反例、检查见 `references/examples.md` 的 `STD-LOG-01`、`STD-LOG-02`。
 
 ## 安全
 
@@ -170,7 +190,11 @@ requires:
 
 `STD-JAVA-03` 必须。类、方法、字段使用多行文档注释，不写成单行 `/** doc */`。方法内注释按逻辑复杂度添加，不按行数配额。复杂条件、不易理解的算法或计算公式、特定业务规则或边界值、依赖外部状态的非常规操作，写在旁边，让阅读者不用琢磨就能看出意图。Getter、Setter 和直观的循环不写。
 
-正例、反例、检查见 `references/examples.md` 的 `STD-JAVA-03`。
+`STD-JAVA-05` 必须。请求与响应 VO 的字段，见名知意的可以不写注释，例如 `id`、`name`、`username`、`createTime`。其余字段写清含义、取值或单位、对应的上游键（与字段名不同时）、是否可空。已有 `@Schema(description = ...)` 且说清这几项的，不再重复写文档注释。
+
+`STD-JAVA-06` 必须。改了行为，同一次提交改掉描述旧行为的注释。注释、报告里写「已验证」时，附上能区分新旧行为的证据；修改前后结果都一样的检查不算证据，没跑过就写未验证。
+
+正例、反例、检查见 `references/examples.md` 的 `STD-JAVA-03`、`STD-JAVA-05`、`STD-JAVA-06`。
 
 ## Lombok
 
@@ -182,7 +206,9 @@ requires:
 
 `STD-TEST-01` 必须。开发分支和开发主线（`git.branches.development`）不新增测试源码。测试只写在匹配 `git.branches.featureTest` 的分支。开发分支用编译和检索验收。生成器工具（`*Reactor`、`*ReactorMain`）不是测试用例，可在开发分支修改，但不得新增 `*Test.java`。
 
-正例、反例、检查见 `references/examples.md` 的 `STD-TEST-01`。
+`STD-TEST-02` 必须。对真实上游联调时，会改变状态的动作先登记恢复义务再发送，恢复放在 `finally`：响应丢失不代表上游没有执行。异步动作发出后有界轮询到状态稳定，再发下一个动作；轮询上限与间隔走运行配置，超时算失败，不当成功。
+
+正例、反例、检查见 `references/examples.md` 的 `STD-TEST-01`、`STD-TEST-02`。
 
 ## 生成物
 
@@ -204,7 +230,7 @@ requires:
 
 ## 审查清单
 
-提交前看十一件事：方法长度、ReqVO、空集合、`Objects.equals`、租户父类、错误码第二段已登记在 `ServiceErrorCodeRange`、Redis 包、新开发的 import 已格式化、上游文件的 import 只加不重排、开发分支没有测试源码、framework 改动已得到同意。
+提交前看十五件事：方法长度、ReqVO、空集合、`Objects.equals`、租户父类、错误码第二段已登记在 `ServiceErrorCodeRange`、Redis 包、新开发的 import 已格式化、上游文件的 import 只加不重排、开发分支没有测试源码、framework 改动已得到同意、出站公开方法收具名 ReqVO、业务响应没有弱类型字段、报文注解与工厂重载一致、口令类字段已排除出 `toString` 与失败文案。
 
 ## 参考
 
