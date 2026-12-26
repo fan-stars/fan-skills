@@ -23,8 +23,8 @@ class Expectation:
     tables: list[str] = field(default_factory=list)
     # 字典类型 → 期望的数据值；空列表表示不知道具体值，只要求至少有一行
     dicts: dict[str, list[str]] = field(default_factory=dict)
-    # (编号, 名称, 路径)；路径为 None 时只核对编号
-    menus: list[tuple[int, str, str | None]] = field(default_factory=list)
+    # (编号, 名称, 路径, 父级编号, 权限)，只存在于本地库的目录没有 SQL 父级编号
+    menus: list[tuple[int, str, str, int | None, str]] = field(default_factory=list)
     # 本地 SQL 里还没有编号的菜单名
     unnumbered_menus: list[str] = field(default_factory=list)
 
@@ -119,18 +119,25 @@ def check_local_db(expected: Expectation, sql_dir: Path,
     for name in expected.unnumbered_menus:
         missing.append(f"缺菜单 {name}: 本地 SQL 还没有编号，应写入 {expected.module_sql}")
     if expected.menus and expected.menu_table.lower() in existing:
-        ids = ", ".join(str(int(row_id)) for row_id, _label, _path in expected.menus)
-        rows = ask("菜单", f"SELECT `id`, `path` FROM `{expected.menu_table}` "
+        ids = ", ".join(str(row[0]) for row in expected.menus)
+        rows = ask("菜单", f"SELECT `id`, COALESCE(`path`, ''), `parent_id`, COALESCE(`permission`, '') "
+                          f"FROM `{expected.menu_table}` "
                          f"WHERE `deleted` = b'0' AND `id` IN ({ids})")
         if rows is not None:
-            paths = {int(row[0]): row[1] if len(row) > 1 else "" for row in rows}
-            for row_id, label, path in expected.menus:
+            actual = {int(row_id): (path, int(parent), permission)
+                      for row_id, path, parent, permission in rows}
+            for row_id, label, path, parent, permission in expected.menus:
                 source = rf"INSERT INTO `{expected.menu_table}`[^;]*?VALUES\s*\({row_id},"
-                if row_id not in paths:
+                if row_id not in actual:
                     report(f"缺菜单 {row_id} {label}", source)
-                elif path is not None and paths[row_id] != path:
-                    report(f"菜单编号 {row_id} 已被占用: 期望 {label} path={path!r}，"
-                           f"库里 path={paths[row_id]!r}", source)
+                    continue
+                found_path, found_parent, found_permission = actual[row_id]
+                if (found_path != path or found_permission != permission
+                        or (parent is not None and found_parent != parent)):
+                    report(f"菜单编号 {row_id} 已被占用: 期望 {label} "
+                           f"path={path!r}, parent_id={parent}, permission={permission!r}，"
+                           f"库里 path={found_path!r}, parent_id={found_parent}, "
+                           f"permission={found_permission!r}", source)
     if missing:
         return "不可运行", missing + [f"未核对 {item}" for item in unchecked]
     if unchecked:

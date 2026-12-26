@@ -13,9 +13,21 @@ import shlex
 import subprocess
 import zipfile
 from pathlib import Path
+from tempfile import TemporaryDirectory
+from typing import Callable
 
 try:
+    from scripts.bundle_rewrite import (
+        SOURCE_FRONTEND_PREFIX,
+        BundleShapeError,
+        check_logical_path,
+        normalize_prefixes,
+        polish_java,
+        strip_export_features,
+    )
+    from scripts.local_db_check import Expectation, print_local_db_check
     from scripts.project_config import (
+        DEFAULT_SCAN_EXCLUDES,
         ConfigError,
         ProjectConfig,
         enum_reference,
@@ -23,7 +35,17 @@ try:
     )
     from scripts.sql_rules import load_rules, next_id_in_segment, segment_bounds
 except ModuleNotFoundError:  # 直接运行脚本时，脚本目录在 sys.path 上
+    from bundle_rewrite import (
+        SOURCE_FRONTEND_PREFIX,
+        BundleShapeError,
+        check_logical_path,
+        normalize_prefixes,
+        polish_java,
+        strip_export_features,
+    )
+    from local_db_check import Expectation, print_local_db_check
     from project_config import (
+        DEFAULT_SCAN_EXCLUDES,
         ConfigError,
         ProjectConfig,
         enum_reference,
@@ -44,14 +66,23 @@ def map_frontend_path(logical: str, front_type: int, config: ProjectConfig) -> P
     relative = logical[len(config.frontend_path_prefix):]
     if not relative.startswith("src/"):
         raise ValueError(f"frontend path missing src/: {logical}")
-    return config.vben_root / config.frontend_app_root / relative[len("src/"):]
+    suffix = relative[len("src/"):]
+    check_logical_path(suffix)
+    target = config.vben_root / config.frontend_app_root / suffix
+    if not target.resolve().is_relative_to(config.vben_root.resolve()):
+        raise ConfigError(f"前端文件不在工程目录内：{logical}")
+    return target
 
 
 def map_backend_path(logical: str, config: ProjectConfig) -> Path:
     """把清单里的后端逻辑路径映射到 boot 仓库。"""
     if not logical.startswith(config.backend_path_prefix):
         raise ValueError(f"backend path does not match prefix: {logical}")
-    return config.boot_root / logical
+    check_logical_path(logical)
+    target = config.boot_root / logical
+    if not target.resolve().is_relative_to(config.boot_root.resolve()):
+        raise ConfigError(f"后端文件不在工程目录内：{logical}")
+    return target
 
 
 def module_sql_path(config: ProjectConfig, module: str) -> Path:
@@ -317,11 +348,14 @@ def merge_error_codes(source: str, manual: str, start_code: int) -> str:
 
 def load_bundle(zip_path: Path, workdir: Path) -> dict:
     """解压 ZIP 并读取清单。"""
+    if workdir.is_symlink():
+        raise ConfigError(f"解压目录不能是符号链接：{workdir}")
     workdir.mkdir(parents=True, exist_ok=True)
     with zipfile.ZipFile(zip_path) as archive:
         for name in archive.namelist():
-            if ".." in Path(name).parts:
-                raise ValueError(f"unsafe zip entry: {name}")
+            check_logical_path(name.rstrip("/"))
+            if not (workdir / name).resolve().is_relative_to(workdir.resolve()):
+                raise ConfigError(f"unsafe zip entry: {name}")
         archive.extractall(workdir)
     return json.loads((workdir / "manifest.json").read_text(encoding="utf-8"))
 
@@ -379,7 +413,7 @@ def check_frontend_index_owners(manifest: dict, workdir: Path,
         if not is_frontend_crud_index(logical):
             continue
         target = map_frontend_path(logical, front_type, config)
-        if not target.exists():
+        if not target.is_file():
             continue
         owner = frontend_owner_class(target.read_text(encoding="utf-8"))
         if not owner:
@@ -599,15 +633,32 @@ def format_unpacked_frontend(config: ProjectConfig, workdir: Path, manifest: dic
               % (command, result.returncode))
 
 
-def copy_sources(manifest: dict, workdir: Path, config: ProjectConfig,
-                 dry_run: bool, force: bool = False, state: dict | None = None,
-                 workspace: Path | None = None) -> list[tuple[Path, Path]]:
-    """复制源码；有目标时按基线三方合并，冲突则跳过该文件。"""
+def _merge_guarded_source(baseline: str | None, current: str, new: str) -> str:
+    """用文本三方合并保护前缀迁移和导出关闭时的人工编辑。"""
+    if baseline is None:
+        raise FileConflict("现有文件没有生成基线")
+    if current == baseline:
+        return new
+    if new == baseline:
+        return current
+    with TemporaryDirectory() as temp:
+        files = [Path(temp) / name for name in ("current", "baseline", "generated")]
+        for path, content in zip(files, (current, baseline, new)):
+            path.write_text(content, encoding="utf-8")
+        result = subprocess.run(["git", "merge-file", "-p", *map(str, files)],
+                                capture_output=True, text=True, encoding="utf-8")
+    if result.returncode:
+        raise FileConflict("人工改动与新生成结果无法自动合并")
+    return result.stdout
+
+
+def _plan_sources(manifest: dict, workdir: Path, config: ProjectConfig,
+                  force: bool, workspace: Path, guard: bool = False
+                  ) -> list[tuple[str, Path, str, str]]:
+    """在写入工程之前收齐全部源文件的合并结果。"""
     if not force:
         check_frontend_index_owners(manifest, workdir, config)
-    copied = []
-    state = state or {}
-    workspace = workspace or Path.cwd()
+    planned = []
     for item in manifest["files"]:
         logical = item["path"]
         kind = item["kind"]
@@ -620,32 +671,61 @@ def copy_sources(manifest: dict, workdir: Path, config: ProjectConfig,
             target = map_frontend_path(logical, 20, config)
         else:
             continue
+        if target.exists() and not target.is_file():
+            raise FileConflict(f"{target}: 目标不是普通文件")
+        for parent in target.parents:
+            if parent.exists():
+                if not parent.is_dir():
+                    raise FileConflict(f"{target}: 上级路径不是目录：{parent}")
+                break
         source_path = workdir / logical
         new_content = source_path.read_text(encoding="utf-8")
         content = new_content
         if target.exists() and not force:
             current = target.read_text(encoding="utf-8")
             base_file = baseline_path(workspace, logical)
+            if not base_file.exists() and kind == "frontend":
+                suffix = logical[len(config.frontend_path_prefix):]
+                base_file = baseline_path(workspace, SOURCE_FRONTEND_PREFIX + suffix)
             baseline = base_file.read_text(encoding="utf-8") if base_file.exists() else None
-            if current == new_content:
-                content = new_content
-            else:
+            if current != new_content:
                 try:
-                    content = merge_generated(baseline, current, new_content)
+                    merge = _merge_guarded_source if guard else merge_generated
+                    content = merge(baseline, current, new_content)
                 except FileConflict as error:
+                    if guard:
+                        raise FileConflict(f"{target}: {error}") from error
                     print(f"conflict skip {target}: {error}")
                     continue
+        planned.append((logical, target, content, new_content))
+    return planned
+
+
+def _write_sources(planned: list[tuple[str, Path, str, str]], workdir: Path,
+                   workspace: Path, dry_run: bool) -> list[tuple[Path, Path]]:
+    copied = []
+    for logical, target, content, new_content in planned:
         if dry_run:
             print(f"{logical} -> {target}")
-            copied.append((source_path, target))
+            copied.append((workdir / logical, target))
             continue
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_text(content, encoding="utf-8")
         base_file = baseline_path(workspace, logical)
         base_file.parent.mkdir(parents=True, exist_ok=True)
         base_file.write_text(new_content, encoding="utf-8")
-        copied.append((source_path, target))
+        copied.append((workdir / logical, target))
     return copied
+
+
+def copy_sources(manifest: dict, workdir: Path, config: ProjectConfig,
+                 dry_run: bool, force: bool = False, state: dict | None = None,
+                 workspace: Path | None = None) -> list[tuple[Path, Path]]:
+    """复制源码，有目标时按基线三方合并。"""
+    workspace = workspace or Path.cwd()
+    planned = _plan_sources(manifest, workdir, config, force, workspace,
+                            guard=manifest.get("exportEnable") is False)
+    return _write_sources(planned, workdir, workspace, dry_run)
 
 
 MENU_ICONS = {
@@ -741,14 +821,19 @@ def apply_vue3_column_align(text: str, categories: dict) -> str:
     return _VUE3_COLUMN.sub(replace, text)
 
 
-def find_menu_rows(sql: str, table: str = "system_menu") -> list[tuple[int, str, str, int]]:
-    """解析菜单 INSERT 行，返回 (id, name, path, parent_id)。"""
+def _menu_rows_with_permissions(sql: str, table: str) -> list[tuple[int, str, str, int, str]]:
     pattern = re.compile(
         r"INSERT INTO `" + re.escape(table)
         + r"` .*?VALUES \((\d+), '([^']*)', '([^']*)', (\d+), (\d+), (\d+), '([^']*)'", re.S
     )
-    return [(int(match.group(1)), match.group(2), match.group(7), int(match.group(6)))
+    return [(int(match.group(1)), match.group(2), match.group(7), int(match.group(6)), match.group(3))
             for match in pattern.finditer(sql)]
+
+
+def find_menu_rows(sql: str, table: str = "system_menu") -> list[tuple[int, str, str, int]]:
+    """解析菜单 INSERT 行，返回 (id, name, path, parent_id)。"""
+    return [(row_id, name, path, parent_id)
+            for row_id, name, path, parent_id, _ in _menu_rows_with_permissions(sql, table)]
 
 
 def find_menu_id(sql: str, path: str, name: str, table: str = "system_menu") -> int | None:
@@ -1643,13 +1728,16 @@ def _validate_dict_decision(config: ProjectConfig, decision: dict,
 
 
 def apply_dict_decision(config: ProjectConfig, module: str, decision: dict,
-                        replace_root: Path, manifest_files: list[dict]) -> None:
+                        replace_root: Path | None, manifest_files: list[dict], *,
+                        write_support: bool = True) -> None:
     """以 dict-decision.json 为唯一输入：建枚举、消 TODO、补前端键。"""
     columns, creates_by_type = _validate_dict_decision(config, decision, module)
     module_dir = config.backend_path_prefix + module
 
     def rewrite_java(dict_type: str, enum_ref: str,
                      reference_only: bool = False) -> None:
+        if replace_root is None:
+            return
         constant = _dict_constant_name(dict_type)
         for file in manifest_files:
             if file.get("kind") != "backend" or not str(file.get("path", "")).endswith(".java"):
@@ -1673,36 +1761,38 @@ def apply_dict_decision(config: ProjectConfig, module: str, decision: dict,
             continue
         dict_type = item["dictType"]
         if action == "bind":
-            ensure_dict_constant(config, module, dict_type)
+            if write_support:
+                ensure_dict_constant(config, module, dict_type)
             if _is_reference_only_bind(config, dict_type):
                 rewrite_java(dict_type, "", reference_only=True)
             else:
                 rewrite_java(dict_type, enum_reference(config, dict_type) or "")
         else:
             create_item = creates_by_type[dict_type]
-            values = [(entry["value"], entry["label"]) for entry in create_item["values"]]
-            constants = [entry["constant"] for entry in create_item["values"]]
-            enum_path = create_enum_file(
-                config.boot_root, config.base_package, module, dict_type, values,
-                module_dir, constants=constants)
+            if write_support:
+                values = [(entry["value"], entry["label"]) for entry in create_item["values"]]
+                constants = [entry["constant"] for entry in create_item["values"]]
+                create_enum_file(config.boot_root, config.base_package, module, dict_type,
+                                 values, module_dir, constants=constants)
+                ensure_dict_constant(config, module, dict_type)
+                ensure_frontend_dict_key(config.vben_root, module, dict_type,
+                                         config, comment=create_item["name"])
             enum_ref = (f"{config.base_package}.module.{module}.enums."
-                        f"{dict_type.split('_')[0]}.{enum_path.stem}")
-            ensure_dict_constant(config, module, dict_type)
+                        f"{dict_type.split('_')[0]}.{_pascal(dict_type)}Enum")
             rewrite_java(dict_type, enum_ref)
-            ensure_frontend_dict_key(config.vben_root, module, dict_type,
-                                     config, comment=create_item["name"])
 
 
 def maybe_apply_dict_decision(config: ProjectConfig, manifest: dict,
-                              replace_root: Path,
-                              dict_decision: Path | None) -> None:
+                              replace_root: Path | None,
+                              dict_decision: Path | None, *, write_support: bool = True) -> None:
     """枚举与 TODO 只走 dict-decision；缺省跳过，不按 ZIP dicts 猜测。"""
     if dict_decision is None:
         return
     decision = json.loads(dict_decision.read_text(encoding="utf-8"))
     apply_dict_decision(
         config, manifest["moduleName"], decision,
-        replace_root=replace_root, manifest_files=manifest.get("files") or [])
+        replace_root=replace_root, manifest_files=manifest.get("files") or [],
+        write_support=write_support)
 
 
 def apply_column_align_sources(root: Path, manifest: dict, categories: dict) -> None:
@@ -1734,11 +1824,26 @@ _README_MODULE_ROW = re.compile(
 )
 
 
-def error_code_segment_start(boot: Path, module: str) -> int:
+def find_error_code_ranges(boot: Path,
+                           excludes: tuple[str, ...] = DEFAULT_SCAN_EXCLUDES) -> list[Path]:
+    """在 boot 下找 ServiceErrorCodeRange.java。排除只看 boot 之内的目录名；多于一份即报错。"""
+    matches = []
+    for directory, names, files in os.walk(boot):
+        names[:] = sorted(name for name in names if name not in excludes)
+        if "ServiceErrorCodeRange.java" in files:
+            matches.append(Path(directory) / "ServiceErrorCodeRange.java")
+    if len(matches) > 1:
+        raise ConfigError("ServiceErrorCodeRange.java 不止一份，可用 scanExcludeDirs 追加排除目录："
+                          + "".join(f"\n  {path}" for path in matches))
+    return matches
+
+
+def error_code_segment_start(boot: Path, module: str,
+                             excludes: tuple[str, ...] = DEFAULT_SCAN_EXCLUDES) -> int:
     """从 ServiceErrorCodeRange 的区间注释读取模块段首。"""
-    matches = list(boot.rglob("ServiceErrorCodeRange.java"))
-    if len(matches) != 1:
-        raise ConfigError("ServiceErrorCodeRange.java 未找到或不止一份")
+    matches = find_error_code_ranges(boot, excludes)
+    if not matches:
+        raise ConfigError("ServiceErrorCodeRange.java 未找到")
     found = {name: int(start.replace("-", ""))
              for name, start in _RANGE_LINE.findall(matches[0].read_text(encoding="utf-8"))}
     if module not in found:
@@ -1790,7 +1895,7 @@ def preflight(config: ProjectConfig, manifest: dict, error_code_file: Path) -> N
     except ValueError as error:
         raise ConfigError(f"{error}; {hint}") from error
     try:
-        error_code_segment_start(config.boot_root, module)
+        error_code_segment_start(config.boot_root, module, config.scan_exclude_dirs)
     except ConfigError as error:
         raise ConfigError(f"{error}; {hint}") from error
     module_pom = config.boot_root / f"{config.backend_path_prefix}{module}" / "pom.xml"
@@ -1807,11 +1912,10 @@ def preflight(config: ProjectConfig, manifest: dict, error_code_file: Path) -> N
     _require_writable_dir(error_code_file, "error_code_file")
 
 
-def _resolve_error_code_file(boot: Path) -> Path:
-    matches = list(boot.rglob("ServiceErrorCodeRange.java"))
-    if len(matches) == 1:
-        return matches[0]
-    return boot / "ServiceErrorCodeRange.java"
+def _resolve_error_code_file(boot: Path,
+                             excludes: tuple[str, ...] = DEFAULT_SCAN_EXCLUDES) -> Path:
+    matches = find_error_code_ranges(boot, excludes)
+    return matches[0] if matches else boot / "ServiceErrorCodeRange.java"
 
 
 def _constants_source(config: ProjectConfig, module: str) -> str:
@@ -1853,7 +1957,7 @@ def apply_error_codes(boot: Path, manifest: dict, workdir: Path, config: Project
     if not fresh:
         return
     used = [int(value.replace("_", "")) for value in re.findall(r"new ErrorCode\((\d[\d_]*)", source)]
-    start_bound = error_code_segment_start(boot, module)
+    start_bound = error_code_segment_start(boot, module, config.scan_exclude_dirs)
     start = max(used) + 1 if used else start_bound
     merged = merge_error_code_entries(source, fresh, start)
     merged = ensure_error_code_import(merged, config.base_package)
@@ -1890,7 +1994,7 @@ def _query(sql: str, host: str, user: str, database: str,
         result = subprocess.run(
             _mysql_command(host, user, database, docker_container, ["-N", "-B", "-e", sql]),
             capture_output=True, text=True, check=True, env=env)
-        return result.stdout.strip()
+        return result.stdout.rstrip("\r\n")
     except (OSError, subprocess.CalledProcessError):
         return None
 
@@ -1925,11 +2029,10 @@ def query_menu_id(host: str, user: str, database: str,
     """与 find_menu_id 相同：绝对 path 只比 path；相对 path 比 path+name。"""
     safe_path = path.replace("'", "''")
     safe_name = name.replace("'", "''")
-    if path.startswith("/"):
-        sql = f"SELECT id FROM `{table}` WHERE path = '{safe_path}' LIMIT 1"
-    else:
-        sql = (f"SELECT id FROM `{table}` WHERE path = '{safe_path}' "
-               f"AND name = '{safe_name}' LIMIT 1")
+    sql = f"SELECT id FROM `{table}` WHERE path = '{safe_path}' AND `deleted` = b'0'"
+    if not path.startswith("/"):
+        sql += f" AND name = '{safe_name}'"
+    sql += " LIMIT 1"
     value = _query(sql, host, user, database, docker_container)
     return int(value) if value and value.isdigit() else None
 
@@ -1940,6 +2043,69 @@ def apply_upgrade(upgrade: Path, host: str, user: str, database: str,
     command = _mysql_command(host, user, database, docker_container)
     with upgrade.open("rb") as stdin:
         subprocess.run(command, stdin=stdin, check=True, env=os.environ)
+
+
+def collect_expectation(config: ProjectConfig, manifest: dict, workdir: Path,
+                        ddl_files: list[Path], menu_decision: Path | None,
+                        dict_decision: Path | None, *,
+                        find_db_parent: Callable[[str, str], int | None] | None = None) -> Expectation:
+    """从 DDL、清单、菜单计划和本地 SQL 汇总本地库应有的表、字典与菜单。"""
+    sql = all_module_sql(config)
+    expected = Expectation(module_sql=module_sql_path(config, manifest["moduleName"]),
+                           menu_table=config.menu_table)
+    tables = [table for ddl in ddl_files for table in re.findall(
+        r"CREATE TABLE\s+(?:IF NOT EXISTS\s+)?`?(\w+)`?", ddl.read_text(encoding="utf-8"), re.I)]
+    if manifest.get("tableName"):
+        tables.append(manifest["tableName"])
+    expected.tables = list(dict.fromkeys(tables))
+
+    creates: dict[str, list[str]] = {}
+    if dict_decision is not None:
+        decision = json.loads(dict_decision.read_text(encoding="utf-8"))
+        types = [item["dictType"] for item in decision.get("columns") or []
+                 if item.get("action") != "none" and item.get("dictType")]
+        creates = {item["dictType"]: [str(entry["value"]) for entry in item["values"]]
+                   for item in decision.get("creates") or []}
+    else:
+        types = [item["dictType"] for item in manifest.get("dicts") or [] if item.get("dictType")]
+    for dict_type in [*types, *creates]:
+        values = [value for value, _label in parse_dict_values(sql, dict_type)]
+        expected.dicts[dict_type] = list(dict.fromkeys(values + creates.get(dict_type, [])))
+
+    menu_file = workdir / "menu.plan.json"
+    if not menu_file.exists():
+        return expected
+    plan = json.loads(menu_file.read_text(encoding="utf-8"))
+    if menu_decision is not None:
+        rewrite_menu_plan(plan, json.loads(menu_decision.read_text(encoding="utf-8")))
+    parent, page = plan["parent"], plan["menu"]
+    parent_path = parent.get("path") or config.parent_menu_path or "/" + manifest["moduleName"]
+    rows = _menu_rows_with_permissions(sql, config.menu_table)
+    parent_id = find_db_parent(parent_path, parent["name"]) if find_db_parent is not None else None
+    if parent_id is None:
+        parent_id = find_menu_id(sql, parent_path, parent["name"], config.menu_table)
+    if parent_id is None:
+        expected.unnumbered_menus.append(parent["name"])
+    else:
+        directory_parent = next((row[3] for row in rows if row[0] == parent_id and row[2] == parent_path), None)
+        expected.menus.append((parent_id, parent["name"], parent_path, directory_parent, ""))
+    page_id = next((row_id for row_id, _name, path, row_parent, _permission in rows
+                    if row_parent == parent_id and path == page["path"]), None)
+    if page_id is None:
+        expected.unnumbered_menus += [page["name"],
+                                      *(button["name"] for button in plan.get("buttons") or [])]
+    else:
+        expected.menus.append((page_id, page["name"], page["path"], parent_id, ""))
+        buttons = {permission: (row_id, path) for row_id, _name, path, row_parent, permission in rows
+                   if row_parent == page_id}
+        for button in plan.get("buttons") or []:
+            permission = button["permission"]
+            if permission not in buttons:
+                expected.unnumbered_menus.append(button["name"])
+                continue
+            row_id, path = buttons[permission]
+            expected.menus.append((row_id, button["name"], path, page_id, permission))
+    return expected
 
 
 def main() -> int:
@@ -1965,38 +2131,67 @@ def main() -> int:
         print(f"配置错误：{error}")
         print("请参考 ~/.agents/skills/f-base-codegen-mcp/config.example.json")
         return 2
-    workdir = args.zip.with_suffix("")
-    manifest = load_bundle(args.zip, workdir)
-    validate_manifest_module(manifest)
-    error_code_file = _resolve_error_code_file(config.boot_root)
+    with TemporaryDirectory(prefix="codegen-bundle-") as directory:
+        return _apply_bundle(config, args, parser, Path(directory))
+
+
+def _apply_bundle(config: ProjectConfig, args: argparse.Namespace,
+                  parser: argparse.ArgumentParser, workdir: Path) -> int:
     try:
+        manifest = load_bundle(args.zip, workdir)
+        mapped_prefix = normalize_prefixes(manifest, workdir, config)
+        validate_manifest_module(manifest)
+        error_code_file = _resolve_error_code_file(config.boot_root, config.scan_exclude_dirs)
         preflight(config, manifest, error_code_file)
     except ConfigError as error:
         print(f"配置错误：{error}")
         return 2
-    ensure_module_scaffold(
-        config, manifest["moduleName"], args.dry_run,
-        tenant=bool(manifest.get("tenantEnabled")),
-        export=bool(manifest.get("exportEnable", True)))
+
+    def query(sql: str) -> str | None:
+        return _query(sql, args.db_host, args.db_user, args.db_name, args.docker_container)
+
+    def find_db_parent(path: str, name: str) -> int | None:
+        return query_menu_id(args.db_host, args.db_user, args.db_name, args.docker_container,
+                             path, name, config.menu_table)
+
+    def check_local_db(stage: str) -> None:
+        expected = collect_expectation(config, manifest, workdir, args.ddl,
+                                       args.menu_decision, args.dict_decision,
+                                       find_db_parent=find_db_parent if args.db_name else None)
+        print_local_db_check(stage, expected, config.sql_dir, query if args.db_name else None)
+
+    # 改写放在任何写仓库的动作之前；改写后的内容才参与合并与基线保存
+    try:
+        strip_export_features(manifest, workdir)
+        polish_java(manifest, workdir)
+    except BundleShapeError as error:
+        print(f"生成物形状不匹配：{error}")
+        return 4
+    check_local_db("生成前")
     workspace = Path.cwd()
     state_path = workspace / ".tmp" / "f-base-codegen-state.json"
-    state = load_state(state_path)
     # 后处理先落在解压出的新结果上，再参与合并与基线保存
     if args.column_categories is not None:
         categories = json.loads(args.column_categories.read_text(encoding="utf-8"))
         apply_column_align_sources(workdir, manifest, categories)
-    if not args.dry_run:
-        # 枚举/TODO 只认 --dict-decision；缺省跳过，不按 ZIP dicts 猜测
-        maybe_apply_dict_decision(config, manifest, workdir, args.dict_decision)
+    maybe_apply_dict_decision(config, manifest, workdir, args.dict_decision, write_support=False)
     format_unpacked_frontend(config, workdir, manifest)
     try:
-        copied = copy_sources(
-            manifest, workdir, config, args.dry_run, args.force, state,
-            workspace=workspace)
+        planned = _plan_sources(manifest, workdir, config, args.force, workspace,
+                                guard=mapped_prefix or manifest.get("exportEnable") is False)
+    except ConfigError as error:
+        print(f"配置错误：{error}")
+        return 2
     except FileConflict as error:
         print(f"落盘冲突：{error}")
-        print("同 businessName 下 index 已属于另一个 className；改业务名或加 --force。")
         return 3
+    ensure_module_scaffold(
+        config, manifest["moduleName"], args.dry_run,
+        tenant=bool(manifest.get("tenantEnabled")),
+        export=bool(manifest.get("exportEnable", True)))
+    if not args.dry_run:
+        maybe_apply_dict_decision(config, manifest, None, args.dict_decision)
+    copied = _write_sources(planned, workdir, workspace, args.dry_run)
     upgrade = apply_sql(config, manifest, workdir, args.ddl, args.dry_run,
                         args.menu_start_id, args.db_host, args.db_user,
                         args.db_name, args.docker_container,
@@ -2009,6 +2204,7 @@ def main() -> int:
             parser.error("--apply-sql 需要 --db-name")
         apply_upgrade(upgrade, args.db_host, args.db_user, args.db_name,
                       args.docker_container)
+    check_local_db("生成后")
     return 0
 
 

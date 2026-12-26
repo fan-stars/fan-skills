@@ -269,19 +269,19 @@ TenantUtils.execute(message.getTenantId(), () -> notifySendService.doSend(messag
 
 ## `STD-CACHE-02`
 
-正例：首次失败才设过期。
+正例：用一个 Redis 脚本完成计数与过期设置。只有不存在过期时间时才设置，已有窗口不续期。
 
-```java
-Long count = stringRedisTemplate.opsForValue().increment(key);
-if (count != null && count == 1L) {
-    // 固定窗口：从首次失败起算，后续失败不续期
-    stringRedisTemplate.expire(key, TIMEOUT);
-}
+```lua
+local count = redis.call('INCR', KEYS[1])
+if redis.call('TTL', KEYS[1]) == -1 then
+    redis.call('EXPIRE', KEYS[1], ARGV[1])
+end
+return count
 ```
 
 反例：每次 `increment` 后都 `expire(key, TIMEOUT)`，却在注释里写「300 秒内失败满 3 次」。
 
-检查：搜 `increment(`，看紧随其后的 `expire` 是否只在计数为 1 时执行。
+检查：首次计数和设过期要原子执行，后续计数保留既有 TTL。如果旧版本可能产生无 TTL 的键，检查读取达到阈值的计数时是否也能启动有限窗口。
 
 ## `STD-LOG-01`
 
@@ -375,17 +375,18 @@ private BigDecimal percent;
 
 ## `STD-TEST-02`
 
-正例：先登记再发送，等状态稳定后再继续。
+正例：确认初始状态是开机后，先登记恢复义务再发送关机，等状态稳定后再继续。
 
 ```java
 undo.add("on");
 try {
     fooApiService.powerOff(id);
-    waitStatusSettled(id, properties.getSettleTimeout());
 } finally {
-    restore(undo);
+    restoreWhenSettled(undo, properties.getSettleTimeout());
 }
 ```
+
+恢复时先有界等待读取到稳定状态，再按初始状态决定是否发恢复命令。若无法确认稳定状态，保留未完成的恢复义务并报告。
 
 反例：`powerOff` 返回之后才 `undo.add("on")`。请求超时但上游已执行，`finally` 里没有义务可恢复。
 

@@ -97,7 +97,9 @@ python3 ~/.agents/skills/f-base-codegen-mcp/scripts/apply_bundle.py \
 
 **MCP 数据源建表不等于本地库可用，本地 DDL 需要用户授权。** 核对不执行 DDL。结论是「不可运行」时，把缺失项和对应 SQL 文件报告给用户，取得授权后再执行。「未核对」不能写成通过。
 
-主子表每个表都给一个 `--ddl`（可重复）；脚本会合并全部 DDL。首次应用后会在 `.tmp/f-base-codegen-state.json` 记录源/目标哈希；后处理（前缀映射、关闭导出、示例文案、类注释、`{@link}`、DictFormat、列对齐）完成后的新结果写入 `.tmp/f-base-codegen-base/` 作基线（不提交）。再次落盘时按基线、当前文件、新结果三方合并；同一单位两边都改则跳过该文件并报告，其它文件继续。没有基线时仍更新生成结构，并保留人对齐、已填链接和多出来的方法。目标 `views/.../index.vue` 或 `api/.../index.ts` 已存在且 `defineOptions.name` / `export const XxxApi` 属于另一个 `className` 时整次落盘停止（退出码 3），避免同 `businessName` 互盖；确认覆盖才加 `--force`。确认后可加 `--force` 整文件覆盖并重记基线。
+主子表每个表都给一个 `--ddl`（可重复）。首次应用在 `.tmp/f-base-codegen-state.json` 记录源和目标哈希，后处理完成后的新结果写入 `.tmp/f-base-codegen-base/` 作基线。再次落盘比较基线、当前文件和新结果。前缀映射或关闭导出时，先对整包做文本三方合并，现有文件需要合并却缺少基线，或任一文件冲突时在写工程之前停止。前端可回用旧模板前缀下的基线。其他生成场景按已有单元合并逻辑处理。
+
+目标 `views/.../index.vue` 或 `api/.../index.ts` 属于另一个 `className` 时整次落盘停止（退出码 3）。只有确认可以覆盖时才加 `--force`。
 
 确认目标清单后去掉 `--dry-run` 执行。
 

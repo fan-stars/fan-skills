@@ -61,12 +61,12 @@ class CliCase(unittest.TestCase):
     def write_config(self) -> None:
         self.write(".fan-skills/f-base-codegen-mcp/config.json", json.dumps(self.config))
 
-    def bundle(self, files: dict, **manifest) -> None:
+    def bundle(self, sources: dict, **manifest) -> None:
         content = {
             "moduleName": "demo", "businessName": "order", "className": "DemoOrder",
             "tableName": "demo_order", "frontType": 20, "tenantEnabled": False,
             "exportEnable": False, "dicts": [], "files": [
-                {"path": path, "kind": samples.kind(path)} for path in files],
+                {"path": path, "kind": samples.kind(path)} for path in sources],
         }
         content.update(manifest)
         self.zip = self.root / ".tmp/codegen.zip"
@@ -74,7 +74,7 @@ class CliCase(unittest.TestCase):
             archive.writestr("manifest.json", json.dumps(content, ensure_ascii=False))
             archive.writestr("menu.plan.json", json.dumps(samples.MENU_PLAN, ensure_ascii=False))
             archive.writestr("error-codes.json", "[]")
-            for path, text in files.items():
+            for path, text in sources.items():
                 archive.writestr(path, text)
 
     def run_cli(self, *extra: str) -> tuple[int, str]:
@@ -160,6 +160,97 @@ class TestCliEndToEnd(CliCase):
         self.assertEqual(code, 2)
         self.assertIn("other-demo/A.java", output)
         self.assertIn("backendPathPrefix", output)
+
+    def test_mapping_rejects_non_relative_frontend_paths(self) -> None:
+        for path in (samples.UI_ROOT + "/views/demo/example.vue",
+                     samples.UI_ROOT + "C:/views/demo/example.vue"):
+            with self.subTest(path=path):
+                self.bundle({path: "<template />\n"})
+                before = self.tree()
+                code, output = self.run_cli("--dry-run")
+                self.assertEqual(code, 2, output)
+                self.assertIn("unsafe manifest path", output)
+                self.assertEqual(self.tree(), before)
+
+    def test_configured_prefix_cannot_redirect_unpacking(self) -> None:
+        self.config["frontendPathPrefix"] = "../outside/"
+        self.write_config()
+        self.bundle(samples.single_table())
+        code, output = self.run_cli("--dry-run")
+        self.assertEqual(code, 2, output)
+        self.assertIn("unsafe manifest path", output)
+        self.assertFalse((self.root / ".tmp/outside").exists())
+
+    def test_previous_extraction_cannot_supply_a_missing_zip_file(self) -> None:
+        name = samples.UI_ROOT + "api/demo/order/index.ts"
+        self.write(".tmp/codegen/" + name, "stale file")
+        self.bundle({}, files=[{"path": name, "kind": "frontend"}])
+        code, output = self.run_cli("--dry-run")
+        self.assertEqual(code, 2, output)
+        self.assertIn("清单列出但包内没有", output)
+
+    def test_export_off_preserves_business_columns_named_like_template_variables(self) -> None:
+        files = samples.single_table()
+        path = samples.UI_ROOT + "views/demo/order/index.vue"
+        fields = '<el-table-column prop="checkedIds" /><el-table-column prop="importRef" />'
+        files[path] = files[path].replace("</el-table>", fields + "\n    </el-table>")
+        self.bundle(files)
+        code, output = self.run_cli()
+        self.assertEqual(code, 0, output)
+        self.assertIn(fields, self.tree()["ui/src/views/demo/order/index.vue"])
+
+    def test_mapping_preserves_existing_edits_with_legacy_frontend_baseline(self) -> None:
+        self.config["frontendPathPrefix"] = "yudao-ui-admin-vue3/"
+        self.write_config()
+        self.bundle(samples.single_table())
+        code, output = self.run_cli()
+        self.assertEqual(code, 0, output)
+        index = self.ui / "src/api/demo/order/index.ts"
+        edited = index.read_text(encoding="utf-8") + "\n// 手工维护\n"
+        index.write_text(edited, encoding="utf-8")
+        self.config["frontendPathPrefix"] = "fan-ui/"
+        self.write_config()
+
+        code, output = self.run_cli()
+        self.assertEqual(code, 0, output)
+        self.assertEqual(index.read_text(encoding="utf-8"), edited)
+
+    def test_export_off_conflict_leaves_both_repositories_untouched(self) -> None:
+        self.bundle(samples.single_table(), exportEnable=True)
+        code, output = self.run_cli()
+        self.assertEqual(code, 0, output)
+        index = self.ui / "src/api/demo/order/index.ts"
+        current = index.read_text(encoding="utf-8")
+        edited = current.replace("/export-excel", "/custom-export")
+        self.assertNotEqual(current, edited)
+        index.write_text(edited, encoding="utf-8")
+        self.bundle(samples.single_table())
+        before = self.tree()
+
+        for flags in (("--dry-run",), ()):
+            code, output = self.run_cli(*flags)
+            self.assertEqual(code, 3, output)
+            self.assertIn(str(index), output)
+            self.assertEqual(self.tree(), before)
+
+    def test_target_parent_file_stops_before_backend_writes(self) -> None:
+        self.write("ui/src/api/demo", "目录位置已被文件占用")
+        self.bundle(samples.single_table())
+        before = self.tree()
+        for flags in (("--dry-run",), ()):
+            code, output = self.run_cli(*flags)
+            self.assertEqual(code, 3, output)
+            self.assertIn("上级路径不是目录", output)
+            self.assertEqual(self.tree(), before)
+
+    def test_index_directory_is_reported_as_conflict(self) -> None:
+        self.write("ui/src/api/demo/order/index.ts/keep.txt", "保留")
+        self.bundle(samples.single_table())
+        before = self.tree()
+        code, output = self.run_cli()
+        self.assertEqual(code, 3, output)
+        self.assertIn("目标不是普通文件", output)
+        self.assertEqual(self.tree(), before)
 
     def test_remaining_duplicates_are_all_listed_until_excluded(self) -> None:
         self.write("boot/backup/ServiceErrorCodeRange.java", RANGE_LINE)

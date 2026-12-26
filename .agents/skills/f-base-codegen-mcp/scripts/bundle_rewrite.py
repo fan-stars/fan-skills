@@ -44,10 +44,10 @@ class BundleShapeError(RuntimeError):
 # ---------------------------------------------------------------- 前缀映射
 
 
-def _check_logical_path(logical: str) -> None:
+def check_logical_path(logical: str) -> None:
     path = PurePosixPath(logical)
-    if (not logical or "\\" in logical or path.is_absolute() or ".." in path.parts
-            or re.match(r"^[A-Za-z]:", logical)):
+    if (not path.parts or logical != path.as_posix() or "\\" in logical or ":" in logical
+            or path.is_absolute() or ".." in path.parts):
         raise ConfigError(f"unsafe manifest path: {logical!r}")
 
 
@@ -61,14 +61,14 @@ def _map_prefix(logical: str, source: str, target: str, label: str, key: str) ->
         f"期望 {target}（配置 {key}）或 {source}（生成端固定前缀）")
 
 
-def normalize_prefixes(manifest: dict, workdir: Path, config: ProjectConfig) -> None:
+def normalize_prefixes(manifest: dict, workdir: Path, config: ProjectConfig) -> bool:
     """把清单路径与解压副本改成项目前缀，后续步骤只认项目前缀。"""
     front_type = manifest.get("frontType")
     changes: dict[tuple[str, str], list[tuple[str, str]]] = {}
     seen: set[str] = set()
     for item in manifest["files"]:
         logical, kind = item["path"], item["kind"]
-        _check_logical_path(logical)
+        check_logical_path(logical)
         mapped = logical
         if kind in ("backend", "manual"):
             source, target = SOURCE_BACKEND_PREFIX, config.backend_path_prefix
@@ -78,8 +78,12 @@ def normalize_prefixes(manifest: dict, workdir: Path, config: ProjectConfig) -> 
             mapped = _map_prefix(logical, source, target, "前端", "frontendPathPrefix")
             if not mapped[len(target):].startswith("src/"):
                 raise ConfigError(f"前端路径在前缀之后必须以 src/ 开头：{logical}")
+            check_logical_path(mapped[len(target) + len("src/"):])
         else:
             continue  # 参考 SQL 不落盘；非 vue3 前端由 copy_sources 跳过
+        check_logical_path(mapped)
+        if not (workdir / mapped).resolve().is_relative_to(workdir.resolve()):
+            raise ConfigError(f"unsafe manifest path: {mapped!r}")
         if mapped in seen:
             raise ConfigError(f"映射后路径重复：{mapped}")
         seen.add(mapped)
@@ -95,6 +99,7 @@ def normalize_prefixes(manifest: dict, workdir: Path, config: ProjectConfig) -> 
             destination.parent.mkdir(parents=True, exist_ok=True)
             (workdir / logical).replace(destination)
             print(f"  {logical} -> {mapped}")
+    return bool(changes)
 
 
 # ---------------------------------------------------------------- 模板形状
@@ -312,8 +317,11 @@ _TS_LEFT = re.compile(
     r"/(?:delete-list|export-excel|get-import-template)\b|\brequest\.(?:upload|download)\b"
     r"|\bdelete\w+List\s*:\s*async\s*\(\s*ids\b|\b(?:export|import)\w+\s*:\s*async\b")
 _VUE_LEFT = re.compile(
-    r"\bhandle(?:Import|Export|DeleteBatch|RowCheckboxChange)\b|\bexportLoading\b|\bimportRef\b"
-    r"|\bcheckedIds\b|type=\"selection\"|\bdownload\.excel\b|\b\w*Api\.(?:export|import)\w+\("
+    r"\bconst\s+(?:handle(?:Import|Export|DeleteBatch|RowCheckboxChange)|exportLoading|importRef|checkedIds)\b"
+    r'|(?:@click|@selection-change)="handle(?:Import|Export|DeleteBatch|RowCheckboxChange)\b'
+    r'|\bref="importRef"|:loading="exportLoading"|:disabled="isEmpty\(checkedIds\)"'
+    r'|\b(?:exportLoading|importRef|checkedIds)\.value\b|type="selection"|\bdownload\.excel\b'
+    r"|\b\w*Api\.(?:export|import)\w+\("
     r"|v-hasPermi=\"\[[^\]]*:(?:export|import)'")
 
 # 通配导入 → 判断是否仍被使用的标识符
